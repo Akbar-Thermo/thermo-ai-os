@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useDeferredValue, memo, useCallback, createContext, useContext } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useDeferredValue, memo, useCallback, createContext, useContext } from "react";
 // SheetJS (чтение Excel-файлов) — только когда загружают файл: программа открывается быстрее (особенно на телефоне)
 let XLSX_MOD = null;
 const loadXLSX = async () => XLSX_MOD || (XLSX_MOD = await import("xlsx"));
@@ -743,6 +743,43 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .whm-f.on{border-color:var(--mut);background:var(--panel2);font-weight:600}
 .whm-f:disabled{opacity:.45;cursor:default}
 .whm-f:active:not(:disabled){transform:translateY(1px)}
+.prod-nm{max-width:0}
+.prod-nm-t,.prod-nm-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prod-nm-t{font-weight:600}
+/* «Новая заявка → Подбор товаров» на телефоне: строка — карточка (кружок-пометка и название сверху, ниже кол-во, ед., цена,
+   склад), без прокрутки вбок; перетаскивание ⠿ — только мышью, на телефоне не показывается */
+@media (max-width:640px){
+.wz-t{min-width:0!important}
+.wz-t thead{display:none}
+.wz-t tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 10px 12px;border-bottom:1px solid var(--line);position:relative}
+.wz-t tbody td{display:block;padding:0!important;border:0!important;min-width:0!important}
+.wz-t td.c-drag{position:absolute;top:12px;left:8px}
+.wz-t .wz-drag{display:none}
+.wz-t td.c-name{grid-column:1/-1;padding:0 40px 0 26px!important}
+.wz-t td.c-wh{grid-column:1/-1}
+.wz-t td.c-wh.none{display:none}
+.wz-t td.c-del{position:absolute;top:10px;right:10px}
+.wz-t td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--mut);margin-bottom:3px}
+.wz-t td[data-l] .inp{width:100%!important;min-width:0}
+.wz-t td[data-l="Ед."] > .mut{display:block;padding-top:8px}
+}
+/* планшет: таблица «Новая поставка» помещается без прокрутки вбок */
+@media (min-width:641px) and (max-width:900px){.add-t{min-width:700px!important}}
+/* «Новая поставка / Добавить позиции» на телефоне: каждая строка — карточка (название сверху, ниже кол-во, цены,
+   поставщик), без прокрутки вбок — иначе видно только название */
+@media (max-width:640px){
+.add-t{min-width:0!important}
+.add-t thead{display:none}
+.add-t tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px 10px 12px;border-bottom:1px solid var(--line);position:relative}
+.add-t tbody td{display:block;padding:0!important;border:0!important;min-width:0}
+.add-t td.c-name{grid-column:1/-1;padding-right:40px!important}
+.add-t td.c-sup{grid-column:1/-1}
+.add-t.fin td.c-sup{grid-column:2/-1}
+.add-t td.c-del{position:absolute;top:10px;right:10px}
+.add-t td.c-empty{grid-column:1/-1;padding:20px!important}
+.add-t td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--mut);margin-bottom:3px}
+.add-t .inp{width:100%;min-width:0}
+}
 .dm{position:relative;display:inline-flex}
 .dm-car{margin-left:6px;font-size:10px;opacity:.7}
 .dm-btn.more{padding-left:10px;padding-right:10px;font-weight:800;letter-spacing:1px}
@@ -760,7 +797,13 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .osb-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:34vw}
 .osb-sp{flex:1}.osb-m{white-space:nowrap}
 .osb .btn.pay-btn,.osb .btn.pay-btn:hover{background:var(--ok)!important;border-color:var(--ok)!important;color:#fff!important}
-@media (max-width:640px){.osb{gap:6px;padding:6px 8px}.osb .bdg,.osb-m:first-of-type{display:none}.osb-n{max-width:40vw}}
+@media (max-width:640px){.osb{gap:6px;padding:6px 8px}.osb .bdg,.osb .osb-sum{display:none}.osb-n{max-width:40vw}}
+/* полоска не шире экрана: название сжимается (…), кнопки всегда видны — на телефоне страница не уезжает вбок */
+.osb{max-width:100%;box-sizing:border-box;overflow:hidden}
+.osb > *{flex:none}
+.osb > .osb-n{flex:0 1 auto;min-width:0}
+.osb > .osb-sp{flex:1 1 0;min-width:0}
+@media (max-width:640px){.osb-n{max-width:none}.osb .btn.pay-btn{width:auto!important;padding-left:8px;padding-right:8px}}
 .bnav{position:fixed;left:0;right:0;bottom:0;z-index:66;display:flex;justify-content:space-around;align-items:stretch;padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px));background:color-mix(in srgb,var(--panel) 92%,transparent);-webkit-backdrop-filter:saturate(180%) blur(16px);backdrop-filter:saturate(180%) blur(16px);border-top:1px solid var(--line)}
 .bnav-it{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;border:0;background:transparent;color:var(--mut);font:600 10.5px/1.1 var(--sans);border-radius:10px;cursor:pointer;padding:4px 2px}
 .bnav-it span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1035,6 +1078,8 @@ tr.wh-row:hover .wh-hico .ic{opacity:1}
 .te.phone .obj-m-av{width:34px;height:34px;font-size:12px}
 .te.phone .obj-m-n{max-width:150px}
 .seg{display:inline-flex;gap:2px;padding:3px;border-radius:var(--r-md);background:var(--panel2);border:1px solid var(--line)}
+/* узкий экран: кнопки переключателя переносятся на следующую строку, а не вылезают за экран */
+.seg{max-width:100%;flex-wrap:wrap}
 .seg button{border:0;background:none;color:var(--mut);font:600 var(--fs-sm) var(--sans);padding:6px 12px;border-radius:var(--r-sm);cursor:pointer;white-space:nowrap}
 .seg button:hover{color:var(--txt)}
 .seg button.on{background:var(--panel);color:var(--txt);box-shadow:var(--shadow)}
@@ -3868,6 +3913,18 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
 
 /* ============ PRODUCTS TAB ============ */
 const PROD_ROW_H = 46;
+// узкий экран (телефон): таблицы показывают меньше колонок, остальное — строкой под названием
+function useNarrow(px = 760) {
+  const q = "(max-width:" + px + "px)";
+  const [n, setN] = useState(() => { try { return window.matchMedia(q).matches; } catch (e) { return false; } });
+  useEffect(() => {
+    let m; try { m = window.matchMedia(q); } catch (e) { return undefined; }
+    const h = () => setN(m.matches); h();
+    if (m.addEventListener) m.addEventListener("change", h); else m.addListener(h);
+    return () => { if (m.removeEventListener) m.removeEventListener("change", h); else m.removeListener(h); };
+  }, [q]);
+  return n;
+}
 // коды товаров — порядковые номера 1, 2, 3…; новый товар получает «самый большой номер + 1»
 const isSeqCode = (c) => /^\d+$/.test(String(c == null ? "" : c).trim());
 const normPName = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/[«»"“”„'`]/g, "").replace(/\s+/g, " ").trim();
@@ -3915,7 +3972,18 @@ function itemsInCatalogOrder(items, products) {
 // нужна ли перенумерация: коды не идут ровно 1…N
 const codesNeedRenumber = (products) => { const s = [...products].sort(productOrder); return s.some((p, i) => String(p.code || "").trim() !== String(i + 1)); };
 // строка таблицы товаров — memo: при отметке одной галочки не перерисовываются остальные тысячи строк
-const ProductRow = memo(function ProductRow({ p, checked, sup, onToggle, onEdit }) {
+const ProductRow = memo(function ProductRow({ p, checked, sup, onToggle, onEdit, narrow = false }) {
+  const price = Number(p.price) > 0 ? fmt2(p.price) : <span className="mut" title={"Розничная цена не задана — при добавлении в объект: себестоимость + " + DEFAULT_MARKUP + "%"}>≈ {fmt2(retailOf(p))}</span>;
+  // телефон: код, бренд, поставщик и ед. — серой строкой под названием (иначе название не помещается)
+  if (narrow) return (
+    <tr style={{ height: PROD_ROW_H, opacity: p.status === "archive" ? 0.45 : 1, background: checked ? "var(--acc-tint)" : "none" }}>
+      <td><input type="checkbox" checked={checked} onChange={() => onToggle(p.id)} /></td>
+      <td title={p.name} className="prod-nm"><div className="prod-nm-t">{p.name}</div><div className="xs mut prod-nm-s">{[p.code, p.brand, sup, p.unit].filter(Boolean).join(" · ")}</div></td>
+      <td className="num sm">{fmt2(p.cost)}</td>
+      <td className="num sm">{price}</td>
+      <td><button className="btn xs" onClick={() => onEdit(p)}>ред.</button></td>
+    </tr>
+  );
   return (
     <tr style={{ height: PROD_ROW_H, opacity: p.status === "archive" ? 0.45 : 1, background: checked ? "var(--acc-tint)" : "none" }}>
       <td><input type="checkbox" checked={checked} onChange={() => onToggle(p.id)} /></td>
@@ -3925,13 +3993,14 @@ const ProductRow = memo(function ProductRow({ p, checked, sup, onToggle, onEdit 
       <td title={p.name}><div style={{ fontWeight: 600 }}>{p.name}</div>{(p.category || p.alt_names) && <div className="xs mut">{[p.category, p.alt_names].filter(Boolean).join(" · ")}</div>}</td>
       <td className="sm">{p.unit}</td>
       <td className="num">{fmt2(p.cost)}</td>
-      <td className="num">{Number(p.price) > 0 ? fmt2(p.price) : <span className="mut" title={"Розничная цена не задана — при добавлении в объект: себестоимость + " + DEFAULT_MARKUP + "%"}>≈ {fmt2(retailOf(p))}</span>}</td>
+      <td className="num">{price}</td>
       <td><button className="btn xs" onClick={() => onEdit(p)}>ред.</button></td>
     </tr>
   );
 });
 function ProductsTab({ data, reload, toast, pmode = false, setPmode = null, allProducts = null }) {
   const { products, suppliers } = data;
+  const narrow = useNarrow(900); // телефон и планшет стоя: колонки код/бренд/поставщик — строкой под названием
   const [q, setQ] = useState("");
   const [sfs, setSfs] = useState([]); // поставщики (можно несколько) и бренды внутри них — как в поиске товара
   const [sbr, setSbr] = useState({});
@@ -4065,22 +4134,27 @@ function ProductsTab({ data, reload, toast, pmode = false, setPmode = null, allP
         {needRenum && products.length > 0 && <button className="btn" onClick={() => setRenum({ busy: false, done: 0, total: 0, err: "" })} title="Коды станут 1, 2, 3 … по порядку">№ Пронумеровать коды</button>}
       </div>
       <div className="card vt-box" ref={boxRef} style={{ padding: 0 }} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
-        <table className="t vt">
+        <table className="t vt" style={narrow ? { width: "100%", minWidth: 0, tableLayout: "fixed" } : undefined}>
+          {narrow ? <>
+            <colgroup><col style={{ width: 34 }} /><col /><col style={{ width: 78 }} /><col style={{ width: 78 }} /><col style={{ width: 54 }} /></colgroup>
+            <thead><tr><th><input type="checkbox" checked={allSel} onChange={toggleAll} title="Выбрать все отфильтрованные" /></th><th>Наименование</th><th style={{textAlign:"right"}}>Себест.</th><th style={{textAlign:"right"}}>Розн.</th><th></th></tr></thead>
+          </> : <>
           <colgroup><col style={{ width: 36 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /><col style={{ width: 140 }} /><col /><col style={{ width: 70 }} /><col style={{ width: 130 }} /><col style={{ width: 110 }} /><col style={{ width: 78 }} /></colgroup>
           <thead><tr><th><input type="checkbox" checked={allSel} onChange={toggleAll} title="Выбрать все отфильтрованные" /></th><th>Код</th><th>Бренд</th><th>Поставщик</th><th>Наименование</th><th>Ед.изм</th><th style={{textAlign:"right"}}>Себестоимость</th><th style={{textAlign:"right"}}>Розничная</th><th></th></tr></thead>
+          </>}
           <tbody>
             {(() => {
               const start = Math.max(0, Math.floor(scrollTop / PROD_ROW_H) - 15);
               const end = Math.min(list.length, Math.ceil((scrollTop + viewH) / PROD_ROW_H) + 15);
               return (<>
-                {start > 0 && <tr style={{ height: start * PROD_ROW_H }}><td colSpan={9} style={{ padding: 0, border: 0 }} /></tr>}
+                {start > 0 && <tr style={{ height: start * PROD_ROW_H }}><td colSpan={narrow ? 5 : 9} style={{ padding: 0, border: 0 }} /></tr>}
                 {list.slice(start, end).map((p) => (
-                  <ProductRow key={p.id} p={p} checked={selSet.has(p.id)} sup={supName(p.supplier_id)} onToggle={toggle} onEdit={setEdit} />
+                  <ProductRow key={p.id} p={p} checked={selSet.has(p.id)} sup={supName(p.supplier_id)} onToggle={toggle} onEdit={setEdit} narrow={narrow} />
                 ))}
-                {end < list.length && <tr style={{ height: (list.length - end) * PROD_ROW_H }}><td colSpan={9} style={{ padding: 0, border: 0 }} /></tr>}
+                {end < list.length && <tr style={{ height: (list.length - end) * PROD_ROW_H }}><td colSpan={narrow ? 5 : 9} style={{ padding: 0, border: 0 }} /></tr>}
               </>);
             })()}
-            {!list.length && <tr><td colSpan={9} className="mut" style={{ textAlign: "center", padding: 26 }}>Ничего не найдено</td></tr>}
+            {!list.length && <tr><td colSpan={narrow ? 5 : 9} className="mut" style={{ textAlign: "center", padding: 26 }}>Ничего не найдено</td></tr>}
           </tbody>
         </table>
       </div>
@@ -6050,7 +6124,7 @@ function RequestWizard({ data, reload, toast, openObject, draftKey = WZ_KEY, onM
           )}
           {lines.length > 0 && (
             <div style={{ overflow: "auto" }}>
-              <table className="t" style={{ minWidth: 820 }}>
+              <table className="t wz-t" style={{ minWidth: 820 }}>
                 <thead><tr>
                   <th style={{ width: 54 }} title="Перетащите за ⠿, чтобы поменять порядок; цветной кружок — выделить строку"></th><th>Товар</th><th style={{ width: 90 }}>Кол-во</th><th style={{ width: 70 }}>Ед.</th><th style={{ textAlign: "right", color: "var(--ok)" }}>Цена продажи</th><th title="Есть на Складе Thermo — отдаётся со склада (галочка)">Склад Thermo</th><th></th>
                 </tr></thead>
@@ -6068,12 +6142,12 @@ function RequestWizard({ data, reload, toast, openObject, draftKey = WZ_KEY, onM
                         onDragEnd={() => { setDragId(null); setOverId(null); }}
                         style={{ opacity: dragId === l.id ? 0.45 : 1,
                           boxShadow: overId === l.id && dragId && dragId !== l.id ? "inset 0 3px 0 var(--acc)" : undefined }}>
-                        <td style={{ whiteSpace: "nowrap", verticalAlign: "middle" }}>
-                          <span title="Зажмите и перетащите, чтобы поменять место" onMouseDown={() => setDragId(l.id)} onMouseUp={() => { if (!overId) setDragId(null); }}
+                        <td className="c-drag" style={{ whiteSpace: "nowrap", verticalAlign: "middle" }}>
+                          <span className="wz-drag" title="Зажмите и перетащите, чтобы поменять место" onMouseDown={() => setDragId(l.id)} onMouseUp={() => { if (!overId) setDragId(null); }}
                             style={{ cursor: "grab", fontSize: 18, color: "var(--mut)", padding: "0 4px", userSelect: "none" }}>⠿</span>
                           <MarkDot value={l.mark} onClick={() => setLine(l.id, { mark: nextMark(l.mark) })} />
                         </td>
-                        <td style={{ minWidth: 240 }}>
+                        <td className="c-name" style={{ minWidth: 240 }}>
                           {l.manual ? (
                             <>
                               <input className="inp" placeholder="Название товара" value={l.name} onChange={(e) => setLine(l.id, { name: e.target.value })} />
@@ -6088,14 +6162,14 @@ function RequestWizard({ data, reload, toast, openObject, draftKey = WZ_KEY, onM
                             </>
                           )}
                         </td>
-                        <td><input type="number" className="inp" value={l.qty} min={0} onChange={(e) => setLine(l.id, { qty: e.target.value })} style={{ borderColor: qn(l.qty) > 0 ? undefined : "var(--bad)" }} /></td>
-                        <td>
+                        <td data-l="Кол-во"><input type="number" className="inp" value={l.qty} min={0} onChange={(e) => setLine(l.id, { qty: e.target.value })} style={{ borderColor: qn(l.qty) > 0 ? undefined : "var(--bad)" }} /></td>
+                        <td data-l="Ед.">
                           {l.manual
                             ? <input className="inp" style={{ width: 64 }} value={l.unit} onChange={(e) => setLine(l.id, { unit: e.target.value })} />
                             : <span className="mut">{l.unit}</span>}
                         </td>
-                        <td><input type="number" className="inp" style={{ width: 100, textAlign: "right", fontWeight: 700, ...(l.manualPrice != null && l.manualPrice !== "" && parseNum(l.manualPrice) < (p ? Number(p.cost) || 0 : parseNum(l.cost)) ? { color: "var(--bad)", borderColor: "var(--bad)" } : { color: "var(--ok)" }) }} placeholder={l.manual ? "цена" : "авто"} value={l.manualPrice != null ? l.manualPrice : ""} onChange={(e) => setLine(l.id, { manualPrice: e.target.value === "" ? null : e.target.value })} title="Цена продажи (оставьте пустым — рассчитается по прибыли %)" /></td>
-                        <td className="sm">{p && whQty[p.id] ? (<>
+                        <td data-l="Цена"><input type="number" className="inp" style={{ width: 100, textAlign: "right", fontWeight: 700, ...(l.manualPrice != null && l.manualPrice !== "" && parseNum(l.manualPrice) < (p ? Number(p.cost) || 0 : parseNum(l.cost)) ? { color: "var(--bad)", borderColor: "var(--bad)" } : { color: "var(--ok)" }) }} placeholder={l.manual ? "цена" : "авто"} value={l.manualPrice != null ? l.manualPrice : ""} onChange={(e) => setLine(l.id, { manualPrice: e.target.value === "" ? null : e.target.value })} title="Цена продажи (оставьте пустым — рассчитается по прибыли %)" /></td>
+                        <td className={"sm c-wh" + (p && whQty[p.id] ? "" : " none")}>{p && whQty[p.id] ? (<>
                           {whFor(l, p.id) > 0 && <label className="row" style={{ gap: 5, flexWrap: "nowrap", cursor: "pointer", color: l.fromWh === true ? "var(--ok)" : "var(--mut)", fontWeight: 700 }} title="Отдать со Склада Thermo (без галочки — закупить у поставщика)">
                             <input type="checkbox" checked={l.fromWh === true} onChange={(e) => setLine(l.id, { fromWh: e.target.checked })} />
                             <span>со склада: {fmt(Math.min(qn(l.qty), whFor(l, p.id)))}{qn(l.qty) > whFor(l, p.id) ? <span className="xs mut" style={{ fontWeight: 400 }}> (+{fmt(round2(qn(l.qty) - whFor(l, p.id)))} у пост.)</span> : null}</span>
@@ -6104,7 +6178,7 @@ function RequestWizard({ data, reload, toast, openObject, draftKey = WZ_KEY, onM
                             <input type="checkbox" checked={!!l.alt} onChange={(e) => setLine(l.id, { alt: e.target.checked })} /> аналог «{wh.sim[p.id].name}»{wh.sim[p.id].n > 1 ? " и др." : ""}: {fmt(wh.sim[p.id].qty)}
                           </label>}
                         </>) : <span className="mut">—</span>}</td>
-                        <td><button className="btn xs dng" onClick={() => setDelLine(l.id)}>✕</button></td>
+                        <td className="c-del"><button className="btn xs dng" title="Убрать строку" onClick={() => setDelLine(l.id)}>✕</button></td>
                       </tr>
                     );
                   })}
@@ -8075,7 +8149,7 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
           <b className="osb-n" title={obj.name}>{obj.name}</b>
           <Badge c={stById(obj.status).c}>{stById(obj.status).label.replace(" (старый статус)", "")}</Badge>
           <span className="osb-sp" />
-          <span className="sm osb-m">Сумма <b>{fmt2(f.saleNet)}</b></span>
+          <span className="sm osb-m osb-sum">Сумма <b>{fmt2(f.saleNet)}</b></span>
           {isLive(obj) && Math.abs(f.clientDebt) > 0.004 && <span className="sm osb-m">{f.clientDebt > 0 ? <>Долг <b style={{ color: "var(--bad)" }}>{fmt2(f.clientDebt)}</b></> : <>Переплата <b>{fmt2(-f.clientDebt)}</b></>}</span>}
           {canPay && <button className="btn xs pay-btn sm2" onClick={payClient}><Ic n="cash" /> Оплата</button>}
           <button className="btn xs" title="Наверх" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}><Ic n="up" /></button>
@@ -8976,12 +9050,12 @@ function AddItemsModal({ perechCat = false, draftKey = "", fin = true, products,
         {bDate !== today() && <span className="xs" style={{ color: "var(--warn)" }}>задним числом — поставки выстроятся по датам</span>}
       </div>}
       <div style={{ overflow: "auto", border: "1px solid var(--line)", borderRadius: 8, maxHeight: 360 }}>
-        <table className="t" style={{ minWidth: fin ? 860 : 760 }}>
+        <table className={"t add-t" + (fin ? " fin" : "")} style={{ minWidth: fin ? 860 : 760 }}>
           <thead><tr><th>Наименование</th><th style={{width:70}}>Ед.</th><th style={{width:80}}>Кол-во</th>{fin && <th style={{width:100}}>Себест.</th>}<th style={{width:110}}>Цена</th><th style={{width:140}}>Поставщик</th><th></th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r._k || i}>
-                <td><DeferInput className="inp" value={r.name} onChange={(e) => upd(i, "name", e.target.value)} />
+                <td className="c-name"><DeferInput className="inp" value={r.name} onChange={(e) => upd(i, "name", e.target.value)} />
                   {r.product_id && whQty[r.product_id] ? (() => {
                     const pid = r.product_id, exQ = whExact[pid] || 0, sm = whSim[pid], have = round2(exQ + (r.alt && sm ? sm.qty : 0));
                     return <>
@@ -8994,15 +9068,15 @@ function AddItemsModal({ perechCat = false, draftKey = "", fin = true, products,
                       </label>}
                     </>;
                   })() : null}</td>
-                <td><DeferInput className="inp" value={r.unit} onChange={(e) => upd(i, "unit", e.target.value)} /></td>
-                <td><DeferInput type="number" className="inp" min={0} value={r.qty} onChange={(e) => upd(i, "qty", e.target.value)} style={{ borderColor: parseNum(r.qty) > 0 ? undefined : "var(--bad)" }} /></td>
-                {fin && <td><DeferInput type="number" className="inp num" min={0} value={r.cost} onChange={(e) => upd(i, "cost", e.target.value)} title="Себестоимость (закупочная цена)" /></td>}
-                <td><DeferInput type="number" className="inp num" value={r.price} onChange={(e) => upd(i, "price", e.target.value)} /></td>
-                <td><select className="inp" value={r.supplier_id || ""} onChange={(e) => upd(i, "supplier_id", e.target.value)}><option value="">—</option>{activeSuppliers(suppliers, r.supplier_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></td>
-                <td><button className="btn xs dng" onClick={() => del(i)}>✕</button></td>
+                <td data-l="Ед."><DeferInput className="inp" value={r.unit} onChange={(e) => upd(i, "unit", e.target.value)} /></td>
+                <td data-l="Кол-во"><DeferInput type="number" className="inp" min={0} value={r.qty} onChange={(e) => upd(i, "qty", e.target.value)} style={{ borderColor: parseNum(r.qty) > 0 ? undefined : "var(--bad)" }} /></td>
+                {fin && <td data-l="Себест."><DeferInput type="number" className="inp num" min={0} value={r.cost} onChange={(e) => upd(i, "cost", e.target.value)} title="Себестоимость (закупочная цена)" /></td>}
+                <td data-l="Цена"><DeferInput type="number" className="inp num" value={r.price} onChange={(e) => upd(i, "price", e.target.value)} /></td>
+                <td data-l="Поставщик" className="c-sup"><select className="inp" value={r.supplier_id || ""} onChange={(e) => upd(i, "supplier_id", e.target.value)}><option value="">—</option>{activeSuppliers(suppliers, r.supplier_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></td>
+                <td className="c-del"><button className="btn xs dng" title="Убрать строку" onClick={() => del(i)}>✕</button></td>
               </tr>
             ))}
-            {!rows.length && <tr><td colSpan={fin ? 7 : 6} className="mut" style={{ textAlign: "center", padding: 20 }}>Добавьте строки через поиск по базе или «Пустая строка»</td></tr>}
+            {!rows.length && <tr><td colSpan={fin ? 7 : 6} className="mut c-empty" style={{ textAlign: "center", padding: 20 }}>Добавьте строки через поиск по базе или «Пустая строка»</td></tr>}
           </tbody>
         </table>
       </div>
@@ -13415,6 +13489,13 @@ function DropMenu({ label, icon, items, title = "", cls = "", align = "right" })
     setTimeout(() => { const b = pop.current && pop.current.querySelector(".dm-it"); if (b) b.focus(); }, 0);
     return () => { document.removeEventListener("pointerdown", h, true); window.removeEventListener("resize", off); window.removeEventListener("scroll", off, true); };
   }, [!!open]);
+  // меню целиком на экране: вылезло влево или вправо — прижимаем к краю (кнопка у края экрана, планшет)
+  useLayoutEffect(() => {
+    if (!open || !pop.current) return;
+    const r = pop.current.getBoundingClientRect(), W = window.innerWidth;
+    if (r.left < 8) setOpen({ top: open.top, left: 8 });
+    else if (r.right > W - 8) setOpen({ top: open.top, right: 8 });
+  }, [open]);
   if (!list.length) return null;
   const key = (e) => {
     const its = [...pop.current.querySelectorAll(".dm-it")], i = its.indexOf(document.activeElement);
@@ -14444,7 +14525,10 @@ function AppInner() {
   // высота шапки — в --hdr-h всегда: под неё встают окно расчёта и узкая панель объекта
   useEffect(() => {
     const el = document.querySelector(".te > .hdr"); if (!el) return;
-    const set = () => document.documentElement.style.setProperty("--hdr-h", Math.round(el.getBoundingClientRect().height) + "px");
+    // телефон/планшет (.te.touch): шапка — выезжающая сбоку панель во весь экран, сверху её нет → 0
+    // (иначе полоска объекта «прилипала» на высоте экрана — за нижним краем, и её не было видно)
+    const set = () => { const side = !!el.closest(".te.touch") || getComputedStyle(el).position === "fixed" && el.getBoundingClientRect().height > window.innerHeight * 0.6;
+      document.documentElement.style.setProperty("--hdr-h", (side ? 0 : Math.round(el.getBoundingClientRect().height)) + "px"); };
     set(); const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(set) : null; if (ro) ro.observe(el);
     return () => { if (ro) ro.disconnect(); };
   }, [!!currentUser]);
