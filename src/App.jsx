@@ -789,6 +789,9 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .wh-bar2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:-6px}
 .wh-bar2 .inp{min-height:34px;font-size:var(--fs-sm)}
 .wh-bar2 .whm-f{height:34px}
+.wh-bar2 .btn.wh-ci{min-height:34px;font-weight:600}
+.btn.wh-ci.nosup::before{background:#3d78b8!important}
+.btn.objf-ci.wh-ci.on{border-color:var(--mut)!important;background:var(--panel2)!important}
 @media (min-width:641px) and (max-width:1100px){.wh-it .wh-iname{min-width:200px}.wh-ied-t{display:none}.wh-it .wh-iact .btn{padding-left:9px;padding-right:9px}}
 .wh-bar2 .wh-perf{width:auto;min-width:200px}
 .wh-bar2 .wh-supf{width:auto}
@@ -799,6 +802,7 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .wh-in2{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:var(--fs-xs);color:var(--mut);margin:3px 0 0 24px}
 .wh-in2 .ic{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
 .wh-nosup{color:var(--warn)}
+.wh-nocost{color:var(--warn);font-weight:700}
 .wh-old{color:var(--bad);font-weight:600}
 .wh-it td.num{white-space:nowrap;vertical-align:top;padding-top:11px}
 .wh-it td.wh-iact{vertical-align:top;padding-top:7px}
@@ -10194,6 +10198,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   const [openG, setOpenG] = useState({}); // приходы свёрнуты, пока не нажали на строку прихода
   const [supF, setSupF] = useState(""); // фильтр «Поставщик»: "" все / "id:<поставщик>" / "none" без поставщика / "manual" приход вручную
   const [markF, setMarkF] = useState(""); // фильтр по цветной метке
+  const [ciF, setCiF] = useState(""); // предупреждения: "" все / "none" без себестоимости / "nosup" без поставщика
   const [dFrom, setDFrom] = useState(""); // фильтр «дата прихода» с … по … (YYYY-MM-DD)
   const [dTo, setDTo] = useState("");
   const [perF, setPerF] = useState(""); // выбранный период: "" всё время / today / week / month / prev / custom
@@ -10314,6 +10319,13 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   };
   const toks = normPName(q).split(" ").filter(Boolean);
   const hitAll = (txt) => toks.every((t) => txt.includes(t));
+  // предупреждения, как «⚠ Проверить» в объектах: позиция без себестоимости (прибыль не посчитается, долг поставщику — 0)
+  // и без поставщика (приход не попадёт в долг поставщику). Себестоимость видят только те, кому видны деньги.
+  const wNoCost = (w) => !readOnly && !(Number(w.cost) > 0);
+  const wNoSup = (w) => !(w.supplier_id && supName.get(w.supplier_id));
+  const ciHit = (w) => !ciF || (ciF === "none" ? wNoCost(w) : wNoSup(w));
+  const nNoCost = stock.filter(wNoCost).length, nNoSup = stock.filter(wNoSup).length;
+  const ciTags = (w) => <>{wNoCost(w) && <span className="ci-tag none" title="Себестоимость не указана — прибыль по позиции не считается, в долг поставщику уйдёт 0. Укажите через «Изменить»">нет себест.</span>}{wNoSup(w) && <span className="ci-tag nosup" title="Поставщик не указан — приход не попадёт в долг поставщику. Укажите через «Изменить»">нет поставщика</span>}</>;
   const supKey = (w) => (w.supplier_id && supName.get(w.supplier_id) ? "id:" + w.supplier_id : "none");
   const isManual = (g) => !g.none && grpInfo(g).kind === "Приход вручную";
   const noDebt = (g, x) => { const d = debtOf(g, x); return !!d && d.st !== "ok"; };
@@ -10322,14 +10334,15 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   const shownGroups = whGroups.filter((g) => (supF !== "manual" || isManual(g)) && inDates(g))
     .map((g) => (supF === "nodebt" ? { ...g, items: g.items.filter((x) => noDebt(g, x)) } : g))
     .map((g) => (supF && supF !== "manual" && supF !== "nodebt" ? { ...g, items: g.items.filter((x) => supKey(x.w) === supF) } : g))
-    .map((g) => (markF ? { ...g, items: g.items.filter((x) => markOf(x.w) === markF) } : g)).filter((g) => g.items.length).map((g) => {
+    .map((g) => (markF ? { ...g, items: g.items.filter((x) => markOf(x.w) === markF) } : g))
+    .map((g) => (ciF ? { ...g, items: g.items.filter((x) => ciHit(x.w)) } : g)).filter((g) => g.items.length).map((g) => {
     if (!toks.length) return g;
     const I = grpInfo(g);
     if (hitAll(normPName([I.kind, I.obj, I.sub, g.users.join(" "), g.no ? "№" + g.no : "", dt(g.date)].join(" ")))) return g;
     const items = g.items.filter((x) => hitAll(normPName([x.w.name, supName.get(x.w.supplier_id)].join(" "))));
     return items.length ? { ...g, items } : null;
   }).filter(Boolean).sort((a, b) => (a.none - b.none) || (sort === "old" ? String(a.date).localeCompare(String(b.date)) || a.no - b.no : String(b.date).localeCompare(String(a.date)) || b.no - a.no));
-  const gOpen = (g) => !!toks.length || !!supF || !!markF || dOn || !!openG[g.id];
+  const gOpen = (g) => !!toks.length || !!supF || !!markF || !!ciF || dOn || !!openG[g.id];
   // вид «По товарам»: те же фильтры, но каждая позиция — одной строкой (с датой последнего прихода)
   const shownItems = (() => {
     const seen = new Map();
@@ -10577,8 +10590,9 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
           {WH_MARKS.map((m) => <button key={m.id} type="button" className={"whm-f" + (markF === m.id ? " on" : "")} disabled={!markCnt[m.id] && markF !== m.id} aria-pressed={markF === m.id}
             title={"Метка «" + m.l + "» — " + (markCnt[m.id] || 0) + " поз." + (markF === m.id ? " (нажмите ещё раз — показать все)" : "")} onClick={() => setMarkF(markF === m.id ? "" : m.id)}><WhMarkDot c={m.c} /><span>{markCnt[m.id] || 0}</span></button>)}
         </div>
-        {(supF || markF || dOn || perF) && <button type="button" className="btn xs" onClick={() => { setSupF(""); setMarkF(""); setPeriod(""); }}>Сбросить</button>}
-        {view === "batches" && !toks.length && !supF && !markF && !dOn && whGroups.length > 1 && <button className="btn xs wh-all" onClick={() => setOpenG(allOpen ? {} : Object.fromEntries(whGroups.map((g) => [g.id, true])))}>{allOpen ? "▴ Свернуть все" : "▾ Раскрыть все"}</button>}
+        {[["none", "Без себестоимости", nNoCost, "Позиции без себестоимости: прибыль по ним не считается, в долг поставщику уйдёт 0"], ["nosup", "Без поставщика", nNoSup, "Позиции без поставщика: приход не попадёт в долг поставщику"]].map(([k, l, n, t]) => (n > 0 || ciF === k) && <button key={k} type="button" className={"btn xs objf-ci wh-ci " + k + (ciF === k ? " on" : "")} aria-pressed={ciF === k} title={t + (ciF === k ? " (нажмите ещё раз — показать все)" : " — нажмите, чтобы показать только их")} onClick={() => setCiF(ciF === k ? "" : k)}>{l}: {n}</button>)}
+        {(supF || markF || ciF || dOn || perF) && <button type="button" className="btn xs" onClick={() => { setSupF(""); setMarkF(""); setCiF(""); setPeriod(""); }}>Сбросить</button>}
+        {view === "batches" && !toks.length && !supF && !markF && !ciF && !dOn && whGroups.length > 1 && <button className="btn xs wh-all" onClick={() => setOpenG(allOpen ? {} : Object.fromEntries(whGroups.map((g) => [g.id, true])))}>{allOpen ? "▴ Свернуть все" : "▾ Раскрыть все"}</button>}
         <span className="xs mut wh-cnt">{view === "items" ? "показано позиций: " + shownItems.length + (shownItems.length !== stock.length ? " из " + stock.length : "") : "приходов: " + shownGroups.length}{dOn ? " · приход " + (dFrom ? "с " + dt(dFrom) : "") + (dTo ? " по " + dt(dTo) : "") : ""}</span>
       </div>
       {view === "items" && <div className="card sect wh-itc" style={{ padding: 0, overflow: "auto" }}>
@@ -10591,11 +10605,11 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
               const old = H.days != null && H.days >= WH_OLD_DAYS, sup = supName.get(w.supplier_id);
               return (
               <React.Fragment key={w.id}>
-              <tr className={"clk wh-irow" + (isOpen ? " on" : "")} onClick={() => setOpen(isOpen ? null : "w:" + w.id)} title="Нажмите — приходы и история позиции">
+              <tr className={"clk wh-irow" + (isOpen ? " on" : "") + (wNoCost(w) ? " ci-none" : wNoSup(w) ? " ci-nosup" : "")} data-nosup={wNoSup(w) && wNoCost(w) ? "1" : undefined} onClick={() => setOpen(isOpen ? null : "w:" + w.id)} title="Нажмите — приходы и история позиции">
                 <td className="wh-iname">
-                  <div className="wh-in1"><WhMarkPick value={markOf(w)} readOnly={readOnly} onPick={(v) => setMark(w, v)} /><span className="wh-nm">{w.name}</span></div>
+                  <div className="wh-in1"><WhMarkPick value={markOf(w)} readOnly={readOnly} onPick={(v) => setMark(w, v)} /><span className="wh-nm">{w.name}{ciTags(w)}</span></div>
                   <div className="wh-in2">
-                    <span className={sup ? "" : "wh-nosup"}>{sup || "без поставщика"}</span>
+                    {sup && <span>{sup}</span>}
                     {lastE && <span>{lastE.g.none ? "старый остаток" : <>пришло {dt(lastE.g.date)} · {LI.kind === "Приход вручную" ? "вручную" : LI.obj ? <>с объекта {LI.objId ? <span className="clk wh-gh-obj" onClick={(e) => { e.stopPropagation(); openObject(LI.objId); }}>{LI.obj}</span> : LI.obj}</> : String(LI.kind || "").toLowerCase()}</>}</span>}
                     {ents.length > 1 && <span>приходов: {ents.length}</span>}
                     {H.days != null && <span className={old ? "wh-old" : ""}>{old ? <Ic n="hourglass" /> : null}{H.days} дн.</span>}
@@ -10604,7 +10618,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
                 </td>
                 <td className="num wh-iq" data-l="Остаток"><b>{fmt(w.qty)}</b> <span className="mut">{w.unit || "шт"}</span>{H.res ? <div className="xs wh-res" title={"В брони: " + H.res.objs.join(", ")}><Ic n="lock" /> бронь {fmt(Math.min(H.res.qty, w.qty))}</div> : null}</td>
                 {!readOnly && <>
-                <td className="num" data-l="Закуп">{fmt2(w.cost)}</td>
+                <td className="num" data-l="Закуп">{wNoCost(w) ? <span className="wh-nocost">—</span> : fmt2(w.cost)}</td>
                 <td className="num" data-l="Продажа">{Number(w.price) > 0 ? fmt2(w.price) : <span className="mut">—</span>}</td>
                 <td className="num wh-isum" data-l="Сумма">{fmt(w.qty * (Number(w.cost) || 0))}</td>
                 <td className="wh-iact" onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 4, flexWrap: "nowrap", justifyContent: "flex-end" }}>
@@ -10677,12 +10691,12 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
                   const w = x.w, H = info[w.id] || {}, hk = g.id + "|" + w.id, isOpen = open === hk && !edit, D = readOnly ? null : debtOf(g, x);
                   return (
                   <React.Fragment key={w.id}>
-                  <tr className={(edit ? "wh-row wh-ed" : "clk wh-row") + (isOpen ? " on" : "")} onClick={() => { if (!edit) setOpen(isOpen ? null : hk); }} title={edit ? undefined : "Нажмите — история этой позиции"}>
-                    <td className="wh-name"><WhMarkPick value={markOf(w)} readOnly={readOnly} onPick={(v) => setMark(w, v)} /><span style={{ fontWeight: 600 }}>{w.name}</span> <span className="wh-hico mut"><Ic n="history" /></span>
+                  <tr className={(edit ? "wh-row wh-ed" : "clk wh-row") + (isOpen ? " on" : "") + (edit ? "" : wNoCost(w) ? " ci-none" : wNoSup(w) ? " ci-nosup" : "")} data-nosup={!edit && wNoSup(w) && wNoCost(w) ? "1" : undefined} onClick={() => { if (!edit) setOpen(isOpen ? null : hk); }} title={edit ? undefined : "Нажмите — история этой позиции"}>
+                    <td className="wh-name"><WhMarkPick value={markOf(w)} readOnly={readOnly} onPick={(v) => setMark(w, v)} /><span style={{ fontWeight: 600 }}>{w.name}</span>{!edit && ciTags(w)} <span className="wh-hico mut"><Ic n="history" /></span>
                       {edit ? <div className="row wh-edsub" onClick={(e) => e.stopPropagation()}>
                         <select className="inp" value={wVal(w, "sup")} onChange={(e) => setW(w, { sup: e.target.value })} title="Поставщик"><option value="">— без поставщика —</option>{activeSuppliers(suppliers, wVal(w, "sup")).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
                         {D && wVal(w, "sup") ? <label className={"wh-debt chk" + (iVal(hk, "debt", D.st !== "no") ? " ok" : " no")}><input type="checkbox" checked={!!iVal(hk, "debt", D.st !== "no")} onChange={(e) => setI(hk, { debt: e.target.checked })} /> в долг поставщику {fmt2(x.ms.reduce((a, m) => a + (Number(m.qty) || 0), 0) * parseNum(wVal(w, "cost")))}</label> : null}
-                      </div> : <div className="xs mut">{supName.get(w.supplier_id) ? "Поставщик: " + supName.get(w.supplier_id) : "поставщик не указан"}{x.also.length ? " · всего на складе " + fmt(w.qty) + " (ещё в приходе " + x.also.join(", ") + ")" : ""}
+                      </div> : <div className="xs mut">{[supName.get(w.supplier_id) ? "Поставщик: " + supName.get(w.supplier_id) : "", x.also.length ? "всего на складе " + fmt(w.qty) + " (ещё в приходе " + x.also.join(", ") + ")" : ""].filter(Boolean).join(" · ")}
                         {!readOnly && D ? <> · <span className={"wh-debt " + (D.st === "ok" ? "ok" : "no")} title={D.st === "ok" ? "Записано в долг поставщику (Финансы → Поставщики)" : "Этот приход не записан в долг поставщику — включите в «Редактировать»"}>{D.st === "ok" ? "в долгу поставщику " + fmt2(D.sum) : D.st === "part" ? "в долгу частично " + fmt2(D.sum) : "долг не записан"}</span></> : null}</div>}</td>
                     {edit ? <td className="num" onClick={(e) => e.stopPropagation()}><DeferInput type="number" className="inp num wh-edin" min={0} value={iVal(hk, "q", inNum(x.q))} onChange={(e) => setI(hk, { q: e.target.value })} /></td> :
                     <td className="num" style={{ fontWeight: 700, color: "var(--acc2)" }}>{fmt(x.q)}
@@ -10696,7 +10710,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
                     <td className="num">{fmt(parseNum(iVal(hk, "q", x.q)) * parseNum(wVal(w, "cost")))}</td>
                     <td></td>
                     </> : <>
-                    <td className="num">{fmt(w.cost)}</td>
+                    <td className="num">{wNoCost(w) ? <span className="wh-nocost">—</span> : fmt(w.cost)}</td>
                     <td className="num">{fmt(w.price)}</td>
                     <td className="num">{fmt(x.q * (w.cost || 0))}</td>
                     <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
