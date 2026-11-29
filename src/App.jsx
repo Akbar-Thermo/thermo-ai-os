@@ -803,6 +803,12 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .wh-in2 .ic{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
 .wh-nosup{color:var(--warn)}
 .wh-nocost{color:var(--warn);font-weight:700}
+.wh-ret-list{overflow:auto;max-height:min(46vh,420px);border:1px solid var(--line);border-radius:8px;overscroll-behavior:contain}
+.wh-ret-list thead th{position:sticky;top:0;z-index:1;background:var(--panel)}
+.wh-ret-list td .inp{min-height:30px;padding:4px 8px}
+tr.wh-ret-g>td{background:var(--panel2);border-top:1px solid var(--line)}
+tr.wh-ret-on>td{background:color-mix(in srgb,var(--acc) 6%,transparent)}
+.wh-ret-g .inp.wh-ret-to{width:auto;flex:0 1 260px;min-width:200px;min-height:30px;padding:3px 8px}
 .wh-old{color:var(--bad);font-weight:600}
 .wh-it td.num{white-space:nowrap;vertical-align:top;padding-top:11px}
 .wh-it td.wh-iact{vertical-align:top;padding-top:7px}
@@ -10131,6 +10137,8 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   const [retForm, setRetForm] = useState(null);
   const [allMoves, setAllMoves] = useState(false);
   const [inForm, setInForm] = useState(false);
+  const [retAll, setRetAll] = useState(false); // «Вернуть поставщикам» — много позиций сразу
+  const [retXl, setRetXl] = useState(false); // Excel «Возвраты поставщикам»
   // общий режим «Редактировать»: вся таблица — поля; edW — по позиции склада (цены, поставщик), edI — по строке прихода (кол-во, долг)
   const [edit, setEdit] = useState(false);
   const [edW, setEdW] = useState({});
@@ -10566,12 +10574,44 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     await logAction("Возврат поставщику со склада", row.name, "кол-во " + qty + ", на сумму себест. " + fmt(costAmount));
     setRetForm(null); await reload(); toast("Возврат поставщику оформлен: −" + fmt(costAmount) + " к долгу");
   };
+  // «Вернуть поставщикам»: по каждой позиции — операция возврата (минус к долгу поставщику), списание со склада, движение
+  const submitBulkReturn = async (lines, opt) => {
+    const done = [], fail = [];
+    for (const l of lines) {
+      const w = l.w, qty = l.qty, cost = Number(w.cost) || 0;
+      const r = await db.from("finance_ops").insert(cleanUuids({ type: "return", object_id: null, supplier_id: l.sup, product_id: w.product_id || null, product_name: w.name, unit: w.unit || "шт", qty, amount: round2(qty * (Number(w.price) || 0)), cost_amount: round2(qty * cost), reason: opt.reason || "возврат поставщику со склада", op_date: opt.date, user: curUserName() }));
+      if (r.error) { fail.push(w.name); continue; }
+      const u = await db.from("warehouse").update({ qty: Math.max(0, round2((Number(w.qty) || 0) - qty)) }).eq("id", w.id);
+      if (u.error) fail.push(w.name + " (остаток не списан)");
+      await db.from("wh_moves").insert(cleanUuids({ product_id: w.product_id || null, name: w.name, qty, dir: "out", object_id: null, object_name: null, op_date: opt.date, user: curUserName(), note: "возврат поставщику «" + (supName.get(l.sup) || "") + "»" + (opt.reason ? ": " + opt.reason : "") }));
+      done.push({ sup: l.sup, name: w.name, unit: w.unit || "шт", qty, cost, date: opt.date, reason: opt.reason });
+    }
+    const bySup = new Map();
+    done.forEach((x) => { const a = bySup.get(x.sup) || []; a.push(x); bySup.set(x.sup, a); });
+    for (const [sid, its] of bySup) await logAction("Возврат поставщику со склада", "supplier:" + (supName.get(sid) || ""), "позиций: " + its.length + ", на сумму себест. " + fmt2(its.reduce((a, x) => a + x.qty * x.cost, 0)) + (opt.reason ? ", причина: " + opt.reason : ""));
+    let xl = "";
+    if (opt.xl && done.length) xl = downloadWhSupXlsx("ret", done, (id) => supName.get(id)) ? " · накладные скачаны" : " · Excel заблокирован браузером";
+    await reload();
+    if (!done.length) { toast("Возврат не записан — проверьте связь и попробуйте ещё раз"); return false; }
+    setRetAll(false);
+    toast("Возврат поставщикам: " + done.length + " поз. · −" + fmt2(done.reduce((a, x) => a + x.qty * x.cost, 0)) + " $ к долгу" + xl + (fail.length ? " · ⚠ не записано: " + fail.join(", ") : ""));
+    return true;
+  };
+  const xlStock = () => {
+    const r = downloadWhSupXlsx("stock", stock.map((w) => ({ sup: w.supplier_id && supName.get(w.supplier_id) ? w.supplier_id : "", name: w.name, unit: w.unit || "шт", qty: Number(w.qty) || 0, cost: Number(w.cost) || 0 })), (id) => supName.get(id));
+    toast(r ? "Excel скачан: склад по поставщикам" : "Скачивание заблокировано браузером");
+  };
   return (
     <div>
       <div className="row sect ph">
-        <h2 style={{ marginRight: "auto" }}>Склад Thermo <span className="mut sm">(возвраты с объектов и приход вручную)</span></h2>
+        <h2 style={{ marginRight: "auto" }} title="Возвраты с объектов и приход вручную">Склад Thermo</h2>
         {!readOnly && !edit && <button className="btn" disabled={!stock.length} onClick={startEdit} title="Вся таблица — поля: количество, себестоимость, цена, поставщик и долг поставщику; сохранить одним нажатием"><Ic n="pencil" /> Редактировать</button>}
+        {!readOnly && !edit && <DropMenu label="Excel" icon="sheet" title="Накладные для поставщиков: что лежит на складе и что им вернули" items={[
+          { label: "Склад по поставщикам (накладные)", icon: "sheet", run: xlStock, title: "Все товары склада: на каждого поставщика свой лист — отправить поставщику для сверки" },
+          { label: "Возвраты поставщикам", icon: "undo", run: () => setRetXl(true), title: "Что вернули поставщикам со склада: по поставщику и периоду" },
+        ]} />}
         {!readOnly && !edit && <button className="btn" onClick={() => setInForm(true)}>+ Приход вручную</button>}
+        {!readOnly && !edit && <button className="btn" disabled={!stock.length} onClick={() => setRetAll(true)} title="Вернуть поставщикам сразу несколько позиций — галочками"><Ic n="undo" /> Вернуть поставщикам</button>}
         {!readOnly && !edit && <button className="btn pri" disabled={!stock.length} onClick={() => setIssue(true)}>→ Отправить на объект</button>}
         {edit && <span className="sm mut">Режим редактирования{editPlan.n ? " · изменений: " + editPlan.n : ""}</span>}
         {edit && <button className="btn" disabled={edBusy} onClick={cancelEdit}>Отмена</button>}
@@ -10867,6 +10907,8 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
           </div>
         </Modal>
       )}
+      {retAll && <WhSupReturnModal stock={stock} suppliers={suppliers} onClose={() => setRetAll(false)} onSave={submitBulkReturn} />}
+      {retXl && <WhRetXlsModal ops={data.finance_ops} suppliers={suppliers} onClose={() => setRetXl(false)} toast={toast} />}
       {retForm && (
         <Modal title={"Возврат поставщику — " + retForm.name} onClose={() => setRetForm(null)} w={480}>
           <SupplierReturnForm row={retForm} suppliers={suppliers} onCancel={() => setRetForm(null)} onSave={submitSupplierReturn} />
@@ -10934,6 +10976,189 @@ function WarehouseEditForm({ row, onCancel, onSave }) {
         <button className="btn pri" disabled={busy} onClick={async () => { setBusy(true); await onSave({ qty: Math.max(0, parseNum(qty)), cost: parseNum(cost), price: parseNum(price) }); setBusy(false); }}>{busy ? "Сохраняю…" : "Сохранить"}</button>
       </div>
     </div>
+  );
+}
+/* «Склад Thermo» → Excel для поставщиков: на каждого поставщика свой лист-накладная (+ «Сводка», если поставщиков несколько),
+   чтобы отправить поставщику и сверить. kind "stock" — что лежит на складе; kind "ret" — что вернули поставщику (по датам возврата).
+   list: [{ sup, name, unit, qty, cost, date?, reason? }] */
+function downloadWhSupXlsx(kind, list, supName, tag = "") {
+  const ret = kind === "ret";
+  const by = new Map();
+  list.forEach((x) => { const k = x.sup || ""; const g = by.get(k) || { name: x.sup ? supName(x.sup) || "—" : "Без поставщика", items: [] }; g.items.push(x); by.set(k, g); });
+  const groups = [...by.values()].sort((a, b) => (a.name === "Без поставщика") - (b.name === "Без поставщика") || a.name.localeCompare(b.name, "ru"));
+  const head = ["№", "Наименование", "Ед.", "Кол-во", "Цена, $", "Сумма, $"].concat(ret ? ["Причина"] : []);
+  const types = ["c", "t", "c", "n", "m", "m"].concat(ret ? ["t"] : []);
+  const cols0 = [5, 50, 7, 10, 12, 13].concat(ret ? [26] : []);
+  const sumOf = (its) => round2(its.reduce((a, x) => a + round2((Number(x.qty) || 0) * (Number(x.cost) || 0)), 0));
+  const row = (x, i) => ({ k: "row", v: [i + 1, x.name || "", x.unit || "шт", Number(x.qty) || 0, round2(Number(x.cost) || 0), round2((Number(x.qty) || 0) * (Number(x.cost) || 0))].concat(ret ? [x.reason || ""] : []) });
+  const total = (label, its) => ({ k: "sum", merge: [[0, 4]], v: [label, "", "", "", "", sumOf(its)].concat(ret ? [""] : []) });
+  const sign = [{ k: "blank" }, { k: "info", v: ["Сдал (Thermo): ____________________          Принял (поставщик): ____________________"] }];
+  const sheets = groups.map((g) => {
+    const rows = [
+      { k: "title", v: [ret ? "НАКЛАДНАЯ НА ВОЗВРАТ ПОСТАВЩИКУ" : "ТОВАРЫ НА СКЛАДЕ THERMO"] },
+      { k: "info", v: ["Поставщик: " + g.name] },
+      { k: "info", v: [ret ? "Позиций: " + g.items.length + " · сумма возврата: " + fmt2(sumOf(g.items)) + " $ · цены — по себестоимости" : "На " + dt(today()) + " · позиций: " + g.items.length + " · на сумму " + fmt2(sumOf(g.items)) + " $ (по себестоимости)"] },
+      { k: "blank" },
+    ];
+    if (ret) {
+      const days = new Map();
+      g.items.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || ""))).forEach((x) => { const d = String(x.date || "").slice(0, 10); (days.get(d) || days.set(d, []).get(d)).push(x); });
+      days.forEach((its, d) => {
+        rows.push({ k: "section", v: ["ВОЗВРАТ от " + (d ? dt(d) : "—")] });
+        rows.push({ k: "head", v: head });
+        its.forEach((x, i) => rows.push(row(x, i)));
+        rows.push(total("Итого за " + (d ? dt(d) : "—"), its));
+        rows.push({ k: "blank" });
+      });
+      if (days.size > 1) rows.push(total("Всего возвращено поставщику", g.items));
+    } else {
+      rows.push({ k: "head", v: head });
+      g.items.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), "ru")).forEach((x, i) => rows.push(row(x, i)));
+      rows.push(total("Итого", g.items));
+    }
+    rows.push(...sign);
+    return { name: g.name, rows, cols: fitTextCols(rows, cols0, types), types };
+  });
+  if (groups.length > 1) {
+    const st = ["c", "t", "c", "m"];
+    const rows = [
+      { k: "title", v: [ret ? "ВОЗВРАТЫ ПОСТАВЩИКАМ СО СКЛАДА THERMO" : "СКЛАД THERMO ПО ПОСТАВЩИКАМ"] },
+      { k: "info", v: [(ret ? "" : "На " + dt(today()) + " · ") + "у каждого поставщика — свой лист (накладная)" + (tag ? " · " + tag : "")] },
+      { k: "blank" },
+      { k: "head", v: ["№", "Поставщик", "Позиций", "Сумма, $"] },
+      ...groups.map((g, i) => ({ k: "row", v: [i + 1, g.name, String(g.items.length), sumOf(g.items)] })),
+      { k: "sum", merge: [[0, 1]], v: ["Итого", "", String(list.length), sumOf(list)] },
+    ];
+    sheets.unshift({ name: "Сводка", rows, cols: fitTextCols(rows, [5, 34, 10, 14], st), types: st });
+  }
+  if (!sheets.length) return false;
+  const one = groups.length === 1 ? "_" + String(groups[0].name).replace(/[^a-zа-яё0-9_-]+/gi, "_").slice(0, 30) : "";
+  try { downloadBlob((ret ? "Возврат_поставщику" : "Склад_по_поставщикам") + one + "_" + today() + ".xlsx", styledXlsxBook(sheets)); return "xlsx"; } catch (e) { console.error(e); return false; }
+}
+// возвраты поставщикам со склада (операции return без объекта) → строки для Excel
+const whRetOps = (ops) => (ops || []).filter((o) => o.type === "return" && !o.object_id && o.supplier_id && !o.voided);
+const whRetLine = (o) => { const q = Number(o.qty) || 0; return { sup: o.supplier_id, name: o.product_name || "", unit: o.unit || "шт", qty: q, cost: q ? round2((Number(o.cost_amount) || 0) / q) : 0, date: String(o.op_date || o.created_at || "").slice(0, 10), reason: o.reason || "" }; };
+/* «Вернуть поставщикам»: много позиций сразу, как «Отправить на объект». Галочки — по одной, по поставщику, все.
+   Каждая позиция уходит своему поставщику; позициям без поставщика — выбрать, кому. */
+function WhSupReturnModal({ stock, suppliers, onClose, onSave }) {
+  const supName = (id) => (suppliers.find((s) => s.id === id) || {}).name || "";
+  const [sel, setSel] = useState({}); // id строки склада → количество (строкой); нет ключа — не выбрано
+  const [noSupTo, setNoSupTo] = useState("");
+  const [date, setDate] = useState(today());
+  const [reason, setReason] = useState("");
+  const [xl, setXl] = useState(true);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const toks = normPName(q).split(" ").filter(Boolean);
+  const groups = useMemo(() => {
+    const m = new Map();
+    stock.forEach((w) => { const k = w.supplier_id && supName(w.supplier_id) ? w.supplier_id : ""; const g = m.get(k) || { k, name: k ? supName(k) : "Без поставщика", items: [] }; g.items.push(w); m.set(k, g); });
+    const out = [...m.values()].sort((a, b) => (!a.k) - (!b.k) || a.name.localeCompare(b.name, "ru"));
+    out.forEach((g) => g.items.sort((a, b) => String(a.name).localeCompare(String(b.name), "ru")));
+    return out;
+  }, [stock, suppliers]);
+  const on = (w) => sel[w.id] !== undefined;
+  const qOf = (w) => Math.max(0, Math.min(parseNum(sel[w.id]), Number(w.qty) || 0));
+  const toggle = (list, v) => setSel((s) => { const n = { ...s }; list.forEach((w) => { if (v) { if (n[w.id] === undefined) n[w.id] = inNum(w.qty); } else delete n[w.id]; }); return n; });
+  const hit = (w, g) => !toks.length || on(w) || toks.every((t) => normPName(w.name + " " + g.name).includes(t));
+  const lines = [];
+  groups.forEach((g) => g.items.forEach((w) => { if (on(w) && qOf(w) > 0) lines.push({ w, qty: round2(qOf(w)), sup: g.k || noSupTo }); }));
+  const needSup = lines.some((l) => !l.sup);
+  const total = round2(lines.reduce((a, l) => a + l.qty * (Number(l.w.cost) || 0), 0));
+  const nSup = new Set(lines.map((l) => l.sup).filter(Boolean)).size;
+  const allOn = stock.length > 0 && stock.every(on);
+  const go = async () => { if (busy || !lines.length || needSup) return; setBusy(true); const ok = await onSave(lines, { date: date || today(), reason: reason.trim(), xl }); if (!ok) setBusy(false); };
+  return (
+    <Modal title="Возврат поставщикам со склада" onClose={onClose} w={880}>
+      <p className="sm mut" style={{ marginBottom: 10 }}>Отметьте галочками, что возвращаете. Каждая позиция уходит своему поставщику; сумма по себестоимости вычитается из долга поставщику.</p>
+      <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+        <div className="obj-q" style={{ flex: "1 1 280px" }}>
+          <span className="obj-q-ic"><Ic n="search" /></span>
+          <input className="inp" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти товар или поставщика…" />
+        </div>
+        <label className="row sm clk" style={{ gap: 6 }}><input type="checkbox" checked={allOn} onChange={(e) => toggle(stock, e.target.checked)} /> Выбрать все ({stock.length})</label>
+      </div>
+      <div className="wh-ret-list">
+        <table className="t">
+          <thead><tr><th style={{ width: 30 }}></th><th>Товар</th><th className="num">На складе</th><th style={{ width: 110 }}>Вернуть</th><th className="num">Себест.</th><th className="num">Сумма</th></tr></thead>
+          <tbody>
+            {groups.map((g) => {
+              const its = g.items.filter((w) => hit(w, g));
+              if (!its.length) return null;
+              const gOn = g.items.every(on), gSome = g.items.some(on);
+              return (
+                <React.Fragment key={g.k || "none"}>
+                  <tr className="wh-ret-g">
+                    <td><input type="checkbox" checked={gOn} ref={(el) => { if (el) el.indeterminate = !gOn && gSome; }} onChange={(e) => toggle(g.items, e.target.checked)} aria-label={"Все позиции: " + g.name} /></td>
+                    <td colSpan={5}>
+                      <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+                        <b>{g.name}</b><span className="xs mut">позиций: {g.items.length}{gSome ? " · выбрано: " + g.items.filter(on).length : ""}</span>
+                        {!g.k && <select className="inp wh-ret-to" value={noSupTo} onChange={(e) => setNoSupTo(e.target.value)} title="Кому вернуть позиции без поставщика"><option value="">— кому вернуть? —</option>{activeSuppliers(suppliers, noSupTo).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
+                      </div>
+                    </td>
+                  </tr>
+                  {its.map((w) => (
+                    <tr key={w.id} className={"clk" + (on(w) ? " wh-ret-on" : "")} onClick={() => toggle([w], !on(w))}>
+                      <td><input type="checkbox" checked={on(w)} onChange={(e) => toggle([w], e.target.checked)} onClick={(e) => e.stopPropagation()} aria-label={w.name} /></td>
+                      <td className="sm" style={{ fontWeight: 600 }}>{w.name}</td>
+                      <td className="num">{fmt(w.qty)} <span className="mut">{w.unit || "шт"}</span></td>
+                      <td onClick={(e) => e.stopPropagation()}><input type="number" className="inp num" min={0} max={w.qty} disabled={!on(w)} value={on(w) ? sel[w.id] : ""} placeholder="—" onChange={(e) => setSel((s) => ({ ...s, [w.id]: e.target.value }))} onBlur={() => on(w) && setSel((s) => ({ ...s, [w.id]: inNum(qOf(w)) }))} /></td>
+                      <td className="num">{Number(w.cost) > 0 ? fmt2(w.cost) : <span className="wh-nocost">—</span>}</td>
+                      <td className="num" style={{ fontWeight: 700 }}>{on(w) ? fmt2(qOf(w) * (Number(w.cost) || 0)) : ""}</td>
+                    </tr>
+                  ))}
+                </React.Fragment>
+              );
+            })}
+            {!stock.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 16 }}>Склад пуст</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="grid" style={{ gridTemplateColumns: "160px 1fr", gap: 10, marginTop: 12 }}>
+        <Fld label="Дата возврата"><input type="date" className="inp" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></Fld>
+        <Fld label="Причина (для всех позиций)"><input className="inp" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="излишек / брак / не подошло" /></Fld>
+      </div>
+      <label className="row sm clk" style={{ gap: 6, marginTop: 10 }}><input type="checkbox" checked={xl} onChange={(e) => setXl(e.target.checked)} /> Сразу скачать накладные возврата (Excel, по листу на поставщика)</label>
+      {needSup && <p className="sm" style={{ color: "var(--warn)", marginTop: 8 }}>Выбраны позиции без поставщика — выберите, кому их вернуть.</p>}
+      <div className="row" style={{ justifyContent: "space-between", marginTop: 14, gap: 10, flexWrap: "wrap" }}>
+        <div className="mono" style={{ fontWeight: 700 }}>Позиций: {lines.length}{nSup > 1 ? " · поставщиков: " + nSup : ""} · на сумму {fmt2(total)} $</div>
+        <div className="row" style={{ gap: 8 }}>
+          <button className="btn" onClick={onClose}>Отмена</button>
+          <button className="btn pri" disabled={busy || !lines.length || needSup} onClick={go}>{busy ? "Оформляю…" : "Оформить возврат"}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+/* Excel «Возвраты поставщикам»: поставщик и период → накладные возврата по датам */
+function WhRetXlsModal({ ops, suppliers, onClose, toast }) {
+  const all = whRetOps(ops);
+  const supName = (id) => (suppliers.find((s) => s.id === id) || {}).name || "—";
+  const sups = [...new Set(all.map((o) => o.supplier_id))].map((id) => ({ id, name: supName(id), n: all.filter((o) => o.supplier_id === id).length })).sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  const [sup, setSup] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const dOf = (o) => String(o.op_date || o.created_at || "").slice(0, 10);
+  const list = all.filter((o) => (!sup || o.supplier_id === sup) && (!from || dOf(o) >= from) && (!to || dOf(o) <= to));
+  const go = () => {
+    const r = downloadWhSupXlsx("ret", list.map(whRetLine), supName, from || to ? "период " + (from ? "с " + dt(from) : "") + (to ? " по " + dt(to) : "") : "");
+    toast(r ? "Накладные возврата скачаны" : "Скачивание заблокировано браузером"); if (r) onClose();
+  };
+  return (
+    <Modal title="Excel: возвраты поставщикам" onClose={onClose} w={520}>
+      {!all.length ? <p className="sm mut">Возвратов поставщикам со склада пока нет.</p> : <>
+        <Fld label="Поставщик"><select className="inp" value={sup} onChange={(e) => setSup(e.target.value)}><option value="">Все поставщики ({all.length} поз.) — каждому свой лист</option>{sups.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.n} поз.)</option>)}</select></Fld>
+        <div className="grid" style={{ gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 10 }}>
+          <Fld label="Дата возврата: с"><input type="date" className="inp" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></Fld>
+          <Fld label="по"><input type="date" className="inp" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></Fld>
+        </div>
+        <p className="xs mut" style={{ marginTop: 8 }}>Пустые даты — за всё время. В файле: на каждого поставщика накладная, возвраты по датам, цены по себестоимости, место для подписей.</p>
+      </>}
+      <div className="row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+        <button className="btn" onClick={onClose}>Отмена</button>
+        <button className="btn pri" disabled={!list.length} onClick={go}><Ic n="download" /> Скачать{list.length ? " (" + list.length + " поз.)" : ""}</button>
+      </div>
+    </Modal>
   );
 }
 function SupplierReturnForm({ row, suppliers, onCancel, onSave }) {
