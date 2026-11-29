@@ -738,6 +738,10 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .dm-it.on{font-weight:600}
 .wh-supf{width:auto;min-width:200px;max-width:280px}
 .wh-markf{display:inline-flex;align-items:center;gap:4px}
+.wh-datef{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.wh-datef input[type=date]{width:auto;min-width:138px}
+.wh-datef .wh-datep{width:auto;min-width:110px}
+@media (max-width:640px){.wh-datef{width:100%}.wh-datef input[type=date]{flex:1 1 120px;min-width:0}.wh-datef .wh-datep{flex:1 1 100%}}
 .whm-f{display:inline-flex;align-items:center;gap:5px;height:30px;padding:0 8px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--panel);color:var(--txt);font:inherit;font-size:var(--fs-sm);cursor:pointer}
 .whm-f:hover:not(:disabled){border-color:var(--mut)}
 .whm-f.on{border-color:var(--mut);background:var(--panel2);font-weight:600}
@@ -780,6 +784,8 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .add-t td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--mut);margin-bottom:3px}
 .add-t .inp{width:100%;min-width:0}
 }
+.wh-debt-box{margin-top:12px;padding:12px 14px;background:var(--panel2)}
+.obj-pick-pop{position:absolute;top:105%;left:0;right:0;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg,8px);z-index:1000;box-shadow:0 16px 44px rgba(0,0,0,.18);overflow:auto;max-height:320px;overscroll-behavior:contain}
 .dm{position:relative;display:inline-flex}
 .dm-car{margin-left:6px;font-size:10px;opacity:.7}
 .dm-btn.more{padding-left:10px;padding-right:10px;font-weight:800;letter-spacing:1px}
@@ -10143,6 +10149,8 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   const [openG, setOpenG] = useState({}); // приходы свёрнуты, пока не нажали на строку прихода
   const [supF, setSupF] = useState(""); // фильтр «Поставщик»: "" все / "id:<поставщик>" / "none" без поставщика / "manual" приход вручную
   const [markF, setMarkF] = useState(""); // фильтр по цветной метке
+  const [dFrom, setDFrom] = useState(""); // фильтр «дата прихода» с … по … (YYYY-MM-DD)
+  const [dTo, setDTo] = useState("");
   // цветные метки: из базы (служебная запись) + то, что только что нажали (сразу, не дожидаясь сохранения)
   const markRow = (data.requests || []).find((r) => r.mode === WH_MARK_MODE);
   const [mk, setMk] = useState({});
@@ -10252,7 +10260,9 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   const supKey = (w) => (w.supplier_id && supName.get(w.supplier_id) ? "id:" + w.supplier_id : "none");
   const isManual = (g) => !g.none && grpInfo(g).kind === "Приход вручную";
   const noDebt = (g, x) => { const d = debtOf(g, x); return !!d && d.st !== "ok"; };
-  const shownGroups = whGroups.filter((g) => supF !== "manual" || isManual(g))
+  const dOn = !!(dFrom || dTo);
+  const inDates = (g) => !dOn || (!g.none && !!g.date && (!dFrom || g.date >= dFrom) && (!dTo || g.date <= dTo));
+  const shownGroups = whGroups.filter((g) => (supF !== "manual" || isManual(g)) && inDates(g))
     .map((g) => (supF === "nodebt" ? { ...g, items: g.items.filter((x) => noDebt(g, x)) } : g))
     .map((g) => (supF && supF !== "manual" && supF !== "nodebt" ? { ...g, items: g.items.filter((x) => supKey(x.w) === supF) } : g))
     .map((g) => (markF ? { ...g, items: g.items.filter((x) => markOf(x.w) === markF) } : g)).filter((g) => g.items.length).map((g) => {
@@ -10262,7 +10272,15 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     const items = g.items.filter((x) => hitAll(normPName([x.w.name, supName.get(x.w.supplier_id)].join(" "))));
     return items.length ? { ...g, items } : null;
   }).filter(Boolean).sort((a, b) => (a.none - b.none) || (sort === "old" ? String(a.date).localeCompare(String(b.date)) || a.no - b.no : String(b.date).localeCompare(String(a.date)) || b.no - a.no));
-  const gOpen = (g) => !!toks.length || !!supF || !!markF || !!openG[g.id];
+  const gOpen = (g) => !!toks.length || !!supF || !!markF || dOn || !!openG[g.id];
+  const datePreset = (k) => {
+    const t = today(), d = new Date(t + "T00:00:00");
+    const iso = (x) => x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
+    if (k === "today") { setDFrom(t); setDTo(t); }
+    else if (k === "week") { const a = new Date(d); a.setDate(a.getDate() - ((a.getDay() + 6) % 7)); setDFrom(iso(a)); setDTo(t); }
+    else if (k === "month") { setDFrom(t.slice(0, 8) + "01"); setDTo(t); }
+    else if (k === "prev") { const a = new Date(d.getFullYear(), d.getMonth() - 1, 1), b = new Date(d.getFullYear(), d.getMonth(), 0); setDFrom(iso(a)); setDTo(iso(b)); }
+  };
   // поставщики склада: сколько позиций и на какую сумму (по закупу); больше позиций — левее
   const supItems = useMemo(() => {
     const m = new Map();
@@ -10301,8 +10319,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   const startEdit = () => { setEdW({}); setEdI({}); setOpen(null); setEdit(true); };
   const cancelEdit = () => { setEdit(false); setEdW({}); setEdI({}); };
   // что изменится при сохранении (для счётчика на кнопке и для записи)
-  const editPlan = useMemo(() => {
-    if (!edit) return { rows: [], debts: [], n: 0 };
+  const planOf = () => {
     const byW = new Map();
     whGroups.forEach((g) => g.items.forEach((x) => {
       const w = x.w, hk = g.id + "|" + w.id, e = edI[hk] || {};
@@ -10333,9 +10350,16 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
       } else if (!want) d.ops.forEach((o) => debts.push({ kind: "del", o, w }));
     }));
     return { rows, debts, n: rows.length + debts.length };
-  }, [edit, edW, edI, whGroups, debtOfMove, data.finance_ops]);
-  const saveEdit = async () => {
-    if (!editPlan.n) { cancelEdit(); return; }
+  };
+  const editPlan = useMemo(() => (edit ? planOf() : { rows: [], debts: [], n: 0 }), [edit, edW, edI, whGroups, debtOfMove, data.finance_ops]);
+  // «ред.» одной позиции: те же поля, что в общем «Редактировать» (кол-во в приходе, себест., цена, поставщик, «в долг поставщику»)
+  const [rowEd, setRowEd] = useState(null); // { g, x }
+  const openRowEd = (g, x) => { setEdW({}); setEdI({}); setOpen(null); setRowEd({ g, x }); };
+  const closeRowEd = () => { setRowEd(null); setEdW({}); setEdI({}); };
+  const rowPlan = useMemo(() => (rowEd ? planOf() : { rows: [], debts: [], n: 0 }), [rowEd, edW, edI, whGroups, debtOfMove, data.finance_ops]);
+  const saveEdit = async (plan0) => {
+    const editPlan = plan0 && plan0.rows ? plan0 : planOf();
+    if (!editPlan.n) { cancelEdit(); setRowEd(null); return; }
     setEdBusy(true);
     let ok = 0, bad = 0, dAdd = 0, dDel = 0;
     for (const r of editPlan.rows) {
@@ -10363,7 +10387,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
         if (r.error) bad++; else { dDel += Number(d.o.cost_amount) || 0; await logDeleted("Склад: долг поставщику снят", d.w.name, (supName.get(d.o.supplier_id) || "") + " −" + fmt2(d.o.cost_amount), { label: "долг поставщику за «" + d.w.name + "» (" + fmt2(d.o.cost_amount) + ")", rows: { finance_ops: [d.o] } }); }
       }
     }
-    setEdBusy(false); setEdit(false); setEdW({}); setEdI({}); await reload();
+    setEdBusy(false); setEdit(false); setRowEd(null); setEdW({}); setEdI({}); await reload();
     toast("Склад: изменено позиций " + ok + (dAdd ? " · долг поставщикам +" + fmt2(dAdd) : "") + (dDel ? " · долг снят −" + fmt2(dDel) : "") + (bad ? " · ⚠ не сохранено: " + bad : ""));
   };
   const totalCost = stock.reduce((a, w) => a + w.qty * (w.cost || 0), 0);
@@ -10433,10 +10457,20 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
           {WH_MARKS.map((m) => <button key={m.id} type="button" className={"whm-f" + (markF === m.id ? " on" : "")} disabled={!markCnt[m.id] && markF !== m.id} aria-pressed={markF === m.id}
             title={m.l + " — " + (markCnt[m.id] || 0) + " поз." + (markF === m.id ? " (нажмите ещё раз — показать все)" : "")} onClick={() => setMarkF(markF === m.id ? "" : m.id)}><WhMarkDot c={m.c} /><span>{markCnt[m.id] || 0}</span></button>)}
         </div>
-        {(supF || markF) && <button type="button" className="btn xs" onClick={() => { setSupF(""); setMarkF(""); }}>Сбросить</button>}
+        <div className="wh-datef" role="group" aria-label="Фильтр по дате прихода">
+          <span className="xs mut">Приход с</span>
+          <input type="date" className="inp" value={dFrom} max={dTo || undefined} onChange={(e) => setDFrom(e.target.value)} title="Дата прихода: с" />
+          <span className="xs mut">по</span>
+          <input type="date" className="inp" value={dTo} min={dFrom || undefined} onChange={(e) => setDTo(e.target.value)} title="Дата прихода: по" />
+          <select className="inp wh-datep" value="" onChange={(e) => { datePreset(e.target.value); e.target.blur(); }} title="Быстрый выбор периода">
+            <option value="">Период…</option><option value="today">Сегодня</option><option value="week">Эта неделя</option><option value="month">Этот месяц</option><option value="prev">Прошлый месяц</option>
+          </select>
+        </div>
+        {(supF || markF || dOn) && <button type="button" className="btn xs" onClick={() => { setSupF(""); setMarkF(""); setDFrom(""); setDTo(""); }}>Сбросить</button>}
         <div className="seg">{[["new", "Новые сверху"], ["old", "Давно лежат"]].map(([k, l]) => <button key={k} type="button" className={sort === k ? "on" : ""} onClick={() => setSort(k)}>{l}</button>)}</div>
-        {!toks.length && !supF && !markF && whGroups.length > 1 && <button className="btn wh-all" onClick={() => setOpenG(allOpen ? {} : Object.fromEntries(whGroups.map((g) => [g.id, true])))}>{allOpen ? "▴ Свернуть все" : "▾ Раскрыть все"}</button>}
+        {!toks.length && !supF && !markF && !dOn && whGroups.length > 1 && <button className="btn wh-all" onClick={() => setOpenG(allOpen ? {} : Object.fromEntries(whGroups.map((g) => [g.id, true])))}>{allOpen ? "▴ Свернуть все" : "▾ Раскрыть все"}</button>}
       </div>
+      {dOn && <div className="xs mut sect" style={{ marginTop: -4 }}>Приходы {dFrom ? "с " + dt(dFrom) : ""}{dTo ? " по " + dt(dTo) : ""}: найдено приходов — {shownGroups.length}, позиций — {shownGroups.reduce((a, g) => a + g.items.length, 0)}</div>}
       <div className="card sect" style={{ padding: 0, overflow: "auto" }}>
         <table className="t wh-t">
           {shownGroups.some(gOpen) && <thead><tr><th>Товар</th><th style={{textAlign:"right"}}>Кол-во</th><th>Ед.</th>{!readOnly && <><th style={{textAlign:"right"}}>Закуп</th><th style={{textAlign:"right"}}>Продажа</th><th style={{textAlign:"right"}}>Сумма (закуп)</th><th></th></>}</tr></thead>}
@@ -10488,6 +10522,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
                     <td className="num">{fmt(w.price)}</td>
                     <td className="num">{fmt(x.q * (w.cost || 0))}</td>
                     <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+                      <button className="btn xs" title="Изменить: количество, себестоимость, цену, поставщика и «в долг поставщику»" onClick={() => openRowEd(g, x)}>ред.</button>
                       <button className="btn xs" onClick={() => setRetForm(w)}><Ic n="undo" /> поставщику</button>
                       <button className="btn xs dng" onClick={() => setDelRow(w)}>✕</button>
                     </div></td>
@@ -10546,6 +10581,40 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
       </div>
       </>}
       {inForm && <WhInForm products={data.products || []} suppliers={suppliers} warehouse={warehouse} onClose={() => setInForm(false)} onSave={submitIn} />}
+      {rowEd && (() => {
+        const { g, x } = rowEd, w = x.w, hk = g.id + "|" + w.id, D = debtOf(g, x), I = grpInfo(g);
+        const sup = wVal(w, "sup"), cost = parseNum(wVal(w, "cost")), q = parseNum(iVal(hk, "q", inNum(x.q)));
+        const want = D ? !!iVal(hk, "debt", D.st !== "no") : false;
+        const debtSum = round2(x.ms.reduce((a, m) => a + (Number(m.qty) || 0), 0) * cost);
+        return (
+          <Modal title="Изменить позицию склада" onClose={closeRowEd} w={520}>
+            <div style={{ fontWeight: 700 }}>{w.name}</div>
+            <div className="xs mut" style={{ marginBottom: 12 }}>{g.none ? "остаток без истории прихода" : "Приход №" + g.no + (g.date ? " от " + dt(g.date) : "") + (I.kind ? " · " + I.kind + (I.obj ? " «" + I.obj + "»" : "") : "")}</div>
+            <div className="grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+              <Fld label={"Кол-во" + (x.also.length ? " (в этом приходе)" : "") + ", " + (w.unit || "шт")}><DeferInput type="number" className="inp num" min={0} value={iVal(hk, "q", inNum(x.q))} onChange={(e) => setI(hk, { q: e.target.value })} /></Fld>
+              <Fld label="Себестоимость, $"><DeferInput type="number" className="inp num" min={0} value={wVal(w, "cost")} onChange={(e) => setW(w, { cost: e.target.value })} /></Fld>
+              <Fld label="Цена продажи, $"><DeferInput type="number" className="inp num" min={0} value={wVal(w, "price")} onChange={(e) => setW(w, { price: e.target.value })} /></Fld>
+            </div>
+            <Fld label="Поставщик"><select className="inp" value={sup} onChange={(e) => setW(w, { sup: e.target.value })}><option value="">— без поставщика —</option>{activeSuppliers(suppliers, sup).map((s2) => <option key={s2.id} value={s2.id}>{s2.name}</option>)}</select></Fld>
+            <div className="card wh-debt-box">
+              {D ? <>
+                <label className="row" style={{ gap: 8, cursor: sup ? "pointer" : "default", opacity: sup ? 1 : 0.55 }}>
+                  <input type="checkbox" disabled={!sup} checked={want && !!sup} onChange={(e) => setI(hk, { debt: e.target.checked })} />
+                  <b>Записать в долг поставщику</b>{sup ? <span className="mono" style={{ marginLeft: "auto" }}>{fmt2(debtSum)} $</span> : null}
+                </label>
+                <div className="xs mut" style={{ marginTop: 6 }}>{!sup ? "Сначала выберите поставщика — без него долг записать некому."
+                  : want ? "Сумма появится в долге «" + (supName.get(sup) || "поставщика") + "» (Поставщики → акт сверки), дата — дата прихода."
+                  : D.st === "no" ? "Сейчас в долг поставщику не записано — товар считается оплаченным или нашим."
+                  : "Долг поставщику будет снят (" + fmt2(D.sum) + " $)."}</div>
+              </> : <div className="xs mut">{g.none ? "Остаток без истории прихода — долг поставщику здесь не ведётся." : "Возврат с объекта — долг поставщику за этот товар уже учтён в объекте, отдельно не записывается."}</div>}
+            </div>
+            <div className="row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+              <button className="btn" onClick={closeRowEd}>Отмена</button>
+              <button className="btn pri" disabled={edBusy || !rowPlan.n || q < 0} onClick={() => saveEdit(rowPlan)}>{edBusy ? "Сохраняю…" : rowPlan.n ? "Сохранить" : "Нет изменений"}</button>
+            </div>
+          </Modal>
+        );
+      })()}
       {issue && <IssueForm stock={stock} objects={objects} onClose={() => setIssue(false)} onSave={async (lines, targetObj, user) => {
         let batchNo = 1;
         // сначала позиции в объект (по свежей версии объекта); если не записались — склад не трогаем
@@ -10638,12 +10707,56 @@ function SupplierReturnForm({ row, suppliers, onCancel, onSave }) {
     </div>
   );
 }
+/* выбор объекта с поиском по названию (а также клиенту, телефону, адресу, мастеру) — как выбор мастера */
+function ObjectPick({ list, value, onChange, placeholder = "Найти объект по названию…" }) {
+  const cur = list.find((o) => o.id === value) || null;
+  const label = (o) => o.name + (o.client && !String(o.name || "").includes(o.client) ? " (" + o.client + ")" : "");
+  const [q, setQ] = useState(cur ? label(cur) : "");
+  const [open, setOpen] = useState(false);
+  const [act, setAct] = useState(-1);
+  useEffect(() => { setQ(cur ? label(cur) : ""); }, [value]);
+  const typed = !cur || q !== label(cur);
+  const toks = normPName(typed ? q : "").split(" ").filter(Boolean);
+  const hits = list.filter((o) => !toks.length || toks.every((t) => normPName([o.name, o.client, o.phone, o.address, o.master].filter(Boolean).join(" ")).includes(t))).slice(0, 60);
+  const pick = (o) => { setOpen(false); setAct(-1); onChange(o.id); setQ(label(o)); };
+  const wrapRef = useRef(null);
+  useActScroll(wrapRef, act);
+  return (
+    <div ref={wrapRef} style={{ position: "relative" }}>
+      <input data-esc="1" className="inp" value={q} autoComplete="off" autoCorrect="off" spellCheck={false} name="te_obj_pick" data-lpignore="true" data-form-type="other" placeholder={cur ? label(cur) : placeholder}
+        onChange={(e) => { setQ(e.target.value); setOpen(true); setAct(-1); }}
+        onFocus={() => { setOpen(true); setQ(""); setAct(-1); }}
+        onBlur={() => setTimeout(() => { setOpen(false); setQ(cur ? label(cur) : ""); }, 150)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); if (hits.length) setAct((i) => (i + 1 >= hits.length ? 0 : i + 1)); }
+          else if (e.key === "ArrowUp" && hits.length) { e.preventDefault(); setOpen(true); setAct((i) => (i <= 0 ? hits.length - 1 : i - 1)); }
+          else if (e.key === "Escape") { if (open) e.preventDefault(); setOpen(false); }
+          else if (e.key === "Enter") { e.preventDefault(); const o = act >= 0 ? hits[act] : hits.length === 1 ? hits[0] : null; if (o) pick(o); else setOpen(false); }
+        }} />
+      {open && (
+        <div className="obj-pick-pop">
+          <div className="xs mut" style={{ padding: "6px 11px", borderBottom: "1px solid var(--line)" }}>{hits.length ? "Объекты" + (toks.length ? " · найдено " + hits.length : "") : "Не найдено"}</div>
+          {hits.map((o, i) => (
+            <div key={o.id} className="clk pick-row" data-on={i === act ? "1" : undefined} style={{ padding: "7px 11px", borderBottom: "1px solid var(--line)", backgroundColor: i === act || o.id === value ? "var(--acc-tint)" : undefined }}
+              onMouseDown={(e) => e.preventDefault()} onClick={() => pick(o)}>
+              <div style={{ fontWeight: 600, fontSize: 13 }}>{o.name}{o.id === value ? " ✓" : ""}</div>
+              {(o.client || o.address || o.master) && <div className="xs mut">{[o.client, o.address, o.master].filter(Boolean).join(" · ")}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 function IssueForm({ stock, objects, onClose, onSave }) {
   const targets = objects.filter((o) => isLive(o) && o.status !== "closed");
   const [objId, setObjId] = useState(targets[0] ? targets[0].id : "");
   const [user, setUser] = useState(curUserName());
   const [rows, setRows] = useState(stock.map((w) => ({ row: w, qty: 0 })));
-  const setQty = (i, v) => setRows(rows.map((r, j) => (j === i ? { ...r, qty: Math.max(0, Math.min(Number(v) || 0, r.row.qty)) } : r)));
+  const [tq, setTq] = useState(""); // поиск товара по названию
+  const setQty = (id, v) => setRows(rows.map((r) => (r.row.id === id ? { ...r, qty: Math.max(0, Math.min(Number(v) || 0, r.row.qty)) } : r)));
+  const ttoks = normPName(tq).split(" ").filter(Boolean);
+  const shown = rows.filter((r) => !ttoks.length || r.qty > 0 || ttoks.every((t) => normPName(r.row.name).includes(t)));
   const lines = rows.filter((r) => r.qty > 0);
   const total = lines.reduce((a, r) => a + r.qty * (r.row.price || 0), 0);
   const target = objects.find((o) => o.id === objId);
@@ -10652,20 +10765,24 @@ function IssueForm({ stock, objects, onClose, onSave }) {
     <Modal title="Отгрузка со склада на объект" onClose={onClose} w={760}>
       <div className="grid" style={{ gridTemplateColumns: "2fr 1fr", marginBottom: 12 }}>
         <Fld label="Объект назначения">
-          <select className="inp" value={objId} onChange={(e) => setObjId(e.target.value)}>
-            {targets.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.client})</option>)}
-          </select>
+          <ObjectPick list={targets} value={objId} onChange={setObjId} />
         </Fld>
       </div>
+      <div className="obj-q" style={{ marginBottom: 8 }}>
+        <span className="obj-q-ic"><Ic n="search" /></span>
+        <input className="inp" type="search" value={tq} onChange={(e) => setTq(e.target.value)} placeholder="Найти товар на складе по названию…" />
+      </div>
+      {ttoks.length > 0 && <div className="xs mut" style={{ marginBottom: 6 }}>Найдено: {shown.filter((r) => r.qty <= 0).length}{lines.length ? " · выбранные остаются в списке" : ""}</div>}
       <div style={{ overflow: "auto", border: "1px solid var(--line)", borderRadius: 8, maxHeight: 320 }}>
         <table className="t">
           <thead><tr><th>Товар</th><th style={{textAlign:"right"}}>На складе</th><th style={{width:100}}>Отгрузить</th><th style={{textAlign:"right"}}>Цена</th><th style={{textAlign:"right"}}>Сумма</th></tr></thead>
           <tbody>
-            {rows.map((r, i) => (
+            {!shown.length && <tr><td colSpan={5} className="mut" style={{ textAlign: "center", padding: 16 }}>Такого товара на складе нет</td></tr>}
+            {shown.map((r) => (
               <tr key={r.row.id} style={{ background: r.qty > 0 ? "rgba(61,220,125,.07)" : "none" }}>
                 <td className="sm" style={{ fontWeight: 600 }}>{r.row.name}<div className="xs mut">{r.row.unit}</div></td>
                 <td className="num">{r.row.qty}</td>
-                <td><input type="number" className="inp" min={0} max={r.row.qty} value={r.qty} onChange={(e) => setQty(i, e.target.value)} /></td>
+                <td><input type="number" className="inp" min={0} max={r.row.qty} value={r.qty} onChange={(e) => setQty(r.row.id, e.target.value)} /></td>
                 <td className="num">{fmt(r.row.price)}</td>
                 <td className="num" style={{ fontWeight: 700 }}>{fmt(r.qty * (r.row.price || 0))}</td>
               </tr>
