@@ -56,6 +56,7 @@ class Query {
   delete() { this.op = "delete"; return this; }
   eq(k, v) { this.filters.push(["eq", k, v]); return this; }
   neq(k, v) { this.filters.push(["neq", k, v]); return this; }
+  in(k, v) { this.filters.push(["in", k, v]); return this; }
   ilike(k, v) { this.filters.push(["ilike", k, "%" + String(v).replace(/%/g, "") + "%"]); return this; }
   order(k, o) { this.ord = [k, !o || o.ascending !== false]; return this; }
 

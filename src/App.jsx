@@ -786,6 +786,51 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 }
 .wh-debt-box{margin-top:12px;padding:12px 14px;background:var(--panel2)}
 .obj-pick-pop{position:absolute;top:105%;left:0;right:0;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg,8px);z-index:1000;box-shadow:0 16px 44px rgba(0,0,0,.18);overflow:auto;max-height:320px;overscroll-behavior:contain}
+.wh-bar2{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:-6px}
+.wh-bar2 .inp{min-height:34px;font-size:var(--fs-sm)}
+.wh-bar2 .whm-f{height:34px}
+@media (min-width:641px) and (max-width:1100px){.wh-it .wh-iname{min-width:200px}.wh-ied-t{display:none}.wh-it .wh-iact .btn{padding-left:9px;padding-right:9px}}
+.wh-bar2 .wh-perf{width:auto;min-width:200px}
+.wh-bar2 .wh-supf{width:auto}
+.wh-cnt{margin-left:auto;white-space:nowrap}
+.wh-it .wh-iname{min-width:300px}
+.wh-in1{display:flex;align-items:center;gap:6px}
+.wh-nm{font-weight:600}
+.wh-in2{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:var(--fs-xs);color:var(--mut);margin:3px 0 0 24px}
+.wh-in2 .ic{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
+.wh-nosup{color:var(--warn)}
+.wh-old{color:var(--bad);font-weight:600}
+.wh-it td.num{white-space:nowrap;vertical-align:top;padding-top:11px}
+.wh-it td.wh-iact{vertical-align:top;padding-top:7px}
+.wh-iq b{font-size:var(--fs-md)}
+.wh-isum{font-weight:600}
+.wh-res{color:var(--warn);font-weight:600;white-space:nowrap}
+tr.wh-irow.on > td{background:var(--panel2)}
+tr.wh-hist > td{padding:0 !important}
+.wh-det{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:10px 14px 14px 40px;background:var(--panel2);border-bottom:1px solid var(--line)}
+.wh-det-h{font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px}
+.wh-det-r{display:grid;grid-template-columns:84px 1fr auto auto;gap:10px;align-items:baseline;font-size:var(--fs-sm);padding:4px 0;border-bottom:1px dashed var(--line)}
+.wh-det-r:last-child{border-bottom:0}
+.wh-ed-grid{grid-template-columns:1fr 1fr;gap:10px}
+.wh-ed-sec{margin:14px 0 6px;font-weight:700;font-size:var(--fs-sm)}
+.wh-ed-ins{border:1px solid var(--line);border-radius:8px;overflow:hidden;max-height:300px;overflow-y:auto;overscroll-behavior:contain}
+.wh-ed-in{display:grid;grid-template-columns:1fr 110px 130px;gap:10px;align-items:center;padding:8px 10px;border-top:1px solid var(--line)}
+.wh-ed-in:first-child{border-top:0}
+@media (max-width:900px){.wh-det{grid-template-columns:1fr;padding-left:14px}}
+@media (max-width:640px){.wh-ed-grid{grid-template-columns:1fr}.wh-ed-in{grid-template-columns:1fr 90px}.wh-ed-in > :last-child{grid-column:1/-1}.wh-bar2 .inp{height:auto}.wh-bar2 .wh-perf,.wh-bar2 .wh-supf{flex:1 1 100%;max-width:none}tr.wh-irow.on{background:var(--panel2)}tr.wh-irow.on > td{background:transparent}.wh-cnt{margin-left:0;flex:1 1 100%}.wh-bar .seg{flex:1 1 auto}}
+@media (max-width:640px){
+.wh-it thead{display:none}
+.wh-it, .wh-it > tbody{display:block;width:100%}
+.wh-it tr.wh-irow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.wh-it tr.wh-irow > td{display:block;border:0;padding:0;text-align:left;min-width:0}
+.wh-it td.wh-iname{grid-column:1/-1}
+.wh-it td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--mut);font-weight:500}
+.wh-it td.wh-iact{grid-column:2/-1;align-self:end}
+.wh-in2{margin-left:0}
+.wh-it tr.wh-hist, .wh-it tr.wh-hist > td{display:block}
+.wh-det-r{grid-template-columns:70px 1fr auto}
+.wh-det-r > :nth-child(4){grid-column:2/-1}
+}
 .dm{position:relative;display:inline-flex}
 .dm-car{margin-left:6px;font-size:10px;opacity:.7}
 .dm-btn.more{padding-left:10px;padding-right:10px;font-weight:800;letter-spacing:1px}
@@ -2780,7 +2825,7 @@ function NoAutofillGuard() {
 // бейдж: старые яркие hex-цвета переводятся в спокойные тона темы (читаются и в светлой, и в тёмной теме)
 const BADGE_TONE = { "#fff": "--t-strong", "#ffffff": "--t-strong", "#9a9a9a": "--t-neutral", "#d6d6d6": "--t-neutral", "#ffb020": "--t-warn", "#ff707b": "--t-bad", "#ff4d5e": "--t-bad", "#3ddc7d": "--t-ok", "#4db8ff": "--t-info" };
 /* Иконки — один набор (контурные, в стиле Lucide), вместо эмодзи. <Ic n="truck" /> — размер по тексту (1.1em) или s={20} */
-const IC = {"gear": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "bot": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>", "chevL": "<path d=\"m15 18-6-6 6-6\"/>", "chevR": "<path d=\"m9 18 6-6-6-6\"/>", "truck": "<path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/>", "sheet": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h2\"/><path d=\"M14 13h2\"/><path d=\"M8 17h2\"/><path d=\"M14 17h2\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/>", "upload": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"17 8 12 3 7 8\"/><line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\"/>", "down": "<path d=\"M12 5v14\"/><path d=\"m19 12-7 7-7-7\"/>", "up": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/><path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\"/><path d=\"M7 3v4a1 1 0 0 0 1 1h7\"/>", "note": "<path d=\"M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z\"/><path d=\"M15 3v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h8\"/><path d=\"M8 17h5\"/>", "calc": "<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\"/><line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\"/><path d=\"M16 10h.01\"/><path d=\"M12 10h.01\"/><path d=\"M8 10h.01\"/><path d=\"M12 14h.01\"/><path d=\"M8 14h.01\"/><path d=\"M12 18h.01\"/><path d=\"M8 18h.01\"/>", "warehouse": "<path d=\"M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z\"/><path d=\"M6 18h12\"/><path d=\"M6 14h12\"/><rect width=\"12\" height=\"12\" x=\"6\" y=\"10\"/>", "search": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "pin": "<path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "eyeoff": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49\"/><path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\"/><path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\"/><path d=\"m2 2 20 20\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "cash": "<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/>", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/>", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>", "moon": "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/>", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\"/><path d=\"M12 22V12\"/><path d=\"m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7\"/><path d=\"m7.5 4.27 9 5.15\"/>", "wrench": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>", "link": "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>", "clipboard": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/>", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>", "eraser": "<path d=\"m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21\"/><path d=\"M22 21H7\"/><path d=\"m5 11 9 9\"/>", "hourglass": "<path d=\"M5 22h14\"/><path d=\"M5 2h14\"/><path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\"/><path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\"/>", "undo": "<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>", "menu": "<line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\"/><line x1=\"4\" x2=\"20\" y1=\"6\" y2=\"6\"/><line x1=\"4\" x2=\"20\" y1=\"18\" y2=\"18\"/>", "chat": "<path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>", "dash": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/>", "plusSq": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M8 12h8\"/><path d=\"M12 8v8\"/>", "inbox": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>", "factory": "<path d=\"M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/><path d=\"M17 18h1\"/><path d=\"M12 18h1\"/><path d=\"M7 18h1\"/>", "flame": "<path d=\"M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>"};
+const IC = {"gear": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "bot": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>", "chevL": "<path d=\"m15 18-6-6 6-6\"/>", "chevR": "<path d=\"m9 18 6-6-6-6\"/>", "truck": "<path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/>", "sheet": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h2\"/><path d=\"M14 13h2\"/><path d=\"M8 17h2\"/><path d=\"M14 17h2\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/>", "upload": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"17 8 12 3 7 8\"/><line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\"/>", "down": "<path d=\"M12 5v14\"/><path d=\"m19 12-7 7-7-7\"/>", "up": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/><path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\"/><path d=\"M7 3v4a1 1 0 0 0 1 1h7\"/>", "note": "<path d=\"M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z\"/><path d=\"M15 3v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h8\"/><path d=\"M8 17h5\"/>", "calc": "<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\"/><line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\"/><path d=\"M16 10h.01\"/><path d=\"M12 10h.01\"/><path d=\"M8 10h.01\"/><path d=\"M12 14h.01\"/><path d=\"M8 14h.01\"/><path d=\"M12 18h.01\"/><path d=\"M8 18h.01\"/>", "warehouse": "<path d=\"M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z\"/><path d=\"M6 18h12\"/><path d=\"M6 14h12\"/><rect width=\"12\" height=\"12\" x=\"6\" y=\"10\"/>", "search": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "pin": "<path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "eyeoff": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49\"/><path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\"/><path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\"/><path d=\"m2 2 20 20\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "cash": "<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/>", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/>", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>", "moon": "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/>", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\"/><path d=\"M12 22V12\"/><path d=\"m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7\"/><path d=\"m7.5 4.27 9 5.15\"/>", "wrench": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>", "link": "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>", "clipboard": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/>", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>", "eraser": "<path d=\"m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21\"/><path d=\"M22 21H7\"/><path d=\"m5 11 9 9\"/>", "hourglass": "<path d=\"M5 22h14\"/><path d=\"M5 2h14\"/><path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\"/><path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\"/>", "undo": "<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>", "menu": "<line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\"/><line x1=\"4\" x2=\"20\" y1=\"6\" y2=\"6\"/><line x1=\"4\" x2=\"20\" y1=\"18\" y2=\"18\"/>", "chat": "<path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>", "dash": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/>", "plusSq": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M8 12h8\"/><path d=\"M12 8v8\"/>", "inbox": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>", "factory": "<path d=\"M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/><path d=\"M17 18h1\"/><path d=\"M12 18h1\"/><path d=\"M7 18h1\"/>", "flame": "<path d=\"M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z\"/>", "swap": "<path d=\"m16 3 4 4-4 4\"/><path d=\"M20 7H4\"/><path d=\"m8 21-4-4 4-4\"/><path d=\"M4 17h16\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>"};
 const Ic = ({ n, s, style, title, className = "" }) => <svg className={"ic " + className} width={s || "1.1em"} height={s || "1.1em"} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden={title ? undefined : "true"} role={title ? "img" : undefined} style={style} dangerouslySetInnerHTML={{ __html: (title ? "<title>" + title + "</title>" : "") + (IC[n] || "") }} />;
 const Badge = ({ c, children }) => {
   const col = String(c || "").startsWith("var(") ? c : BADGE_TONE[String(c || "").toLowerCase()] ? "var(" + BADGE_TONE[String(c).toLowerCase()] + ")" : c;
@@ -10151,6 +10196,12 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   const [markF, setMarkF] = useState(""); // фильтр по цветной метке
   const [dFrom, setDFrom] = useState(""); // фильтр «дата прихода» с … по … (YYYY-MM-DD)
   const [dTo, setDTo] = useState("");
+  const [perF, setPerF] = useState(""); // выбранный период: "" всё время / today / week / month / prev / custom
+  // вид списка: «По товарам» (одна строка — одна позиция) или «По приходам» (группы приходов)
+  const [view, setView0] = useState(() => { try { return localStorage.getItem("te_wh_view") === "batches" ? "batches" : "items"; } catch (e) { return "items"; } });
+  const setView = (v) => { setView0(v); setOpen(null); try { localStorage.setItem("te_wh_view", v); } catch (e) { /* нет хранилища */ } };
+  const [itemEd, setItemEd] = useState(null); // позиция в окне «Изменить»
+  const [repl, setRepl] = useState(null); // позиция в окне «Заменить»
   // цветные метки: из базы (служебная запись) + то, что только что нажали (сразу, не дожидаясь сохранения)
   const markRow = (data.requests || []).find((r) => r.mode === WH_MARK_MODE);
   const [mk, setMk] = useState({});
@@ -10220,6 +10271,12 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     });
     return out;
   }, [wh_moves, warehouse]);
+  // приходы каждой позиции (позиция может лежать в нескольких приходах)
+  const entriesOf = useMemo(() => {
+    const m = new Map();
+    whGroups.forEach((g) => g.items.forEach((x) => { const a = m.get(x.w.id) || []; a.push({ g, x }); m.set(x.w.id, a); }));
+    return m;
+  }, [whGroups]);
   /* Долг поставщику за приход вручную: при приходе «в долг» пишется операция wh_purchase (тот же товар, кол-во и дата).
      Для каждой записи прихода находим её операцию — так видно, записан ли долг. */
   const debtOfMove = useMemo(() => {
@@ -10273,6 +10330,46 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     return items.length ? { ...g, items } : null;
   }).filter(Boolean).sort((a, b) => (a.none - b.none) || (sort === "old" ? String(a.date).localeCompare(String(b.date)) || a.no - b.no : String(b.date).localeCompare(String(a.date)) || b.no - a.no));
   const gOpen = (g) => !!toks.length || !!supF || !!markF || dOn || !!openG[g.id];
+  // вид «По товарам»: те же фильтры, но каждая позиция — одной строкой (с датой последнего прихода)
+  const shownItems = (() => {
+    const seen = new Map();
+    shownGroups.forEach((g) => g.items.forEach((x) => { if (!seen.has(x.w.id)) seen.set(x.w.id, x.w); }));
+    const dOf = (w) => (info[w.id] && info[w.id].date) || "";
+    return [...seen.values()].sort((a, b) => (sort === "old" ? dOf(a).localeCompare(dOf(b)) : dOf(b).localeCompare(dOf(a))) || String(a.name).localeCompare(String(b.name), "ru"));
+  })();
+  // долг поставщику по позиции целиком (все её приходы вручную)
+  const debtOfW = (w) => {
+    const ds = (entriesOf.get(w.id) || []).map(({ g, x }) => debtOf(g, x)).filter(Boolean);
+    if (!ds.length) return null;
+    const okN = ds.filter((d) => d.st === "ok").length, sum = round2(ds.reduce((a, d) => a + d.sum, 0));
+    return { st: okN === ds.length ? "ok" : ds.some((d) => d.st !== "no") ? "part" : "no", sum };
+  };
+  const setPeriod = (k) => {
+    setPerF(k);
+    if (!k) { setDFrom(""); setDTo(""); }
+    else if (k !== "custom") datePreset(k);
+  };
+  // «Заменить»: позиция становится другим товаром из базы; количество и история приходов остаются (история — под новым названием)
+  const doReplace = async (w, p, o) => {
+    const ids = ((info[w.id] || {}).hist || []).map((m) => m.id);
+    const twin = warehouse.find((r) => r.id !== w.id && r.product_id && r.product_id === p.id);
+    if (twin) {
+      const tq = Number(twin.qty) || 0;
+      const u = await db.from("warehouse").update({ qty: round2(tq + (Number(w.qty) || 0)), ...(tq > 0 ? {} : { cost: o.cost, price: o.price }) }).eq("id", twin.id);
+      if (u.error) return false;
+      await db.from("warehouse").delete().eq("id", w.id);
+    } else {
+      const u = await db.from("warehouse").update({ product_id: p.id, name: p.name, unit: p.unit || w.unit || "шт", supplier_id: p.supplier_id || w.supplier_id || null, cost: o.cost, price: o.price }).eq("id", w.id);
+      if (u.error) return false;
+    }
+    for (let i = 0; i < ids.length; i += 200) await db.from("wh_moves").update({ product_id: p.id, name: p.name }).in("id", ids.slice(i, i + 200));
+    const ops = ((info[w.id] || {}).hist || []).map((m) => debtOfMove.get(m.id)).filter(Boolean).map((o) => o.id);
+    if (ops.length) await db.from("finance_ops").update({ product_id: p.id, product_name: p.name }).in("id", ops);
+    await logAction("Склад: позиция заменена", w.name, "→ «" + p.name + "», кол-во " + fmt(w.qty) + (twin ? " (объединено с той же позицией на складе)" : ""));
+    setRepl(null); setOpen(null); await reload();
+    toast("Заменено: «" + p.name + "»" + (twin ? " — объединено с остатком на складе" : ""));
+    return true;
+  };
   const datePreset = (k) => {
     const t = today(), d = new Date(t + "T00:00:00");
     const iso = (x) => x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0");
@@ -10312,11 +10409,11 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   const shownMoves = moves.filter((mv) => (mvDir === "all" || mv.dir === mvDir) && (!mtoks.length || mtoks.every((t) => normPName([mv.name, mv.object_name, mv.note, mv.user].join(" ")).includes(t))));
   const mvWhere = (mv) => mv.object_name ? (mv.dir === "in" ? "с объекта «" + mv.object_name + "»" : "на объект «" + mv.object_name + "»") : (mv.note || "—");
   // ---- общий режим «Редактировать» ----
-  const wVal = (w, k) => (edW[w.id] && edW[w.id][k] !== undefined ? edW[w.id][k] : k === "sup" ? w.supplier_id || "" : inNum(w[k]));
+  const wVal = (w, k) => (edW[w.id] && edW[w.id][k] !== undefined ? edW[w.id][k] : k === "sup" ? w.supplier_id || "" : k === "name" || k === "unit" ? String(w[k] || "") : inNum(w[k]));
   const iVal = (hk, k, def) => (edI[hk] && edI[hk][k] !== undefined ? edI[hk][k] : def);
   const setW = (w, patch) => setEdW((m) => ({ ...m, [w.id]: { ...(m[w.id] || {}), ...patch } }));
   const setI = (hk, patch) => setEdI((m) => ({ ...m, [hk]: { ...(m[hk] || {}), ...patch } }));
-  const startEdit = () => { setEdW({}); setEdI({}); setOpen(null); setEdit(true); };
+  const startEdit = () => { setEdW({}); setEdI({}); setOpen(null); setView0("batches"); setEdit(true); }; // общая правка — в виде «По приходам»
   const cancelEdit = () => { setEdit(false); setEdW({}); setEdI({}); };
   // что изменится при сохранении (для счётчика на кнопке и для записи)
   const planOf = () => {
@@ -10330,6 +10427,9 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     const rows = [];
     byW.forEach((r) => {
       const ew = edW[r.w.id] || {}, patch = {};
+      const nm = ew.name !== undefined ? String(ew.name).replace(/\s+/g, " ").trim() : "";
+      if (nm && nm !== String(r.w.name || "")) patch.name = nm;
+      if (ew.unit !== undefined && String(ew.unit).trim() !== String(r.w.unit || "")) patch.unit = String(ew.unit).trim() || "шт";
       if (ew.cost !== undefined && parseNum(ew.cost) !== (Number(r.w.cost) || 0)) patch.cost = parseNum(ew.cost);
       if (ew.price !== undefined && parseNum(ew.price) !== (Number(r.w.price) || 0)) patch.price = parseNum(ew.price);
       if (ew.sup !== undefined && (ew.sup || null) !== (r.w.supplier_id || null)) patch.supplier_id = ew.sup || null;
@@ -10352,22 +10452,31 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     return { rows, debts, n: rows.length + debts.length };
   };
   const editPlan = useMemo(() => (edit ? planOf() : { rows: [], debts: [], n: 0 }), [edit, edW, edI, whGroups, debtOfMove, data.finance_ops]);
-  // «ред.» одной позиции: те же поля, что в общем «Редактировать» (кол-во в приходе, себест., цена, поставщик, «в долг поставщику»)
-  const [rowEd, setRowEd] = useState(null); // { g, x }
-  const openRowEd = (g, x) => { setEdW({}); setEdI({}); setOpen(null); setRowEd({ g, x }); };
-  const closeRowEd = () => { setRowEd(null); setEdW({}); setEdI({}); };
-  const rowPlan = useMemo(() => (rowEd ? planOf() : { rows: [], debts: [], n: 0 }), [rowEd, edW, edI, whGroups, debtOfMove, data.finance_ops]);
+  // «Изменить» одной позиции: название, ед., себест., цена, поставщик; количество и «в долг поставщику» — по каждому её приходу
+  const openItemEd = (w) => { setEdW({}); setEdI({}); setItemEd(w); };
+  const closeItemEd = () => { setItemEd(null); setEdW({}); setEdI({}); };
+  const itemPlan = useMemo(() => (itemEd ? planOf() : { rows: [], debts: [], n: 0 }), [itemEd, edW, edI, whGroups, debtOfMove, data.finance_ops]);
   const saveEdit = async (plan0) => {
     const editPlan = plan0 && plan0.rows ? plan0 : planOf();
-    if (!editPlan.n) { cancelEdit(); setRowEd(null); return; }
+    if (!editPlan.n) { cancelEdit(); setItemEd(null); return; }
     setEdBusy(true);
     let ok = 0, bad = 0, dAdd = 0, dDel = 0;
     for (const r of editPlan.rows) {
       const u = await db.from("warehouse").update(r.patch).eq("id", r.w.id);
       if (u.error) { bad++; continue; }
       ok++;
-      if (r.dq) await db.from("wh_moves").insert(cleanUuids({ product_id: r.w.product_id || null, name: r.w.name, qty: Math.abs(r.dq), dir: r.dq > 0 ? "in" : "out", object_id: null, object_name: null, op_date: today(), user: curUserName(), note: "ручная корректировка" }));
+      // новое название — и в истории движений этой позиции, иначе история «потеряется» (позиция ищет движения по названию)
+      if (r.patch.name) {
+        const hist = (info[r.w.id] || {}).hist || [], ids = hist.map((m) => m.id);
+        for (let i = 0; i < ids.length; i += 200) await db.from("wh_moves").update({ name: r.patch.name }).in("id", ids.slice(i, i + 200));
+        // записанный долг поставщику за эти приходы — под тем же названием, иначе он «потеряется» от прихода
+        const ops = hist.map((m) => debtOfMove.get(m.id)).filter(Boolean).map((o) => o.id);
+        if (ops.length) await db.from("finance_ops").update({ product_name: r.patch.name }).in("id", ops);
+      }
+      if (r.dq) await db.from("wh_moves").insert(cleanUuids({ product_id: r.w.product_id || null, name: r.patch.name || r.w.name, qty: Math.abs(r.dq), dir: r.dq > 0 ? "in" : "out", object_id: null, object_name: null, op_date: today(), user: curUserName(), note: "ручная корректировка" }));
       const ch = [];
+      if ("name" in r.patch) ch.push("название «" + r.w.name + "» → «" + r.patch.name + "»");
+      if ("unit" in r.patch) ch.push("ед. " + (r.w.unit || "—") + " → " + r.patch.unit);
       if ("qty" in r.patch) ch.push("кол-во " + fmt(r.w.qty) + " → " + fmt(r.patch.qty));
       if ("cost" in r.patch) ch.push("себест. " + fmt2(r.w.cost) + " → " + fmt2(r.patch.cost));
       if ("price" in r.patch) ch.push("цена " + fmt2(r.w.price) + " → " + fmt2(r.patch.price));
@@ -10387,7 +10496,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
         if (r.error) bad++; else { dDel += Number(d.o.cost_amount) || 0; await logDeleted("Склад: долг поставщику снят", d.w.name, (supName.get(d.o.supplier_id) || "") + " −" + fmt2(d.o.cost_amount), { label: "долг поставщику за «" + d.w.name + "» (" + fmt2(d.o.cost_amount) + ")", rows: { finance_ops: [d.o] } }); }
       }
     }
-    setEdBusy(false); setEdit(false); setRowEd(null); setEdW({}); setEdI({}); await reload();
+    setEdBusy(false); setEdit(false); setItemEd(null); setEdW({}); setEdI({}); await reload();
     toast("Склад: изменено позиций " + ok + (dAdd ? " · долг поставщикам +" + fmt2(dAdd) : "") + (dDel ? " · долг снят −" + fmt2(dDel) : "") + (bad ? " · ⚠ не сохранено: " + bad : ""));
   };
   const totalCost = stock.reduce((a, w) => a + w.qty * (w.cost || 0), 0);
@@ -10451,26 +10560,95 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
           <span className="obj-q-ic"><Ic n="search" /></span>
           <input className="inp" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти: товар, поставщик, объект, накладная…" />
         </div>
-        <select className="inp wh-supf" value={supF} onChange={(e) => setSupF(e.target.value)} title="Фильтр по поставщику">{supOpts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-        <div className="wh-markf" role="group" aria-label="Фильтр по метке">
-          <span className="xs mut">Метка:</span>
-          {WH_MARKS.map((m) => <button key={m.id} type="button" className={"whm-f" + (markF === m.id ? " on" : "")} disabled={!markCnt[m.id] && markF !== m.id} aria-pressed={markF === m.id}
-            title={m.l + " — " + (markCnt[m.id] || 0) + " поз." + (markF === m.id ? " (нажмите ещё раз — показать все)" : "")} onClick={() => setMarkF(markF === m.id ? "" : m.id)}><WhMarkDot c={m.c} /><span>{markCnt[m.id] || 0}</span></button>)}
-        </div>
-        <div className="wh-datef" role="group" aria-label="Фильтр по дате прихода">
-          <span className="xs mut">Приход с</span>
-          <input type="date" className="inp" value={dFrom} max={dTo || undefined} onChange={(e) => setDFrom(e.target.value)} title="Дата прихода: с" />
-          <span className="xs mut">по</span>
-          <input type="date" className="inp" value={dTo} min={dFrom || undefined} onChange={(e) => setDTo(e.target.value)} title="Дата прихода: по" />
-          <select className="inp wh-datep" value="" onChange={(e) => { datePreset(e.target.value); e.target.blur(); }} title="Быстрый выбор периода">
-            <option value="">Период…</option><option value="today">Сегодня</option><option value="week">Эта неделя</option><option value="month">Этот месяц</option><option value="prev">Прошлый месяц</option>
-          </select>
-        </div>
-        {(supF || markF || dOn) && <button type="button" className="btn xs" onClick={() => { setSupF(""); setMarkF(""); setDFrom(""); setDTo(""); }}>Сбросить</button>}
+        <div className="seg wh-view" role="group" aria-label="Вид списка">{[["items", "По товарам"], ["batches", "По приходам"]].map(([k, l]) => <button key={k} type="button" className={view === k ? "on" : ""} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}</div>
         <div className="seg">{[["new", "Новые сверху"], ["old", "Давно лежат"]].map(([k, l]) => <button key={k} type="button" className={sort === k ? "on" : ""} onClick={() => setSort(k)}>{l}</button>)}</div>
-        {!toks.length && !supF && !markF && !dOn && whGroups.length > 1 && <button className="btn wh-all" onClick={() => setOpenG(allOpen ? {} : Object.fromEntries(whGroups.map((g) => [g.id, true])))}>{allOpen ? "▴ Свернуть все" : "▾ Раскрыть все"}</button>}
       </div>
-      {dOn && <div className="xs mut sect" style={{ marginTop: -4 }}>Приходы {dFrom ? "с " + dt(dFrom) : ""}{dTo ? " по " + dt(dTo) : ""}: найдено приходов — {shownGroups.length}, позиций — {shownGroups.reduce((a, g) => a + g.items.length, 0)}</div>}
+      <div className="sect wh-bar2">
+        <select className="inp wh-supf" value={supF} onChange={(e) => setSupF(e.target.value)} title="Фильтр по поставщику">{supOpts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+        <select className="inp wh-perf" value={perF} onChange={(e) => setPeriod(e.target.value)} title="Дата прихода">
+          <option value="">Приход: всё время</option><option value="today">Приход: сегодня</option><option value="week">Приход: эта неделя</option><option value="month">Приход: этот месяц</option><option value="prev">Приход: прошлый месяц</option><option value="custom">Приход: свой период…</option>
+        </select>
+        {perF === "custom" && <div className="wh-datef" role="group" aria-label="Свой период прихода">
+          <input type="date" className="inp" value={dFrom} max={dTo || undefined} onChange={(e) => setDFrom(e.target.value)} title="Дата прихода: с" />
+          <span className="xs mut">—</span>
+          <input type="date" className="inp" value={dTo} min={dFrom || undefined} onChange={(e) => setDTo(e.target.value)} title="Дата прихода: по" />
+        </div>}
+        <div className="wh-markf" role="group" aria-label="Фильтр по метке">
+          {WH_MARKS.map((m) => <button key={m.id} type="button" className={"whm-f" + (markF === m.id ? " on" : "")} disabled={!markCnt[m.id] && markF !== m.id} aria-pressed={markF === m.id}
+            title={"Метка «" + m.l + "» — " + (markCnt[m.id] || 0) + " поз." + (markF === m.id ? " (нажмите ещё раз — показать все)" : "")} onClick={() => setMarkF(markF === m.id ? "" : m.id)}><WhMarkDot c={m.c} /><span>{markCnt[m.id] || 0}</span></button>)}
+        </div>
+        {(supF || markF || dOn || perF) && <button type="button" className="btn xs" onClick={() => { setSupF(""); setMarkF(""); setPeriod(""); }}>Сбросить</button>}
+        {view === "batches" && !toks.length && !supF && !markF && !dOn && whGroups.length > 1 && <button className="btn xs wh-all" onClick={() => setOpenG(allOpen ? {} : Object.fromEntries(whGroups.map((g) => [g.id, true])))}>{allOpen ? "▴ Свернуть все" : "▾ Раскрыть все"}</button>}
+        <span className="xs mut wh-cnt">{view === "items" ? "показано позиций: " + shownItems.length + (shownItems.length !== stock.length ? " из " + stock.length : "") : "приходов: " + shownGroups.length}{dOn ? " · приход " + (dFrom ? "с " + dt(dFrom) : "") + (dTo ? " по " + dt(dTo) : "") : ""}</span>
+      </div>
+      {view === "items" && <div className="card sect wh-itc" style={{ padding: 0, overflow: "auto" }}>
+        <table className="t wh-t wh-it">
+          {shownItems.length > 0 && <thead><tr><th>Товар</th><th className="num">Остаток</th>{!readOnly && <><th className="num">Закуп</th><th className="num">Продажа</th><th className="num">Сумма (закуп)</th><th></th></>}</tr></thead>}
+          <tbody>
+            {shownItems.map((w) => {
+              const H = info[w.id] || {}, ents = entriesOf.get(w.id) || [], isOpen = open === "w:" + w.id, DW = readOnly ? null : debtOfW(w);
+              const lastE = ents.slice().sort((a, b) => String(b.g.date).localeCompare(String(a.g.date)))[0], LI = lastE ? grpInfo(lastE.g) : null;
+              const old = H.days != null && H.days >= WH_OLD_DAYS, sup = supName.get(w.supplier_id);
+              return (
+              <React.Fragment key={w.id}>
+              <tr className={"clk wh-irow" + (isOpen ? " on" : "")} onClick={() => setOpen(isOpen ? null : "w:" + w.id)} title="Нажмите — приходы и история позиции">
+                <td className="wh-iname">
+                  <div className="wh-in1"><WhMarkPick value={markOf(w)} readOnly={readOnly} onPick={(v) => setMark(w, v)} /><span className="wh-nm">{w.name}</span></div>
+                  <div className="wh-in2">
+                    <span className={sup ? "" : "wh-nosup"}>{sup || "без поставщика"}</span>
+                    {lastE && <span>{lastE.g.none ? "старый остаток" : <>пришло {dt(lastE.g.date)} · {LI.kind === "Приход вручную" ? "вручную" : LI.obj ? <>с объекта {LI.objId ? <span className="clk wh-gh-obj" onClick={(e) => { e.stopPropagation(); openObject(LI.objId); }}>{LI.obj}</span> : LI.obj}</> : String(LI.kind || "").toLowerCase()}</>}</span>}
+                    {ents.length > 1 && <span>приходов: {ents.length}</span>}
+                    {H.days != null && <span className={old ? "wh-old" : ""}>{old ? <Ic n="hourglass" /> : null}{H.days} дн.</span>}
+                    {DW && <span className={"wh-debt " + (DW.st === "ok" ? "ok" : "no")} title={DW.st === "ok" ? "Записано в долг поставщику" : "Не записано в долг поставщику — «Изменить»"}>{DW.st === "ok" ? "в долгу " + fmt2(DW.sum) : DW.st === "part" ? "в долгу частично" : "долг не записан"}</span>}
+                  </div>
+                </td>
+                <td className="num wh-iq" data-l="Остаток"><b>{fmt(w.qty)}</b> <span className="mut">{w.unit || "шт"}</span>{H.res ? <div className="xs wh-res" title={"В брони: " + H.res.objs.join(", ")}><Ic n="lock" /> бронь {fmt(Math.min(H.res.qty, w.qty))}</div> : null}</td>
+                {!readOnly && <>
+                <td className="num" data-l="Закуп">{fmt2(w.cost)}</td>
+                <td className="num" data-l="Продажа">{Number(w.price) > 0 ? fmt2(w.price) : <span className="mut">—</span>}</td>
+                <td className="num wh-isum" data-l="Сумма">{fmt(w.qty * (Number(w.cost) || 0))}</td>
+                <td className="wh-iact" onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 4, flexWrap: "nowrap", justifyContent: "flex-end" }}>
+                  <button className="btn xs" title="Название, ед., себестоимость, цена, поставщик, количество, долг поставщику" onClick={() => openItemEd(w)} aria-label="Изменить"><Ic n="pencil" /><span className="wh-ied-t"> Изменить</span></button>
+                  <DropMenu label="" cls="xs more" title="Ещё действия" items={[
+                    { label: "Заменить на другой товар", icon: "swap", run: () => setRepl(w) },
+                    { label: "Вернуть поставщику", icon: "undo", run: () => setRetForm(w) },
+                    { label: "Удалить со склада", icon: "trash", danger: true, sep: true, run: () => setDelRow(w) },
+                  ]} />
+                </div></td>
+                </>}
+              </tr>
+              {isOpen && <tr className="wh-hist"><td colSpan={readOnly ? 2 : 6}>
+                <div className="wh-det">
+                  <div className="wh-det-b">
+                    <div className="wh-det-h">Приходы</div>
+                    {ents.map(({ g, x }) => { const I = grpInfo(g), D = readOnly ? null : debtOf(g, x); return (
+                      <div key={g.id} className="wh-det-r">
+                        <span className="mono mut">{g.none ? "—" : dt(g.date)}</span>
+                        <span>{g.none ? "старый остаток (без истории)" : <>№{g.no} · {I.kind}{I.obj ? <> «{I.objId ? <span className="clk wh-gh-obj" onClick={() => openObject(I.objId)}>{I.obj}</span> : I.obj}»</> : null}{I.sub ? <span className="mut"> · {I.sub}</span> : null}</>}</span>
+                        <b className="num">{fmt(x.q)}{x.of > x.q + 0.0001 ? <span className="mut" style={{ fontWeight: 500 }}> из {fmt(x.of)}</span> : null}</b>
+                        {D ? <span className={"wh-debt " + (D.st === "ok" ? "ok" : "no")}>{D.st === "ok" ? "в долгу" : D.st === "part" ? "частично" : "долг не записан"}</span> : <span />}
+                      </div>); })}
+                  </div>
+                  <div className="wh-det-b">
+                    <div className="wh-det-h">Движения</div>
+                    {H.hist && H.hist.length ? H.hist.slice(0, 12).map((mv) => <div key={mv.id} className="wh-det-r mv">
+                      <span className="mono mut">{dt(mv.op_date || mv.created_at)}</span>
+                      <span>{mv.object_id ? <span className="clk wh-gh-obj" onClick={() => openObject(mv.object_id)}>{mvWhere(mv)}</span> : mvWhere(mv)}<span className="mut"> · {mv.user || "—"}</span></span>
+                      <b className="num" style={{ color: mv.dir === "in" ? "var(--ok)" : "var(--bad)" }}>{mv.dir === "in" ? "+" : "−"}{fmt(mv.qty)}</b><span />
+                    </div>) : <div className="xs mut">Движений нет</div>}
+                    {H.hist && H.hist.length > 12 && <div className="xs mut" style={{ marginTop: 4 }}>и ещё {H.hist.length - 12} — в «Истории движений» ниже</div>}
+                  </div>
+                </div>
+              </td></tr>}
+              </React.Fragment>
+              );
+            })}
+            {!stock.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 26 }}>Склад пуст — товары появляются при возвратах с объектов и приходе вручную</td></tr>}
+            {stock.length > 0 && !shownItems.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 20 }}>Ничего не найдено</td></tr>}
+          </tbody>
+        </table>
+      </div>}
+      {view === "batches" && <>
       <div className="card sect" style={{ padding: 0, overflow: "auto" }}>
         <table className="t wh-t">
           {shownGroups.some(gOpen) && <thead><tr><th>Товар</th><th style={{textAlign:"right"}}>Кол-во</th><th>Ед.</th>{!readOnly && <><th style={{textAlign:"right"}}>Закуп</th><th style={{textAlign:"right"}}>Продажа</th><th style={{textAlign:"right"}}>Сумма (закуп)</th><th></th></>}</tr></thead>}
@@ -10522,9 +10700,12 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
                     <td className="num">{fmt(w.price)}</td>
                     <td className="num">{fmt(x.q * (w.cost || 0))}</td>
                     <td onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
-                      <button className="btn xs" title="Изменить: количество, себестоимость, цену, поставщика и «в долг поставщику»" onClick={() => openRowEd(g, x)}>ред.</button>
-                      <button className="btn xs" onClick={() => setRetForm(w)}><Ic n="undo" /> поставщику</button>
-                      <button className="btn xs dng" onClick={() => setDelRow(w)}>✕</button>
+                      <button className="btn xs" title="Название, ед., себестоимость, цена, поставщик, количество, долг поставщику" onClick={() => openItemEd(w)} aria-label="Изменить"><Ic n="pencil" /><span className="wh-ied-t"> Изменить</span></button>
+                      <DropMenu label="" cls="xs more" title="Ещё действия" items={[
+                        { label: "Заменить на другой товар", icon: "swap", run: () => setRepl(w) },
+                        { label: "Вернуть поставщику", icon: "undo", run: () => setRetForm(w) },
+                        { label: "Удалить со склада", icon: "trash", danger: true, sep: true, run: () => setDelRow(w) },
+                      ]} />
                     </div></td>
                     </>}
                     </>}
@@ -10550,6 +10731,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
           </tbody>
         </table>
       </div>
+      </>}
       <button type="button" className={"wh-mvhead" + (movesOpen ? " on" : "")} onClick={() => setMovesOpen(!movesOpen)}>
         <span className="wh-gh-a">{movesOpen ? "▾" : "▸"}</span> <Ic n="history" /> <b>История движений</b> <span className="mut sm">· {wh_moves.length} записей · приходы и отгрузки по датам</span>
       </button>
@@ -10581,40 +10763,44 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
       </div>
       </>}
       {inForm && <WhInForm products={data.products || []} suppliers={suppliers} warehouse={warehouse} onClose={() => setInForm(false)} onSave={submitIn} />}
-      {rowEd && (() => {
-        const { g, x } = rowEd, w = x.w, hk = g.id + "|" + w.id, D = debtOf(g, x), I = grpInfo(g);
-        const sup = wVal(w, "sup"), cost = parseNum(wVal(w, "cost")), q = parseNum(iVal(hk, "q", inNum(x.q)));
-        const want = D ? !!iVal(hk, "debt", D.st !== "no") : false;
-        const debtSum = round2(x.ms.reduce((a, m) => a + (Number(m.qty) || 0), 0) * cost);
+      {itemEd && (() => {
+        const w = warehouse.find((r) => r.id === itemEd.id) || itemEd, ents = entriesOf.get(w.id) || [];
+        const sup = wVal(w, "sup"), cost = parseNum(wVal(w, "cost")), nm = String(wVal(w, "name")).trim(), un = String(wVal(w, "unit")).trim() || "шт";
+        const totQ = round2(ents.reduce((a, { g, x }) => a + parseNum(iVal(g.id + "|" + w.id, "q", inNum(x.q))), 0));
         return (
-          <Modal title="Изменить позицию склада" onClose={closeRowEd} w={520}>
-            <div style={{ fontWeight: 700 }}>{w.name}</div>
-            <div className="xs mut" style={{ marginBottom: 12 }}>{g.none ? "остаток без истории прихода" : "Приход №" + g.no + (g.date ? " от " + dt(g.date) : "") + (I.kind ? " · " + I.kind + (I.obj ? " «" + I.obj + "»" : "") : "")}</div>
-            <div className="grid" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
-              <Fld label={"Кол-во" + (x.also.length ? " (в этом приходе)" : "") + ", " + (w.unit || "шт")}><DeferInput type="number" className="inp num" min={0} value={iVal(hk, "q", inNum(x.q))} onChange={(e) => setI(hk, { q: e.target.value })} /></Fld>
+          <Modal title="Изменить позицию склада" onClose={closeItemEd} w={620}>
+            <div className="grid wh-ed-grid">
+              <div style={{ gridColumn: "1/-1" }}><Fld label="Наименование"><DeferInput className="inp" value={wVal(w, "name")} onChange={(e) => setW(w, { name: e.target.value })} /></Fld></div>
+              <Fld label="Ед. изм."><DeferInput className="inp" value={wVal(w, "unit")} onChange={(e) => setW(w, { unit: e.target.value })} /></Fld>
+              <Fld label="Поставщик"><select className="inp" value={sup} onChange={(e) => setW(w, { sup: e.target.value })}><option value="">— без поставщика —</option>{activeSuppliers(suppliers, sup).map((s2) => <option key={s2.id} value={s2.id}>{s2.name}</option>)}</select></Fld>
               <Fld label="Себестоимость, $"><DeferInput type="number" className="inp num" min={0} value={wVal(w, "cost")} onChange={(e) => setW(w, { cost: e.target.value })} /></Fld>
               <Fld label="Цена продажи, $"><DeferInput type="number" className="inp num" min={0} value={wVal(w, "price")} onChange={(e) => setW(w, { price: e.target.value })} /></Fld>
             </div>
-            <Fld label="Поставщик"><select className="inp" value={sup} onChange={(e) => setW(w, { sup: e.target.value })}><option value="">— без поставщика —</option>{activeSuppliers(suppliers, sup).map((s2) => <option key={s2.id} value={s2.id}>{s2.name}</option>)}</select></Fld>
-            <div className="card wh-debt-box">
-              {D ? <>
-                <label className="row" style={{ gap: 8, cursor: sup ? "pointer" : "default", opacity: sup ? 1 : 0.55 }}>
-                  <input type="checkbox" disabled={!sup} checked={want && !!sup} onChange={(e) => setI(hk, { debt: e.target.checked })} />
-                  <b>Записать в долг поставщику</b>{sup ? <span className="mono" style={{ marginLeft: "auto" }}>{fmt2(debtSum)} $</span> : null}
-                </label>
-                <div className="xs mut" style={{ marginTop: 6 }}>{!sup ? "Сначала выберите поставщика — без него долг записать некому."
-                  : want ? "Сумма появится в долге «" + (supName.get(sup) || "поставщика") + "» (Поставщики → акт сверки), дата — дата прихода."
-                  : D.st === "no" ? "Сейчас в долг поставщику не записано — товар считается оплаченным или нашим."
-                  : "Долг поставщику будет снят (" + fmt2(D.sum) + " $)."}</div>
-              </> : <div className="xs mut">{g.none ? "Остаток без истории прихода — долг поставщику здесь не ведётся." : "Возврат с объекта — долг поставщику за этот товар уже учтён в объекте, отдельно не записывается."}</div>}
+            <div className="wh-ed-sec">Количество по приходам <span className="mut">· всего {fmt(totQ)} {un}</span></div>
+            <div className="wh-ed-ins">
+              {ents.map(({ g, x }) => {
+                const hk = g.id + "|" + w.id, D = debtOf(g, x), I = grpInfo(g), want = D ? !!iVal(hk, "debt", D.st !== "no") : false;
+                const dsum = round2(x.ms.reduce((a, m) => a + (Number(m.qty) || 0), 0) * cost);
+                return (
+                  <div key={hk} className="wh-ed-in">
+                    <div className="wh-ed-in-t"><b>{g.none ? "Старый остаток" : "№" + g.no + " · " + dt(g.date)}</b><div className="xs mut">{g.none ? "приход не записан в истории" : I.kind + (I.obj ? " «" + I.obj + "»" : "")}{x.of > x.q + 0.0001 ? " · пришло " + fmt(x.of) : ""}</div></div>
+                    <DeferInput type="number" className="inp num wh-edin" min={0} value={iVal(hk, "q", inNum(x.q))} onChange={(e) => setI(hk, { q: e.target.value })} aria-label="Количество в этом приходе" />
+                    {D ? <label className={"wh-debt chk" + (want && sup ? " ok" : " no")} title={sup ? "Записать сумму этого прихода в долг поставщику" : "Сначала выберите поставщика"} style={{ opacity: sup ? 1 : 0.55 }}>
+                      <input type="checkbox" disabled={!sup} checked={want && !!sup} onChange={(e) => setI(hk, { debt: e.target.checked })} /> в долг{sup ? " " + fmt2(dsum) : ""}</label>
+                      : <span className="xs mut">{g.none ? "" : "долг — в объекте"}</span>}
+                  </div>
+                );
+              })}
             </div>
+            {(nm && nm !== w.name) || !sup ? <div className="xs mut" style={{ marginTop: 8 }}>{nm && nm !== w.name ? "Новое название будет и в истории движений этой позиции. " : ""}{!sup ? "Без поставщика долг поставщику не записывается." : ""}</div> : null}
             <div className="row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
-              <button className="btn" onClick={closeRowEd}>Отмена</button>
-              <button className="btn pri" disabled={edBusy || !rowPlan.n || q < 0} onClick={() => saveEdit(rowPlan)}>{edBusy ? "Сохраняю…" : rowPlan.n ? "Сохранить" : "Нет изменений"}</button>
+              <button className="btn" onClick={closeItemEd}>Отмена</button>
+              <button className="btn pri" disabled={edBusy || !itemPlan.n || !nm} onClick={() => saveEdit(itemPlan)}>{edBusy ? "Сохраняю…" : itemPlan.n ? "Сохранить" : "Нет изменений"}</button>
             </div>
           </Modal>
         );
       })()}
+      {repl && <WhReplaceModal w={repl} products={(data.products || []).filter((p) => !p.perech)} suppliers={suppliers} warehouse={warehouse} fin={!readOnly} onClose={() => setRepl(null)} onSave={(p, o) => doReplace(repl, p, o)} />}
       {issue && <IssueForm stock={stock} objects={objects} onClose={() => setIssue(false)} onSave={async (lines, targetObj, user) => {
         let batchNo = 1;
         // сначала позиции в объект (по свежей версии объекта); если не записались — склад не трогаем
@@ -10656,6 +10842,47 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
         </Modal>
       )}
     </div>
+  );
+}
+/* «Заменить» на складе: позиция становится другим товаром из базы (количество и история приходов остаются) */
+function WhReplaceModal({ w, products, suppliers, warehouse, fin, onClose, onSave }) {
+  const [p, setP] = useState(null);
+  const [price, setPrice] = useState("");
+  const [costSrc, setCostSrc] = useState("base");
+  const [busy, setBusy] = useState(false);
+  const supName = (id) => (suppliers.find((s) => s.id === id) || {}).name || "—";
+  const pick = (x) => { setP(x); setCostSrc(Number(x.cost) > 0 ? "base" : "keep"); setPrice(inNum(Number(w.price) > 0 ? w.price : retailOf(x) || 0)); };
+  const twin = p ? warehouse.find((r) => r.id !== w.id && r.product_id && r.product_id === p.id) : null;
+  const same = p && w.product_id === p.id;
+  const save = async () => {
+    if (!p || same || busy) return;
+    setBusy(true);
+    await onSave(p, { price: Math.max(0, parseNum(price)), cost: costSrc === "base" && Number(p.cost) > 0 ? Number(p.cost) : Number(w.cost) || 0 });
+    setBusy(false);
+  };
+  return (
+    <Modal title="Заменить товар на складе" onClose={onClose} w={600}>
+      <div className="repl-old sm" style={{ padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 8, marginBottom: 12 }}>
+        <span className="mut">Сейчас:</span> <b>{w.name}</b> · {fmt(w.qty)} {w.unit || "шт"}{w.supplier_id ? " · " + supName(w.supplier_id) : ""}{fin ? " · себест. " + fmt2(w.cost) : ""}
+      </div>
+      <ProductPicker closeOnPick products={products} suppliers={suppliers} placeholder="на какой товар заменить: название, код, поставщик…" onPick={pick} />
+      {p && <div className="repl-new" style={{ marginTop: 12 }}>
+        <div className="sm" style={{ marginBottom: 8 }}><span className="mut">Новый:</span> <b>{p.name}</b> · {p.unit || "шт"} · {supName(p.supplier_id)}</div>
+        {same ? <p className="xs" style={{ color: "var(--warn)" }}>Это тот же товар — выберите другой.</p> : <>
+        {!twin && <div className="grid" style={{ gridTemplateColumns: fin ? "1fr 1fr" : "1fr" }}>
+          {fin && <Fld label="Себестоимость, $"><select className="inp" value={costSrc} onChange={(e) => setCostSrc(e.target.value)}>
+            <option value="base" disabled={!(Number(p.cost) > 0)}>из базы: {fmt2(p.cost)}</option><option value="keep">оставить: {fmt2(w.cost)}</option></select></Fld>}
+          <Fld label="Цена продажи, $"><input type="number" className="inp" min={0} value={price} onChange={(e) => setPrice(e.target.value)} /></Fld>
+        </div>}
+        <p className="xs mut" style={{ marginTop: 6 }}>{twin ? "На складе уже есть «" + twin.name + "» (" + fmt(twin.qty) + " " + (twin.unit || "шт") + ") — позиции объединятся в одну: " + fmt(round2((Number(twin.qty) || 0) + (Number(w.qty) || 0))) + " " + (twin.unit || "шт") + "."
+          : "Количество (" + fmt(w.qty) + " " + (w.unit || "шт") + ") и история приходов остаются, в истории позиция будет называться по-новому."}{" "}Долг поставщику, если записан, не меняется.</p>
+        </>}
+      </div>}
+      <div className="row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 16 }}>
+        <button className="btn" onClick={onClose}>Отмена</button>
+        <button className="btn pri" disabled={!p || same || busy} onClick={save}>{busy ? "Заменяю…" : "Заменить"}</button>
+      </div>
+    </Modal>
   );
 }
 function WarehouseEditForm({ row, onCancel, onSave }) {
