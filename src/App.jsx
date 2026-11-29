@@ -803,6 +803,20 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .wh-in2 .ic{width:12px;height:12px;vertical-align:-2px;margin-right:3px}
 .wh-nosup{color:var(--warn)}
 .wh-nocost{color:var(--warn);font-weight:700}
+.wh-ck{width:16px;height:16px;flex:none;margin:0;cursor:pointer;accent-color:var(--acc)}
+.wh-ckall{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+tr.wh-irow.sel > td{background:color-mix(in srgb,var(--acc) 6%,transparent)}
+tr.wh-sgh > td{background:var(--panel2);border-top:1px solid var(--line);padding-top:9px;padding-bottom:9px}
+.wh-sgh-in{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wh-sgh-sum{margin-left:auto;font-size:var(--fs-sm)}
+.wh-free{color:var(--ok);font-weight:600;white-space:nowrap}
+.wh-attn{margin-left:4px}
+.wh-selbar{position:sticky;bottom:10px;z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 14px;padding:10px 12px;border:1px solid var(--mut);border-radius:10px;background:var(--panel);box-shadow:0 6px 22px rgba(0,0,0,.14)}
+.wh-selbar-n{margin-right:auto;font-size:var(--fs-sm)}
+.wh-selbar .btn{min-height:34px}
+@media (max-width:640px){.wh-selbar{bottom:6px;padding:8px}.wh-selbar-n{flex:1 1 100%}.wh-selbar .btn{flex:1 1 auto;padding-left:8px;padding-right:8px}.wh-selbar-x{flex:0 0 auto!important}.wh-sgh-sum{margin-left:0;flex:1 1 100%}.wh-it tr.wh-sgh{display:block}.wh-it tr.wh-sgh > td{display:block}.wh-it tr.wh-irow.sel{background:color-mix(in srgb,var(--acc) 6%,transparent)}.wh-it tr.wh-irow.sel > td{background:transparent}}
+.wh-inv-in{width:96px}
+.wh-inv-d.p{color:var(--ok);font-weight:700}.wh-inv-d.m{color:var(--bad);font-weight:700}
 .wh-ret-list{overflow:auto;max-height:min(46vh,420px);border:1px solid var(--line);border-radius:8px;overscroll-behavior:contain}
 .wh-ret-list thead th{position:sticky;top:0;z-index:1;background:var(--panel)}
 .wh-ret-list td .inp{min-height:30px;padding:4px 8px}
@@ -5675,8 +5689,10 @@ function MarkDot({ value, onClick }) {
   return <button type="button" className="mark-dot" title="Выделить строку цветом" onClick={onClick}
     style={{ width: 16, height: 16, minWidth: 16, borderRadius: 8, border: "1.5px solid " + (mark && mark.dot ? (mark.id === "w" ? "#9a9a9a" : mark.dot) : "var(--line)"), background: mark && mark.dot ? mark.dot : "transparent", cursor: "pointer", verticalAlign: "middle", padding: 0, flexShrink: 0 }} />;
 }
-function RequestExcelImport({ products, onClose, onAdd, preset = null }) {
+// wh — приход на склад из Excel-накладной поставщика: есть колонка «Цена» (закуп), кнопки и тексты — про приход
+function RequestExcelImport({ products, onClose, onAdd, preset = null, wh = false }) {
   const FIELDS = [
+    ...(wh ? [{ id: "price", label: "Цена (закуп)", kw: ["цена", "price", "нарх", "narx", "себест", "закуп"] }] : []),
     { id: "name", label: "Наименование*", kw: ["наименован", "назван", "товар", "name", "номенклат", "материал"] },
     { id: "qty", label: "Количество", kw: ["кол-во", "количеств", "кол.", "кол", "qty", "сони", "soni"] },
     { id: "unit", label: "Ед. изм.", kw: ["ед", "изм", "unit"] },
@@ -5746,7 +5762,7 @@ function RequestExcelImport({ products, onClose, onAdd, preset = null }) {
     if (pp) cands = [{ p: pp, score: 1 }, ...cands.filter((c) => c.p.id !== pid)];
     const best = cands[0];
     const auto = best && best.score >= MATCH_MIN ? best.p.id : "";
-    return { i, name, size, unit: String(cell(row, "unit") || "").trim(), qty: map.qty != null ? num(cell(row, "qty")) || 1 : 1, cands, auto };
+    return { i, name, size, unit: String(cell(row, "unit") || "").trim(), qty: map.qty != null ? num(cell(row, "qty")) || 1 : 1, price: map.price != null ? num(cell(row, "price")) : 0, cands, auto };
   }).filter(Boolean), [rows, map, hasHeader, matcher]);
   const allItems = items0;
   const items = useMemo(() => allItems.filter((it) => !removed[it.i]), [allItems, removed]);
@@ -5763,15 +5779,15 @@ function RequestExcelImport({ products, onClose, onAdd, preset = null }) {
     const out = items.map((it) => {
       const id = chosen(it);
       const p = id ? products.find((x) => x.id === id) : null;
-      return p ? { product_id: p.id, name: p.name, size: p.size, unit: p.unit, qty: it.qty, cost: p.cost }
-        : { product_id: null, name: it.name, size: it.size, unit: it.unit || "шт", qty: it.qty, cost: 0 };
+      return p ? { product_id: p.id, name: p.name, size: p.size, unit: p.unit, qty: it.qty, cost: it.price > 0 ? it.price : p.cost, supplier_id: p.supplier_id || "", p }
+        : { product_id: null, name: it.name, size: it.size, unit: it.unit || "шт", qty: it.qty, cost: it.price > 0 ? it.price : 0 };
     });
     if (out.length) onAdd(out);
   };
   const pct = (s) => Math.round(s * 100) + "%";
   return (
     <>
-    <Modal title={preset ? "Список мастера → товары из базы" : "Заявка из Excel"} onClose={() => (rows ? setAskCancel(true) : onClose())} w={1000}>
+    <Modal title={preset ? "Список мастера → товары из базы" : wh ? "Приход из Excel-накладной" : "Заявка из Excel"} onClose={() => (rows ? setAskCancel(true) : onClose())} w={1000}>
       {err && <div className="card sect" style={{ borderColor: "var(--bad)", color: "var(--bad)", padding: 10 }}>{err}</div>}
       {!rows && (
         <div>
@@ -5840,12 +5856,12 @@ function RequestExcelImport({ products, onClose, onAdd, preset = null }) {
           </div>
           <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
             <button className="btn" onClick={() => setAskCancel(true)}>Отмена</button>
-            <button className="btn pri" disabled={!items.length} onClick={run}>Добавить {items.length} поз. в заявку</button>
+            <button className="btn pri" disabled={!items.length} onClick={run}>Добавить {items.length} поз. {wh ? "в приход" : "в заявку"}</button>
           </div>
         </div>
       )}
     </Modal>
-    {askCancel && <DiscardConfirm text={"Строки из файла «" + fname + "» не будут добавлены в заявку."} onStay={() => setAskCancel(false)} onDiscard={onClose} />}
+    {askCancel && <DiscardConfirm text={"Строки из файла «" + fname + "» не будут добавлены " + (wh ? "в приход." : "в заявку.")} onStay={() => setAskCancel(false)} onDiscard={onClose} />}
     </>
   );
 }
@@ -9860,8 +9876,15 @@ function WhInForm({ products, suppliers, warehouse, onClose, onSave }) {
   const dropDraft = () => { saveWhInDraft(null); setRows([]); setOpDate(today()); setNote(""); setRestored(false); };
   const [busy, setBusy] = useState(false);
   const [askCancel, setAskCancel] = useState(false);
+  const [xlIn, setXlIn] = useState(false); // окно «Приход из Excel-накладной»
   const tryClose = () => (rows.length ? setAskCancel(true) : onClose());
   const whOf = (pid) => (pid ? warehouse.find((w) => w.product_id === pid) : null);
+  // строки из Excel-накладной: найденные в базе — с их поставщиком и ценой продажи; цена из файла — себестоимость
+  const addFromXl = (out) => {
+    setRows((prev) => [...out.map((o) => { const w = whOf(o.product_id); return { _k: uuid(), product_id: o.product_id || null, name: o.name, unit: o.unit || "шт", qty: o.qty, cost: inNum(Number(o.cost) > 0 ? o.cost : w ? w.cost : ""), price: inNum(w ? w.price : o.p ? retailOf(o.p) || "" : ""), supplier_id: o.supplier_id || "", toDebt: true }; }), ...prev]);
+    setXlIn(false);
+  };
+  const setSupAll = (sid) => setRows((prev) => prev.map((r) => ({ ...r, supplier_id: sid })));
   const addProduct = (p, n) => {
     const add = Number(n) > 0 ? Number(n) : 1;
     setRows((prev) => {
@@ -9894,11 +9917,13 @@ function WhInForm({ products, suppliers, warehouse, onClose, onSave }) {
       <div className="row" style={{ marginBottom: 10 }}>
         <ProductPicker askQty products={products} suppliers={suppliers} placeholder="поиск: название, код, поставщик… (Enter — количество)" onPick={addProduct} />
         <button className="btn" onClick={blank}>+ Пустая строка (товара нет в базе)</button>
+        <button className="btn" onClick={() => setXlIn(true)} title="Загрузить накладную поставщика: строки найдутся в базе, цена из файла — себестоимость"><Ic n="sheet" /> Из Excel-накладной</button>
       </div>
       <div className="row" style={{ marginBottom: 10, gap: 8, flexWrap: "wrap" }}>
         <span className="sm mut">Дата прихода:</span>
         <input type="date" className="inp" style={{ width: 160 }} value={opDate} onChange={(e) => setOpDate(e.target.value || today())} />
         <input className="inp" style={{ flex: 1, minWidth: 220 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="комментарий: откуда товар, № накладной…" />
+        {rows.length > 1 && <select className="inp" style={{ width: "auto", minWidth: 210 }} value="" onChange={(e) => e.target.value && setSupAll(e.target.value === "-" ? "" : e.target.value)} title="Один поставщик для всех строк (например, вся накладная от него)"><option value="">Поставщик для всех строк…</option><option value="-">— без поставщика —</option>{activeSuppliers(suppliers, "").map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}
       </div>
       <div style={{ overflow: "auto", border: "1px solid var(--line)", borderRadius: 8, maxHeight: 380 }}>
         <table className="t" style={{ minWidth: 860 }}>
@@ -9934,6 +9959,7 @@ function WhInForm({ products, suppliers, warehouse, onClose, onSave }) {
         </div>
       </div>
     </Modal>
+    {xlIn && <RequestExcelImport wh products={products} onClose={() => setXlIn(false)} onAdd={addFromXl} />}
     {askCancel && <DiscardConfirm text={"Строки прихода (" + rows.length + ") не будут сохранены."} onStay={() => setAskCancel(false)} onDiscard={() => { saveWhInDraft(null); onClose(); }} />}
     </>
   );
@@ -10131,13 +10157,18 @@ function WhMarkPick({ value, onPick, readOnly = false }) {
 }
 function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   const { warehouse, wh_moves, objects, suppliers } = data;
-  const [issue, setIssue] = useState(false);
+  const [issue, setIssue] = useState(false); // true / { init: [id…] } — с выбранными позициями
   const [editRow, setEditRow] = useState(null);
   const [delRow, setDelRow] = useState(null);
   const [retForm, setRetForm] = useState(null);
   const [allMoves, setAllMoves] = useState(false);
   const [inForm, setInForm] = useState(false);
-  const [retAll, setRetAll] = useState(false); // «Вернуть поставщикам» — много позиций сразу
+  const [retAll, setRetAll] = useState(false); // «Вернуть поставщикам» — много позиций сразу (true / { init: [id…] } — с выбранными)
+  const [selW, setSelW] = useState(() => new Set()); // галочки в списке: id строк склада
+  const [delSel, setDelSel] = useState(null); // удалить выбранные: [строки склада]
+  const [inv, setInv] = useState(false); // инвентаризация
+  const [xlOpen, setXlOpen] = useState(null); // окно «Excel склада»: {} — всё, { only: [id…] } — выбранные галочками
+  const [openS, setOpenS] = useState({}); // вид «По поставщикам»: свёрнутые группы (false)
   const [retXl, setRetXl] = useState(false); // Excel «Возвраты поставщикам»
   // общий режим «Редактировать»: вся таблица — поля; edW — по позиции склада (цены, поставщик), edI — по строке прихода (кол-во, долг)
   const [edit, setEdit] = useState(false);
@@ -10223,12 +10254,12 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   const [openG, setOpenG] = useState({}); // приходы свёрнуты, пока не нажали на строку прихода
   const [supF, setSupF] = useState(""); // фильтр «Поставщик»: "" все / "id:<поставщик>" / "none" без поставщика / "manual" приход вручную
   const [markF, setMarkF] = useState(""); // фильтр по цветной метке
-  const [ciF, setCiF] = useState(""); // предупреждения: "" все / "none" без себестоимости / "nosup" без поставщика
+  const [ciF, setCiF] = useState(""); // «Требует внимания»: "" все / "none" без себестоимости / "nosup" без поставщика / "nodebt" долг не записан / "old" лежат давно
   const [dFrom, setDFrom] = useState(""); // фильтр «дата прихода» с … по … (YYYY-MM-DD)
   const [dTo, setDTo] = useState("");
   const [perF, setPerF] = useState(""); // выбранный период: "" всё время / today / week / month / prev / custom
   // вид списка: «По товарам» (одна строка — одна позиция) или «По приходам» (группы приходов)
-  const [view, setView0] = useState(() => { try { return localStorage.getItem("te_wh_view") === "batches" ? "batches" : "items"; } catch (e) { return "items"; } });
+  const [view, setView0] = useState(() => { try { const v = localStorage.getItem("te_wh_view"); return v === "batches" || v === "sup" ? v : "items"; } catch (e) { return "items"; } });
   const setView = (v) => { setView0(v); setOpen(null); try { localStorage.setItem("te_wh_view", v); } catch (e) { /* нет хранилища */ } };
   const [itemEd, setItemEd] = useState(null); // позиция в окне «Изменить»
   const [repl, setRepl] = useState(null); // позиция в окне «Заменить»
@@ -10342,6 +10373,20 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     if (/корректир/.test(note)) return { ic: "pencil", kind: "Корректировка остатка", sub: "" };
     return { ic: "package", kind: "Приход", sub: note };
   };
+  // для «Excel склада»: остаток по объектам (откуда вернулось) и по приходам
+  const xlSets = (() => {
+    if (!xlOpen) return { obj: [], batch: [] };
+    const obj = new Map(), batch = [];
+    whGroups.forEach((g) => {
+      const I = grpInfo(g), its = g.items.map((x) => ({ w: x.w, q: x.q }));
+      batch.push({ key: g.id, name: g.none ? "Старый остаток (без истории прихода)" : "Приход №" + g.no + " от " + dt(g.date) + " — " + I.kind + (I.obj ? " «" + I.obj + "»" : "") + (I.sub ? ": " + I.sub : ""), items: its, none: !!g.none });
+      const k = I.obj ? "o:" + (I.objId || I.obj) : g.none ? "none" : I.kind === "Приход вручную" ? "manual" : "other";
+      const e = obj.get(k) || { key: k, isObj: !!I.obj, name: I.obj ? "Объект «" + I.obj + "»" : g.none ? "Старый остаток (без истории)" : I.kind === "Приход вручную" ? "Приход вручную (не с объекта)" : "Корректировки остатка", items: [] };
+      its.forEach((x) => { const ex = e.items.find((y) => y.w.id === x.w.id); if (ex) ex.q = round2(ex.q + x.q); else e.items.push({ ...x }); });
+      obj.set(k, e);
+    });
+    return { obj: [...obj.values()].sort((a, b) => b.isObj - a.isObj || a.name.localeCompare(b.name, "ru")), batch: batch.filter((g) => !g.none).reverse().concat(batch.filter((g) => g.none)) };
+  })();
   const toks = normPName(q).split(" ").filter(Boolean);
   const hitAll = (txt) => toks.every((t) => txt.includes(t));
   // предупреждения, как «⚠ Проверить» в объектах: позиция без себестоимости (прибыль не посчитается, долг поставщику — 0)
@@ -10350,6 +10395,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   const wNoSup = (w) => !(w.supplier_id && supName.get(w.supplier_id));
   const ciHit = (w) => !ciF || (ciF === "none" ? wNoCost(w) : wNoSup(w));
   const nNoCost = stock.filter(wNoCost).length, nNoSup = stock.filter(wNoSup).length;
+  const ciHitX = (g, x) => (ciF === "nodebt" ? !readOnly && noDebt(g, x) : ciF === "old" ? g.days != null && g.days >= WH_OLD_DAYS : ciHit(x.w));
   const ciTags = (w) => <>{wNoCost(w) && <span className="ci-tag none" title="Себестоимость не указана — прибыль по позиции не считается, в долг поставщику уйдёт 0. Укажите через «Изменить»">нет себест.</span>}{wNoSup(w) && <span className="ci-tag nosup" title="Поставщик не указан — приход не попадёт в долг поставщику. Укажите через «Изменить»">нет поставщика</span>}</>;
   const supKey = (w) => (w.supplier_id && supName.get(w.supplier_id) ? "id:" + w.supplier_id : "none");
   const isManual = (g) => !g.none && grpInfo(g).kind === "Приход вручную";
@@ -10360,7 +10406,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     .map((g) => (supF === "nodebt" ? { ...g, items: g.items.filter((x) => noDebt(g, x)) } : g))
     .map((g) => (supF && supF !== "manual" && supF !== "nodebt" ? { ...g, items: g.items.filter((x) => supKey(x.w) === supF) } : g))
     .map((g) => (markF ? { ...g, items: g.items.filter((x) => markOf(x.w) === markF) } : g))
-    .map((g) => (ciF ? { ...g, items: g.items.filter((x) => ciHit(x.w)) } : g)).filter((g) => g.items.length).map((g) => {
+    .map((g) => (ciF ? { ...g, items: g.items.filter((x) => ciHitX(g, x)) } : g)).filter((g) => g.items.length).map((g) => {
     if (!toks.length) return g;
     const I = grpInfo(g);
     if (hitAll(normPName([I.kind, I.obj, I.sub, g.users.join(" "), g.no ? "№" + g.no : "", dt(g.date)].join(" ")))) return g;
@@ -10375,6 +10421,12 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     const dOf = (w) => (info[w.id] && info[w.id].date) || "";
     return [...seen.values()].sort((a, b) => (sort === "old" ? dOf(a).localeCompare(dOf(b)) : dOf(b).localeCompare(dOf(a))) || String(a.name).localeCompare(String(b.name), "ru"));
   })();
+  // вид «По поставщикам»: те же строки, сгруппированные по поставщику (с итогами); группу можно свернуть
+  const listRows = view === "sup" ? (() => {
+    const m = new Map();
+    shownItems.forEach((w) => { const k = supKey(w); const g = m.get(k) || { k, name: k === "none" ? "Без поставщика" : supName.get(w.supplier_id), items: [] }; g.items.push(w); m.set(k, g); });
+    return [...m.values()].sort((a, b) => (a.k === "none") - (b.k === "none") || a.name.localeCompare(b.name, "ru")).flatMap((g) => [{ g }, ...(openS[g.k] === false ? [] : g.items.map((w) => ({ w })))]);
+  })() : shownItems.map((w) => ({ w }));
   // долг поставщику по позиции целиком (все её приходы вручную)
   const debtOfW = (w) => {
     const ds = (entriesOf.get(w.id) || []).map(({ g, x }) => debtOf(g, x)).filter(Boolean);
@@ -10438,11 +10490,11 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     ...supItems.filter((x) => x.kind === "m").map((x) => [x.key, x.name + " (" + x.n + ")"]),
     ["none", "Без поставщика (" + (noneSup ? noneSup.n : 0) + ")"],
     ["manual", "Приход вручную (" + manualN + ")"],
-    ["nodebt", "Долг поставщику не записан (" + whGroups.reduce((a, g) => a + g.items.filter((x) => noDebt(g, x)).length, 0) + ")"],
   ];
+  const nNoDebt = readOnly ? 0 : new Set(whGroups.flatMap((g) => g.items.filter((x) => noDebt(g, x)).map((x) => x.w.id))).size;
   const markCnt = useMemo(() => { const c = {}; stock.forEach((w) => { const m = markOf(w); if (m) c[m] = (c[m] || 0) + 1; }); return c; }, [stock, marks]);
   const allOpen = shownGroups.length > 0 && shownGroups.every(gOpen);
-  const oldCnt = whGroups.filter((g) => g.days >= WH_OLD_DAYS).reduce((a, g) => a + g.items.length, 0);
+  const oldCnt = new Set(whGroups.filter((g) => g.days >= WH_OLD_DAYS).flatMap((g) => g.items.map((x) => x.w.id))).size;
   const mtoks = normPName(mq).split(" ").filter(Boolean);
   const shownMoves = moves.filter((mv) => (mvDir === "all" || mv.dir === mvDir) && (!mtoks.length || mtoks.every((t) => normPName([mv.name, mv.object_name, mv.note, mv.user].join(" ")).includes(t))));
   const mvWhere = (mv) => mv.object_name ? (mv.dir === "in" ? "с объекта «" + mv.object_name + "»" : "на объект «" + mv.object_name + "»") : (mv.note || "—");
@@ -10597,20 +10649,51 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     toast("Возврат поставщикам: " + done.length + " поз. · −" + fmt2(done.reduce((a, x) => a + x.qty * x.cost, 0)) + " $ к долгу" + xl + (fail.length ? " · ⚠ не записано: " + fail.join(", ") : ""));
     return true;
   };
-  const xlStock = () => {
-    const r = downloadWhSupXlsx("stock", stock.map((w) => ({ sup: w.supplier_id && supName.get(w.supplier_id) ? w.supplier_id : "", name: w.name, unit: w.unit || "шт", qty: Number(w.qty) || 0, cost: Number(w.cost) || 0 })), (id) => supName.get(id));
-    toast(r ? "Excel скачан: склад по поставщикам" : "Скачивание заблокировано браузером");
+  // ---- галочки: выбранные позиции и действия с ними (панель внизу)
+  const selected = stock.filter((w) => selW.has(w.id));
+  const togSel = (list, v) => setSelW((s0) => { const s = new Set(s0); const on = v !== undefined ? v : !list.every((w) => s.has(w.id)); list.forEach((w) => (on ? s.add(w.id) : s.delete(w.id))); return s; });
+  const clearSel = () => setSelW(new Set());
+  const selCost = round2(selected.reduce((a, w) => a + (Number(w.qty) || 0) * (Number(w.cost) || 0), 0));
+  const confirmDelSel = async () => {
+    const list = delSel || [];
+    const ok = [];
+    for (const w of list) {
+      const r = await db.from("warehouse").delete().eq("id", w.id);
+      if (r.error) continue;
+      ok.push(w);
+      if (Number(w.qty) > 0) await db.from("wh_moves").insert(cleanUuids({ product_id: w.product_id || null, name: w.name, qty: w.qty, dir: "out", object_id: null, object_name: null, op_date: today(), user: curUserName(), note: "позиция удалена со склада вручную" }));
+    }
+    if (ok.length) await logDeleted("Склад: позиции удалены", "склад", "позиций: " + ok.length + " — " + ok.slice(0, 5).map((w) => w.name).join(", ") + (ok.length > 5 ? "…" : ""), { label: "позиции склада (" + ok.length + ")", rows: { warehouse: ok }, after: ok.filter((w) => Number(w.qty) > 0).map((w) => ({ t: "move", row: { product_id: w.product_id, name: w.name, qty: w.qty, dir: "in", object_id: null, object_name: null, note: "позиция склада восстановлена" } })) });
+    setDelSel(null); clearSel(); await reload();
+    toast("Удалено со склада: " + ok.length + " поз." + (ok.length < list.length ? " · ⚠ не удалено: " + (list.length - ok.length) : ""));
+  };
+  // ---- инвентаризация: факт → корректировка остатков (движения «инвентаризация: корректировка»)
+  const submitInv = async (diffs, note) => {
+    let ok = 0, plus = 0, minus = 0;
+    for (const d of diffs) {
+      const r = await db.from("warehouse").update({ qty: d.fact }).eq("id", d.w.id);
+      if (r.error) continue;
+      ok++;
+      const dq = round2(d.fact - (Number(d.w.qty) || 0));
+      if (dq > 0) plus += dq * (Number(d.w.cost) || 0); else minus += -dq * (Number(d.w.cost) || 0);
+      await db.from("wh_moves").insert(cleanUuids({ product_id: d.w.product_id || null, name: d.w.name, qty: Math.abs(dq), dir: dq > 0 ? "in" : "out", object_id: null, object_name: null, op_date: today(), user: curUserName(), note: "инвентаризация: корректировка" + (note ? " (" + note + ")" : "") }));
+    }
+    await logAction("Склад: инвентаризация", "склад", "исправлено позиций: " + ok + " из " + diffs.length + (plus ? ", излишки +" + fmt2(plus) + " $" : "") + (minus ? ", недостача −" + fmt2(minus) + " $" : "") + (note ? ", " + note : ""));
+    await reload();
+    toast("Инвентаризация: исправлено " + ok + " поз." + (ok < diffs.length ? " · ⚠ не сохранено: " + (diffs.length - ok) : ""));
+    return ok > 0 || !diffs.length;
   };
   return (
     <div>
       <div className="row sect ph">
         <h2 style={{ marginRight: "auto" }} title="Возвраты с объектов и приход вручную">Склад Thermo</h2>
-        {!readOnly && !edit && <button className="btn" disabled={!stock.length} onClick={startEdit} title="Вся таблица — поля: количество, себестоимость, цена, поставщик и долг поставщику; сохранить одним нажатием"><Ic n="pencil" /> Редактировать</button>}
-        {!readOnly && !edit && <DropMenu label="Excel" icon="sheet" title="Накладные для поставщиков: что лежит на складе и что им вернули" items={[
-          { label: "Склад по поставщикам (накладные)", icon: "sheet", run: xlStock, title: "Все товары склада: на каждого поставщика свой лист — отправить поставщику для сверки" },
-          { label: "Возвраты поставщикам", icon: "undo", run: () => setRetXl(true), title: "Что вернули поставщикам со склада: по поставщику и периоду" },
+        {!readOnly && !edit && <DropMenu label="Ещё" icon="menu" title="Инвентаризация, правка всей таблицы, Excel для поставщиков" items={[
+          { label: "Инвентаризация (пересчёт)", icon: "clipboard", run: () => setInv(true), title: "Ввести фактическое количество — программа покажет излишки и недостачу и исправит остатки" },
+          { label: "Редактировать всю таблицу", icon: "pencil", run: startEdit, hidden: !stock.length, title: "Количество, себестоимость, цена, поставщик и долг поставщику — для всех позиций сразу" },
+          { label: "Excel склада…", icon: "sheet", run: () => setXlOpen({}), sep: true, hidden: !stock.length, title: "По поставщикам (накладные), по объектам или по приходам" },
+          { label: "Excel: возвраты поставщикам", icon: "undo", run: () => setRetXl(true), title: "Что вернули поставщикам со склада: по поставщику и периоду" },
         ]} />}
-        {!readOnly && !edit && <button className="btn" onClick={() => setInForm(true)}>+ Приход вручную</button>}
+        {!readOnly && !edit && <button className="btn" onClick={() => setInForm(true)} title="Товар пришёл на склад: вручную или из Excel-накладной поставщика">+ Приход</button>}
         {!readOnly && !edit && <button className="btn" disabled={!stock.length} onClick={() => setRetAll(true)} title="Вернуть поставщикам сразу несколько позиций — галочками"><Ic n="undo" /> Вернуть поставщикам</button>}
         {!readOnly && !edit && <button className="btn pri" disabled={!stock.length} onClick={() => setIssue(true)}>→ Отправить на объект</button>}
         {edit && <span className="sm mut">Режим редактирования{editPlan.n ? " · изменений: " + editPlan.n : ""}</span>}
@@ -10621,8 +10704,8 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
         <div className="kpi"><div className="l"><Ic n="package" /> Позиций на складе</div><div className="v">{fmt(stock.length)}</div><div className="xs mut">{fmt(stock.reduce((a, w) => a + w.qty, 0))} ед. · приходов: {whGroups.filter((g) => !g.none).length}</div></div>
         {!readOnly && <div className="kpi"><div className="l"><Ic n="cash" /> Склад по закупу</div><div className="v">{fmt(totalCost)} $</div><div className="xs mut">по продаже {fmt(totalSale)} $</div></div>}
         {!readOnly && <div className="kpi"><div className="l">Возможная прибыль</div><div className="v" style={{ color: "var(--ok)" }}>{fmt(totalSale - totalCost)} $</div><div className="xs mut">{totalSale > 0 ? Math.round(((totalSale - totalCost) / totalSale) * 100) + "% от продажи" : "—"}</div></div>}
-        <button type="button" className={"kpi wh-oldkpi" + (oldCnt ? " warn" : "") + (sort === "old" ? " on" : "")} disabled={!oldCnt} onClick={() => setSort(sort === "old" ? "new" : "old")} title={oldCnt ? "Показать сначала то, что лежит дольше всего" : ""}>
-          <div className="l"><Ic n="hourglass" /> Лежат {WH_OLD_DAYS}+ дней</div><div className="v">{oldCnt}</div><div className="xs mut">{oldCnt ? (sort === "old" ? "старые сверху ✓" : "нажмите — старые сверху") : "всё свежее"}</div>
+        <button type="button" className={"kpi wh-oldkpi" + (oldCnt ? " warn" : "") + (ciF === "old" ? " on" : "")} disabled={!oldCnt && ciF !== "old"} onClick={() => setCiF(ciF === "old" ? "" : "old")} title={oldCnt ? "Показать только то, что лежит давно — продать в первую очередь" : ""}>
+          <div className="l"><Ic n="hourglass" /> Лежат {WH_OLD_DAYS}+ дней</div><div className="v">{oldCnt}</div><div className="xs mut">{oldCnt ? (ciF === "old" ? "показаны только они ✓" : "нажмите — показать") : "всё свежее"}</div>
         </button>
       </div>
       <div className="sect wh-bar">
@@ -10630,7 +10713,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
           <span className="obj-q-ic"><Ic n="search" /></span>
           <input className="inp" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти: товар, поставщик, объект, накладная…" />
         </div>
-        <div className="seg wh-view" role="group" aria-label="Вид списка">{[["items", "По товарам"], ["batches", "По приходам"]].map(([k, l]) => <button key={k} type="button" className={view === k ? "on" : ""} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}</div>
+        <div className="seg wh-view" role="group" aria-label="Вид списка">{[["items", "По товарам"], ["sup", "По поставщикам"], ["batches", "По приходам"]].map(([k, l]) => <button key={k} type="button" className={view === k ? "on" : ""} aria-pressed={view === k} onClick={() => setView(k)}>{l}</button>)}</div>
         <div className="seg">{[["new", "Новые сверху"], ["old", "Давно лежат"]].map(([k, l]) => <button key={k} type="button" className={sort === k ? "on" : ""} onClick={() => setSort(k)}>{l}</button>)}</div>
       </div>
       <div className="sect wh-bar2">
@@ -10647,33 +10730,45 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
           {WH_MARKS.map((m) => <button key={m.id} type="button" className={"whm-f" + (markF === m.id ? " on" : "")} disabled={!markCnt[m.id] && markF !== m.id} aria-pressed={markF === m.id}
             title={"Метка «" + m.l + "» — " + (markCnt[m.id] || 0) + " поз." + (markF === m.id ? " (нажмите ещё раз — показать все)" : "")} onClick={() => setMarkF(markF === m.id ? "" : m.id)}><WhMarkDot c={m.c} /><span>{markCnt[m.id] || 0}</span></button>)}
         </div>
-        {[["none", "Без себестоимости", nNoCost, "Позиции без себестоимости: прибыль по ним не считается, в долг поставщику уйдёт 0"], ["nosup", "Без поставщика", nNoSup, "Позиции без поставщика: приход не попадёт в долг поставщику"]].map(([k, l, n, t]) => (n > 0 || ciF === k) && <button key={k} type="button" className={"btn xs objf-ci wh-ci " + k + (ciF === k ? " on" : "")} aria-pressed={ciF === k} title={t + (ciF === k ? " (нажмите ещё раз — показать все)" : " — нажмите, чтобы показать только их")} onClick={() => setCiF(ciF === k ? "" : k)}>{l}: {n}</button>)}
+        {(nNoCost + nNoSup + nNoDebt > 0 || (ciF && ciF !== "old")) && <span className="xs mut wh-attn">Требует внимания:</span>}
+        {[["none", "Без себестоимости", nNoCost, "Позиции без себестоимости: прибыль по ним не считается, в долг поставщику уйдёт 0"], ["nosup", "Без поставщика", nNoSup, "Позиции без поставщика: приход не попадёт в долг поставщику"], ["nodebt", "Долг не записан", nNoDebt, "Приход вручную, который не записан в долг поставщику — включите через «Изменить»"]].map(([k, l, n, t]) => (n > 0 || ciF === k) && <button key={k} type="button" className={"btn xs objf-ci wh-ci " + k + (ciF === k ? " on" : "")} aria-pressed={ciF === k} title={t + (ciF === k ? " (нажмите ещё раз — показать все)" : " — нажмите, чтобы показать только их")} onClick={() => setCiF(ciF === k ? "" : k)}>{l}: {n}</button>)}
         {(supF || markF || ciF || dOn || perF) && <button type="button" className="btn xs" onClick={() => { setSupF(""); setMarkF(""); setCiF(""); setPeriod(""); }}>Сбросить</button>}
         {view === "batches" && !toks.length && !supF && !markF && !ciF && !dOn && whGroups.length > 1 && <button className="btn xs wh-all" onClick={() => setOpenG(allOpen ? {} : Object.fromEntries(whGroups.map((g) => [g.id, true])))}>{allOpen ? "▴ Свернуть все" : "▾ Раскрыть все"}</button>}
-        <span className="xs mut wh-cnt">{view === "items" ? "показано позиций: " + shownItems.length + (shownItems.length !== stock.length ? " из " + stock.length : "") : "приходов: " + shownGroups.length}{dOn ? " · приход " + (dFrom ? "с " + dt(dFrom) : "") + (dTo ? " по " + dt(dTo) : "") : ""}</span>
+        <span className="xs mut wh-cnt">{view !== "batches" ? "показано позиций: " + shownItems.length + (shownItems.length !== stock.length ? " из " + stock.length : "") : "приходов: " + shownGroups.length}{dOn ? " · приход " + (dFrom ? "с " + dt(dFrom) : "") + (dTo ? " по " + dt(dTo) : "") : ""}</span>
       </div>
-      {view === "items" && <div className="card sect wh-itc" style={{ padding: 0, overflow: "auto" }}>
+      {view !== "batches" && <div className="card sect wh-itc" style={{ padding: 0, overflow: "auto" }}>
         <table className="t wh-t wh-it">
-          {shownItems.length > 0 && <thead><tr><th>Товар</th><th className="num">Остаток</th>{!readOnly && <><th className="num">Закуп</th><th className="num">Продажа</th><th className="num">Сумма (закуп)</th><th></th></>}</tr></thead>}
+          {shownItems.length > 0 && <thead><tr><th>{!readOnly ? <label className="wh-ckall"><input type="checkbox" className="wh-ck" checked={shownItems.every((w) => selW.has(w.id))} ref={(el) => { if (el) el.indeterminate = shownItems.some((w) => selW.has(w.id)) && !shownItems.every((w) => selW.has(w.id)); }} onChange={(e) => togSel(shownItems, e.target.checked)} aria-label="Выбрать все показанные" /> Товар</label> : "Товар"}</th><th className="num">Остаток</th>{!readOnly && <><th className="num">Закуп</th><th className="num">Продажа</th><th className="num">Сумма (закуп)</th><th></th></>}</tr></thead>}
           <tbody>
-            {shownItems.map((w) => {
+            {listRows.map(({ w, g: sg }) => {
+              if (sg) { const gOn = sg.items.every((x) => selW.has(x.id)), gSome = sg.items.some((x) => selW.has(x.id)), isO = openS[sg.k] !== false;
+                return (
+                <tr key={"sg:" + sg.k} className={"clk wh-sgh" + (isO ? " on" : "")} onClick={() => setOpenS((o) => ({ ...o, [sg.k]: !isO }))}>
+                  <td colSpan={readOnly ? 2 : 6}><div className="wh-sgh-in">
+                    {!readOnly && <input type="checkbox" className="wh-ck" checked={gOn} ref={(el) => { if (el) el.indeterminate = gSome && !gOn; }} onClick={(e) => e.stopPropagation()} onChange={(e) => togSel(sg.items, e.target.checked)} aria-label={"Выбрать все: " + sg.name} />}
+                    <span className="wh-gh-a">{isO ? "▾" : "▸"}</span>
+                    <b className={sg.k === "none" ? "wh-nosup" : ""}>{sg.name}</b>
+                    <span className="xs mut">позиций: {sg.items.length} · {fmt(sg.items.reduce((a, x) => a + (Number(x.qty) || 0), 0))} ед.</span>
+                    {!readOnly && <span className="wh-sgh-sum">закуп <b>{fmt2(sg.items.reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.cost) || 0), 0))} $</b><span className="mut"> · продажа {fmt2(sg.items.reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.price) || 0), 0))} $</span></span>}
+                  </div></td>
+                </tr>); }
               const H = info[w.id] || {}, ents = entriesOf.get(w.id) || [], isOpen = open === "w:" + w.id, DW = readOnly ? null : debtOfW(w);
               const lastE = ents.slice().sort((a, b) => String(b.g.date).localeCompare(String(a.g.date)))[0], LI = lastE ? grpInfo(lastE.g) : null;
               const old = H.days != null && H.days >= WH_OLD_DAYS, sup = supName.get(w.supplier_id);
               return (
               <React.Fragment key={w.id}>
-              <tr className={"clk wh-irow" + (isOpen ? " on" : "") + (wNoCost(w) ? " ci-none" : wNoSup(w) ? " ci-nosup" : "")} data-nosup={wNoSup(w) && wNoCost(w) ? "1" : undefined} onClick={() => setOpen(isOpen ? null : "w:" + w.id)} title="Нажмите — приходы и история позиции">
+              <tr className={"clk wh-irow" + (isOpen ? " on" : "") + (selW.has(w.id) ? " sel" : "") + (wNoCost(w) ? " ci-none" : wNoSup(w) ? " ci-nosup" : "")} data-nosup={wNoSup(w) && wNoCost(w) ? "1" : undefined} onClick={() => setOpen(isOpen ? null : "w:" + w.id)} title="Нажмите — приходы и история позиции">
                 <td className="wh-iname">
-                  <div className="wh-in1"><WhMarkPick value={markOf(w)} readOnly={readOnly} onPick={(v) => setMark(w, v)} /><span className="wh-nm">{w.name}{ciTags(w)}</span></div>
+                  <div className="wh-in1">{!readOnly && <input type="checkbox" className="wh-ck" checked={selW.has(w.id)} onClick={(e) => e.stopPropagation()} onChange={() => togSel([w])} aria-label={"Выбрать: " + w.name} />}<WhMarkPick value={markOf(w)} readOnly={readOnly} onPick={(v) => setMark(w, v)} /><span className="wh-nm">{w.name}{ciTags(w)}</span></div>
                   <div className="wh-in2">
-                    {sup && <span>{sup}</span>}
+                    {sup && view !== "sup" && <span>{sup}</span>}
                     {lastE && <span>{lastE.g.none ? "старый остаток" : <>пришло {dt(lastE.g.date)} · {LI.kind === "Приход вручную" ? "вручную" : LI.obj ? <>с объекта {LI.objId ? <span className="clk wh-gh-obj" onClick={(e) => { e.stopPropagation(); openObject(LI.objId); }}>{LI.obj}</span> : LI.obj}</> : String(LI.kind || "").toLowerCase()}</>}</span>}
                     {ents.length > 1 && <span>приходов: {ents.length}</span>}
                     {H.days != null && <span className={old ? "wh-old" : ""}>{old ? <Ic n="hourglass" /> : null}{H.days} дн.</span>}
                     {DW && <span className={"wh-debt " + (DW.st === "ok" ? "ok" : "no")} title={DW.st === "ok" ? "Записано в долг поставщику" : "Не записано в долг поставщику — «Изменить»"}>{DW.st === "ok" ? "в долгу " + fmt2(DW.sum) : DW.st === "part" ? "в долгу частично" : "долг не записан"}</span>}
                   </div>
                 </td>
-                <td className="num wh-iq" data-l="Остаток"><b>{fmt(w.qty)}</b> <span className="mut">{w.unit || "шт"}</span>{H.res ? <div className="xs wh-res" title={"В брони: " + H.res.objs.join(", ")}><Ic n="lock" /> бронь {fmt(Math.min(H.res.qty, w.qty))}</div> : null}</td>
+                <td className="num wh-iq" data-l="Остаток"><b>{fmt(w.qty)}</b> <span className="mut">{w.unit || "шт"}</span>{H.res ? <div className="xs wh-res" title={"В брони: " + H.res.objs.join(", ")}><Ic n="lock" /> бронь {fmt(Math.min(H.res.qty, w.qty))}</div> : null}{H.res ? <div className="xs wh-free" title="Можно отдать на другой объект">свободно {fmt(Math.max(0, round2((Number(w.qty) || 0) - H.res.qty)))}</div> : null}</td>
                 {!readOnly && <>
                 <td className="num" data-l="Закуп">{wNoCost(w) ? <span className="wh-nocost">—</span> : fmt2(w.cost)}</td>
                 <td className="num" data-l="Продажа">{Number(w.price) > 0 ? fmt2(w.price) : <span className="mut">—</span>}</td>
@@ -10803,6 +10898,14 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
         </table>
       </div>
       </>}
+      {!readOnly && !edit && selected.length > 0 && <div className="wh-selbar" role="region" aria-label="Выбранные позиции">
+        <span className="wh-selbar-n"><b>Выбрано: {selected.length}</b> <span className="mut">поз. · закуп {fmt2(selCost)} $</span></span>
+        <button className="btn pri" onClick={() => setIssue({ init: selected.map((w) => w.id) })}>→ На объект</button>
+        <button className="btn" onClick={() => setRetAll({ init: selected.map((w) => w.id) })}><Ic n="undo" /> Вернуть поставщику</button>
+        <button className="btn" onClick={() => setXlOpen({ only: selected.map((w) => w.id) })} title="Выбранные позиции: по поставщикам, объектам или приходам"><Ic n="sheet" /> Excel</button>
+        <button className="btn dng" onClick={() => setDelSel(selected)}><Ic n="trash" /> Удалить</button>
+        <button className="btn wh-selbar-x" onClick={clearSel} title="Снять выбор">✕</button>
+      </div>}
       <button type="button" className={"wh-mvhead" + (movesOpen ? " on" : "")} onClick={() => setMovesOpen(!movesOpen)}>
         <span className="wh-gh-a">{movesOpen ? "▾" : "▸"}</span> <Ic n="history" /> <b>История движений</b> <span className="mut sm">· {wh_moves.length} записей · приходы и отгрузки по датам</span>
       </button>
@@ -10872,7 +10975,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
         );
       })()}
       {repl && <WhReplaceModal w={repl} products={(data.products || []).filter((p) => !p.perech)} suppliers={suppliers} warehouse={warehouse} fin={!readOnly} onClose={() => setRepl(null)} onSave={(p, o) => doReplace(repl, p, o)} />}
-      {issue && <IssueForm stock={stock} objects={objects} onClose={() => setIssue(false)} onSave={async (lines, targetObj, user) => {
+      {issue && <IssueForm stock={stock} objects={objects} init={issue.init} onClose={() => setIssue(false)} onSave={async (lines, targetObj, user) => {
         let batchNo = 1;
         // сначала позиции в объект (по свежей версии объекта); если не записались — склад не трогаем
         const r = await updateObjectItems(targetObj.id, (cur) => {
@@ -10888,6 +10991,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
         });
         if (r.error) { await reload(); return false; }
         const fail = await warehouseOut(lines, targetObj, user);
+        if (issue.init) clearSel();
         setIssue(false); await reload();
         await logAction("Отгрузка со склада", "object:" + targetObj.name, "поставка №" + batchNo + ", позиций: " + lines.length + (fail ? ", остаток склада не списан: " + fail : ""));
         toast("Отгружено на «" + targetObj.name + "»: " + lines.length + " поз." + (fail ? " · ⚠ остаток склада не списан у " + fail + " поз. — поправьте вручную" : ""));
@@ -10907,7 +11011,17 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
           </div>
         </Modal>
       )}
-      {retAll && <WhSupReturnModal stock={stock} suppliers={suppliers} onClose={() => setRetAll(false)} onSave={submitBulkReturn} />}
+      {retAll && <WhSupReturnModal stock={stock} suppliers={suppliers} init={retAll.init} onClose={() => setRetAll(false)} onSave={async (l, o) => { const ok = await submitBulkReturn(l, o); if (ok && retAll.init) clearSel(); return ok; }} />}
+      {xlOpen && <WhXlsModal stock={stock} sets={xlSets} only={xlOpen.only || null} supName={(id) => supName.get(id)} onClose={() => setXlOpen(null)} toast={toast} />}
+      {inv && <WhInventoryModal stock={stock} supName={(id) => supName.get(id)} fin={!readOnly} onClose={() => setInv(false)} onSave={async (d, n) => { const ok = await submitInv(d, n); if (ok) setInv(false); return ok; }} />}
+      {delSel && <Modal title={"Удалить со склада: " + delSel.length + " поз.?"} onClose={() => setDelSel(null)} w={480}>
+        <div className="wh-ret-list" style={{ maxHeight: 220, padding: "6px 10px" }}>{delSel.map((w) => <div key={w.id} className="sm" style={{ padding: "3px 0" }}>{w.name} <span className="mut">— {fmt(w.qty)} {w.unit || "шт"}</span></div>)}</div>
+        <p className="sm mut" style={{ marginTop: 10 }}>Позиции полностью уберутся со склада. Вернуть можно в «Журнале» (↩ Восстановить). Если товар отдали поставщику — лучше «Вернуть поставщику», тогда уменьшится долг.</p>
+        <div className="row" style={{ justifyContent: "flex-end", marginTop: 14, gap: 8 }}>
+          <button className="btn" onClick={() => setDelSel(null)}>Отмена</button>
+          <button className="btn dng" onClick={confirmDelSel}>Удалить {delSel.length} поз.</button>
+        </div>
+      </Modal>}
       {retXl && <WhRetXlsModal ops={data.finance_ops} suppliers={suppliers} onClose={() => setRetXl(false)} toast={toast} />}
       {retForm && (
         <Modal title={"Возврат поставщику — " + retForm.name} onClose={() => setRetForm(null)} w={480}>
@@ -11038,11 +11152,155 @@ function downloadWhSupXlsx(kind, list, supName, tag = "") {
 // возвраты поставщикам со склада (операции return без объекта) → строки для Excel
 const whRetOps = (ops) => (ops || []).filter((o) => o.type === "return" && !o.object_id && o.supplier_id && !o.voided);
 const whRetLine = (o) => { const q = Number(o.qty) || 0; return { sup: o.supplier_id, name: o.product_name || "", unit: o.unit || "шт", qty: q, cost: q ? round2((Number(o.cost_amount) || 0) / q) : 0, date: String(o.op_date || o.created_at || "").slice(0, 10), reason: o.reason || "" }; };
+/* Excel склада одним листом, разделами: по объектам (откуда вернулось) или по приходам. groups: [{ name, items: [{ w, q }] }] */
+function downloadWhGroupXlsx(title, fileTag, groups, supName) {
+  const head = ["№", "Наименование", "Поставщик", "Ед.", "Кол-во", "Цена, $", "Сумма, $"];
+  const types = ["c", "t", "t", "c", "n", "m", "m"];
+  const sumOf = (its) => round2(its.reduce((a, x) => a + round2((Number(x.q) || 0) * (Number(x.w.cost) || 0)), 0));
+  const all = groups.flatMap((g) => g.items);
+  const rows = [
+    { k: "title", v: [title] },
+    { k: "info", v: ["На " + dt(today()) + " · разделов: " + groups.length + " · позиций: " + all.length + " · на сумму " + fmt2(sumOf(all)) + " $ (по себестоимости)"] },
+    { k: "blank" },
+  ];
+  groups.forEach((g) => {
+    rows.push({ k: "section", v: [g.name] });
+    rows.push({ k: "head", v: head });
+    g.items.slice().sort((a, b) => String(a.w.name).localeCompare(String(b.w.name), "ru")).forEach((x, i) => rows.push({ k: "row", v: [i + 1, x.w.name || "", supName(x.w.supplier_id) || "—", x.w.unit || "шт", Number(x.q) || 0, round2(Number(x.w.cost) || 0), round2((Number(x.q) || 0) * (Number(x.w.cost) || 0))] }));
+    rows.push({ k: "sum", merge: [[0, 5]], v: ["Итого", "", "", "", "", "", sumOf(g.items)] });
+    rows.push({ k: "blank" });
+  });
+  if (groups.length > 1) rows.push({ k: "sum", merge: [[0, 5]], v: ["Всего на складе по выбранному", "", "", "", "", "", sumOf(all)] });
+  try { downloadBlob("Склад_" + fileTag + "_" + today() + ".xlsx", styledXlsxBook([{ name: "Склад", rows, cols: fitTextCols(rows, [5, 46, 18, 7, 10, 12, 13], types), types }])); return true; } catch (e) { console.error(e); return false; }
+}
+/* «Excel склада»: как разложить — по поставщикам (накладные, лист на поставщика), по объектам (откуда вернулось), по приходам;
+   и что взять — всё или один поставщик / объект / приход. only — выбранные галочками позиции */
+function WhXlsModal({ stock, sets, only, supName, onClose, toast }) {
+  const [mode, setMode] = useState("sup");
+  const [pick, setPick] = useState("");
+  const onlyS = only ? new Set(only) : null;
+  const inOnly = (w) => !onlyS || onlyS.has(w.id);
+  const supList = useMemo(() => { const m = new Map(); stock.filter(inOnly).forEach((w) => { const k = w.supplier_id && supName(w.supplier_id) ? w.supplier_id : "none"; const x = m.get(k) || { key: k, name: k === "none" ? "Без поставщика" : supName(w.supplier_id), n: 0 }; x.n++; m.set(k, x); }); return [...m.values()].sort((a, b) => (a.key === "none") - (b.key === "none") || a.name.localeCompare(b.name, "ru")); }, [stock, only]);
+  const grp = mode === "sup" ? [] : sets[mode].map((g) => ({ ...g, items: g.items.filter((x) => inOnly(x.w)) })).filter((g) => g.items.length);
+  const opts = mode === "sup" ? supList.map((x) => ({ key: x.key, name: x.name, n: x.n })) : grp.map((g) => ({ key: g.key, name: g.name, n: g.items.length }));
+  const pk = opts.some((o) => o.key === pick) ? pick : "";
+  const go = () => {
+    let r;
+    if (mode === "sup") {
+      const list = stock.filter((w) => inOnly(w) && (!pk || (pk === "none" ? !(w.supplier_id && supName(w.supplier_id)) : w.supplier_id === pk)));
+      r = downloadWhSupXlsx("stock", list.map((w) => ({ sup: w.supplier_id && supName(w.supplier_id) ? w.supplier_id : "", name: w.name, unit: w.unit || "шт", qty: Number(w.qty) || 0, cost: Number(w.cost) || 0 })), supName);
+    } else {
+      const gs = grp.filter((g) => !pk || g.key === pk);
+      const one = gs.length === 1 ? "_" + String(gs[0].name).replace(/[^a-zа-яё0-9_-]+/gi, "_").slice(0, 40) : "";
+      r = downloadWhGroupXlsx(mode === "obj" ? "СКЛАД THERMO ПО ОБЪЕКТАМ (откуда вернулось)" : "СКЛАД THERMO ПО ПРИХОДАМ", (mode === "obj" ? "по_объектам" : "по_приходам") + one, gs, supName);
+    }
+    toast(r ? "Excel склада скачан" : "Скачивание заблокировано браузером"); if (r) onClose();
+  };
+  const n = mode === "sup" ? (pk ? (supList.find((x) => x.key === pk) || {}).n || 0 : supList.reduce((a, x) => a + x.n, 0)) : (pk ? grp.filter((g) => g.key === pk) : grp).reduce((a, g) => a + g.items.length, 0);
+  const all = { sup: "Все поставщики — каждому свой лист-накладная", obj: "Все объекты и приходы вручную — разделами", batch: "Все приходы — разделами" }[mode];
+  return (
+    <Modal title={"Excel склада" + (only ? " — выбранные (" + only.length + ")" : "")} onClose={onClose} w={560}>
+      <Fld label="Как разложить">
+        <div className="seg" style={{ width: "100%" }}>{[["sup", "По поставщикам"], ["obj", "По объектам"], ["batch", "По приходам"]].map(([k, l]) => <button key={k} type="button" className={mode === k ? "on" : ""} style={{ flex: 1 }} onClick={() => { setMode(k); setPick(""); }}>{l}</button>)}</div>
+      </Fld>
+      <div style={{ marginTop: 10 }}><Fld label={mode === "sup" ? "Поставщик" : mode === "obj" ? "Объект" : "Приход"}>
+        <select className="inp" value={pk} onChange={(e) => setPick(e.target.value)}><option value="">{all}</option>{opts.map((o) => <option key={o.key} value={o.key}>{o.name} ({o.n} поз.)</option>)}</select>
+      </Fld></div>
+      <p className="xs mut" style={{ marginTop: 8 }}>{mode === "sup" ? "Накладная на каждого поставщика: что от него лежит на складе — отправить ему для сверки." : mode === "obj" ? "Что лежит на складе, по объектам, с которых товар вернулся; приход вручную — отдельным разделом." : "Каждый приход отдельным разделом: дата, откуда, что из него ещё лежит на складе."} Цены — по себестоимости.</p>
+      <div className="row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+        <button className="btn" onClick={onClose}>Отмена</button>
+        <button className="btn pri" disabled={!n} onClick={go}><Ic n="download" /> Скачать{n ? " (" + n + " поз.)" : ""}</button>
+      </div>
+    </Modal>
+  );
+}
+/* «Инвентаризация»: пересчитали склад — вписали факт, программа показывает излишки и недостачу и исправляет остатки.
+   Незаконченный пересчёт хранится на этом устройстве (можно закрыть окно и продолжить). Непосчитанные позиции не меняются. */
+const WH_INV_KEY = "te_wh_inv";
+function WhInventoryModal({ stock, supName, fin, onClose, onSave }) {
+  const [d0] = useState(() => { try { return JSON.parse(localStorage.getItem(WH_INV_KEY) || "null"); } catch (e) { return null; } });
+  const [fact, setFact] = useState(() => (d0 && d0.fact) || {});
+  const [note, setNote] = useState(() => (d0 && d0.note) || "");
+  const [q, setQ] = useState("");
+  const [flt, setFlt] = useState("");
+  const [xl, setXl] = useState(true);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { try { if (Object.keys(fact).length || note) localStorage.setItem(WH_INV_KEY, JSON.stringify({ fact, note, at: Date.now() })); else localStorage.removeItem(WH_INV_KEY); } catch (e) { /* нет хранилища */ } }, [fact, note]);
+  const list = useMemo(() => stock.slice().sort((a, b) => (!supName(a.supplier_id)) - (!supName(b.supplier_id)) || String(supName(a.supplier_id) || "").localeCompare(String(supName(b.supplier_id) || ""), "ru") || String(a.name).localeCompare(String(b.name), "ru")), [stock]);
+  const has = (w) => fact[w.id] !== undefined && String(fact[w.id]).trim() !== "";
+  const diff = (w) => (has(w) ? round2(Math.max(0, parseNum(fact[w.id])) - (Number(w.qty) || 0)) : 0);
+  const toks = normPName(q).split(" ").filter(Boolean);
+  const shown = list.filter((w) => (!flt || (flt === "done" ? has(w) : flt === "todo" ? !has(w) : has(w) && Math.abs(diff(w)) > 0.0001)) && (!toks.length || toks.every((t) => normPName(w.name + " " + (supName(w.supplier_id) || "")).includes(t))));
+  const done = list.filter(has), diffs = done.filter((w) => Math.abs(diff(w)) > 0.0001);
+  const plus = round2(diffs.reduce((a, w) => a + Math.max(0, diff(w)) * (Number(w.cost) || 0), 0));
+  const minus = round2(diffs.reduce((a, w) => a + Math.max(0, -diff(w)) * (Number(w.cost) || 0), 0));
+  const xlRows = (items, blank) => {
+    const rows = [
+      { k: "title", v: [blank ? "ИНВЕНТАРИЗАЦИЯ СКЛАДА THERMO — БЛАНК ПЕРЕСЧЁТА" : "ИНВЕНТАРИЗАЦИЯ СКЛАДА THERMO — ИТОГИ"] },
+      { k: "info", v: [dt(today()) + " · позиций: " + items.length + (note ? " · " + note : "")] },
+      { k: "blank" },
+      { k: "head", v: ["№", "Наименование", "Поставщик", "Ед.", "По учёту", "Факт", "Разница"].concat(!blank && fin ? ["Сумма, $"] : []) },
+      ...items.map((w, i) => ({ k: "row", v: [i + 1, w.name, supName(w.supplier_id) || "—", w.unit || "шт", Number(w.qty) || 0, blank ? "" : parseNum(fact[w.id]), blank ? "" : diff(w)].concat(!blank && fin ? [round2(diff(w) * (Number(w.cost) || 0))] : []), red: !blank && diff(w) < 0 })),
+    ];
+    if (!blank && fin) rows.push({ k: "blank" }, { k: "info", v: ["Излишки: +" + fmt2(plus) + " $ · недостача: −" + fmt2(minus) + " $ (по себестоимости)"] });
+    rows.push({ k: "blank" }, { k: "info", v: ["Пересчитал: ____________________          Проверил: ____________________"] });
+    const types = ["c", "t", "t", "c", "n", "n", "n"].concat(!blank && fin ? ["m"] : []);
+    return [{ name: blank ? "Бланк" : "Итоги", rows, cols: fitTextCols(rows, [5, 46, 18, 7, 10, 10, 10].concat(!blank && fin ? [12] : []), types), types }];
+  };
+  const dl = (blank) => { try { downloadBlob((blank ? "Инвентаризация_бланк_" : "Инвентаризация_итоги_") + today() + ".xlsx", styledXlsxBook(xlRows(blank ? list : diffs, blank))); return true; } catch (e) { console.error(e); return false; } };
+  const save = async () => {
+    if (busy) return;
+    setBusy(true);
+    if (xl && diffs.length) dl(false);
+    const ok = await onSave(diffs.map((w) => ({ w, fact: round2(Math.max(0, parseNum(fact[w.id]))) })), note.trim());
+    if (ok) { try { localStorage.removeItem(WH_INV_KEY); } catch (e) { /* нет хранилища */ } } else setBusy(false);
+  };
+  const next = (e) => { if (e.key !== "Enter") return; e.preventDefault(); const all = [...document.querySelectorAll(".wh-inv-in")]; const i = all.indexOf(e.target); if (all[i + 1]) { all[i + 1].focus(); all[i + 1].select(); } };
+  return (
+    <Modal title="Инвентаризация склада" onClose={onClose} w={900}>
+      <p className="sm mut" style={{ marginBottom: 10 }}>Пересчитайте товар и впишите, сколько есть на самом деле. Enter — к следующей позиции. Пустое поле — позиция не пересчитана, её остаток не изменится.{d0 && d0.at ? " Продолжаем пересчёт от " + new Date(d0.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "." : ""}</p>
+      <div className="row" style={{ gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
+        <div className="obj-q" style={{ flex: "1 1 240px" }}><span className="obj-q-ic"><Ic n="search" /></span><input className="inp" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти товар или поставщика…" /></div>
+        <div className="seg">{[["", "Все " + list.length], ["todo", "Не посчитано " + (list.length - done.length)], ["done", "Посчитано " + done.length], ["diff", "С разницей " + diffs.length]].map(([k, l]) => <button key={k} type="button" className={flt === k ? "on" : ""} onClick={() => setFlt(k)}>{l}</button>)}</div>
+        <button className="btn" onClick={() => dl(true)} title="Список всех позиций с пустой колонкой «Факт» — распечатать и считать на бумаге"><Ic n="download" /> Бланк (Excel)</button>
+      </div>
+      <div className="wh-ret-list">
+        <table className="t">
+          <thead><tr><th>Товар</th><th className="num">По учёту</th><th style={{ width: 120 }}>Факт</th><th className="num">Разница</th>{fin && <th className="num">Сумма</th>}</tr></thead>
+          <tbody>
+            {shown.map((w) => { const d = diff(w); return (
+              <tr key={w.id}>
+                <td className="sm"><b style={{ fontWeight: 600 }}>{w.name}</b><div className="xs mut">{supName(w.supplier_id) || "без поставщика"}</div></td>
+                <td className="num">{fmt(w.qty)} <span className="mut">{w.unit || "шт"}</span></td>
+                <td><input type="number" min={0} className="inp num wh-inv-in" value={fact[w.id] ?? ""} placeholder="—" onKeyDown={next} onChange={(e) => setFact((f) => { const n = { ...f }; if (e.target.value === "") delete n[w.id]; else n[w.id] = e.target.value; return n; })} /></td>
+                <td className="num">{has(w) ? (Math.abs(d) < 0.0001 ? <span className="mut">сходится</span> : <span className={"wh-inv-d " + (d > 0 ? "p" : "m")}>{d > 0 ? "+" : "−"}{fmt(Math.abs(d))}</span>) : ""}</td>
+                {fin && <td className="num">{has(w) && Math.abs(d) > 0.0001 && Number(w.cost) > 0 ? <span className={"wh-inv-d " + (d > 0 ? "p" : "m")}>{d > 0 ? "+" : "−"}{fmt2(Math.abs(d) * (Number(w.cost) || 0))}</span> : ""}</td>}
+              </tr>); })}
+            {!shown.length && <tr><td colSpan={fin ? 5 : 4} className="mut" style={{ textAlign: "center", padding: 16 }}>{list.length ? "Ничего не найдено" : "Склад пуст"}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="row" style={{ gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+        <input className="inp" style={{ flex: "1 1 300px" }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="комментарий: кто считал, причина…" />
+        <label className="row sm clk" style={{ gap: 6 }}><input type="checkbox" checked={xl} onChange={(e) => setXl(e.target.checked)} /> Скачать итоги (Excel)</label>
+      </div>
+      <div className="row" style={{ justifyContent: "space-between", marginTop: 14, gap: 10, flexWrap: "wrap" }}>
+        <div className="sm"><b>Посчитано {done.length} из {list.length}</b> · с разницей: <b>{diffs.length}</b>{fin && (plus || minus) ? <> · <span className="wh-inv-d p">излишки +{fmt2(plus)} $</span> · <span className="wh-inv-d m">недостача −{fmt2(minus)} $</span></> : null}</div>
+        <div className="row" style={{ gap: 8 }}>
+          {done.length > 0 && <button className="btn" onClick={() => { setFact({}); setNote(""); }} title="Очистить все введённые цифры">Начать заново</button>}
+          <button className="btn" onClick={onClose} title="Введённое сохранится — можно продолжить позже">Закрыть</button>
+          <button className="btn pri" disabled={busy || !diffs.length} onClick={save}>{busy ? "Сохраняю…" : diffs.length ? "Исправить остатки (" + diffs.length + ")" : "Расхождений нет"}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 /* «Вернуть поставщикам»: много позиций сразу, как «Отправить на объект». Галочки — по одной, по поставщику, все.
    Каждая позиция уходит своему поставщику; позициям без поставщика — выбрать, кому. */
-function WhSupReturnModal({ stock, suppliers, onClose, onSave }) {
+function WhSupReturnModal({ stock, suppliers, onClose, onSave, init = null }) {
   const supName = (id) => (suppliers.find((s) => s.id === id) || {}).name || "";
-  const [sel, setSel] = useState({}); // id строки склада → количество (строкой); нет ключа — не выбрано
+  // id строки склада → количество (строкой); нет ключа — не выбрано. init — выбранные галочками на складе (всё количество)
+  const [sel, setSel] = useState(() => { const m = {}; (init || []).forEach((id) => { const w = stock.find((x) => x.id === id); if (w) m[id] = inNum(w.qty); }); return m; });
   const [noSupTo, setNoSupTo] = useState("");
   const [date, setDate] = useState(today());
   const [reason, setReason] = useState("");
@@ -11231,11 +11489,12 @@ function ObjectPick({ list, value, onChange, placeholder = "Найти объе�
     </div>
   );
 }
-function IssueForm({ stock, objects, onClose, onSave }) {
+function IssueForm({ stock, objects, onClose, onSave, init = null }) {
   const targets = objects.filter((o) => isLive(o) && o.status !== "closed");
   const [objId, setObjId] = useState(targets[0] ? targets[0].id : "");
   const [user, setUser] = useState(curUserName());
-  const [rows, setRows] = useState(stock.map((w) => ({ row: w, qty: 0 })));
+  // init — выбранные галочками на складе: сразу всё количество, и они сверху
+  const [rows, setRows] = useState(() => { const on = new Set(init || []); return stock.map((w) => ({ row: w, qty: on.has(w.id) ? Number(w.qty) || 0 : 0 })).sort((a, b) => (b.qty > 0) - (a.qty > 0)); });
   const [tq, setTq] = useState(""); // поиск товара по названию
   const setQty = (id, v) => setRows(rows.map((r) => (r.row.id === id ? { ...r, qty: Math.max(0, Math.min(Number(v) || 0, r.row.qty)) } : r)));
   const ttoks = normPName(tq).split(" ").filter(Boolean);
