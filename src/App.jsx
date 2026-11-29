@@ -835,6 +835,8 @@ tr.wh-hist > td{padding:0 !important}
 .wh-det-r{grid-template-columns:70px 1fr auto}
 .wh-det-r > :nth-child(4){grid-column:2/-1}
 }
+.wh-draft{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;margin-bottom:10px;border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:8px;background:var(--panel2);font-size:var(--fs-sm)}
+.wh-draft > span{margin-right:auto}
 .dm{position:relative;display:inline-flex}
 .dm-car{margin-left:6px;font-size:10px;opacity:.7}
 .dm-btn.more{padding-left:10px;padding-right:10px;font-weight:800;letter-spacing:1px}
@@ -9837,10 +9839,19 @@ function MasterForm({ m, all = [], onClose, onSave }) {
 // Приход на склад вручную — как окно добавления товаров в объект / «Подбор товаров»: несколько строк сразу,
 // поиск с количеством (текст поиска остаётся выделенным), фильтр по поставщикам, пустая строка для товара не из базы.
 // Свои поля склада сохраняются: себестоимость, цена, поставщик, «в долг поставщику», дата и комментарий (накладная).
+// черновик «Прихода вручную»: строки сохраняются на устройстве на каждое изменение — обновление страницы,
+// новая версия программы или случайное закрытие вкладки ничего не теряют (как черновик добавления в объект)
+const WH_IN_DRAFT = "te:whin:draft";
+const loadWhInDraft = () => { try { const d = JSON.parse(localStorage.getItem(WH_IN_DRAFT) || "null"); return d && Array.isArray(d.rows) && d.rows.length ? d : null; } catch (e) { return null; } };
+const saveWhInDraft = (d) => { try { if (d && d.rows && d.rows.length) localStorage.setItem(WH_IN_DRAFT, JSON.stringify({ ...d, at: Date.now() })); else localStorage.removeItem(WH_IN_DRAFT); } catch (e) { /* нет хранилища */ } };
 function WhInForm({ products, suppliers, warehouse, onClose, onSave }) {
-  const [rows, setRows] = useState([]);
-  const [opDate, setOpDate] = useState(today());
-  const [note, setNote] = useState("");
+  const [draft0] = useState(loadWhInDraft);
+  const [rows, setRows] = useState(() => (draft0 ? draft0.rows.map((r) => ({ ...r, _k: r._k || uuid() })) : []));
+  const [opDate, setOpDate] = useState(() => (draft0 && draft0.opDate) || today());
+  const [note, setNote] = useState(() => (draft0 && draft0.note) || "");
+  const [restored, setRestored] = useState(!!draft0);
+  useEffect(() => { saveWhInDraft({ rows, opDate, note }); }, [rows, opDate, note]);
+  const dropDraft = () => { saveWhInDraft(null); setRows([]); setOpDate(today()); setNote(""); setRestored(false); };
   const [busy, setBusy] = useState(false);
   const [askCancel, setAskCancel] = useState(false);
   const tryClose = () => (rows.length ? setAskCancel(true) : onClose());
@@ -9864,10 +9875,16 @@ function WhInForm({ products, suppliers, warehouse, onClose, onSave }) {
     setBusy(true);
     const ok = await onSave(valid.slice().reverse().map(({ _k, ...r }) => ({ ...r, name: String(r.name).trim(), op_date: opDate, note })));
     if (!ok) setBusy(false);
+    else saveWhInDraft(null);
   };
   return (
     <>
     <Modal title="Приход на склад вручную" onClose={tryClose} w={960}>
+      {restored && rows.length > 0 && <div className="wh-draft">
+        <span><b>Восстановлен незаконченный приход</b> · строк: {rows.length}{draft0 && draft0.at ? " · от " + new Date(draft0.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}</span>
+        <button type="button" className="btn xs" onClick={() => setRestored(false)}>Продолжить</button>
+        <button type="button" className="btn xs dng" onClick={dropDraft}>Начать заново</button>
+      </div>}
       <div className="row" style={{ marginBottom: 10 }}>
         <ProductPicker askQty products={products} suppliers={suppliers} placeholder="поиск: название, код, поставщик… (Enter — количество)" onPick={addProduct} />
         <button className="btn" onClick={blank}>+ Пустая строка (товара нет в базе)</button>
@@ -9911,7 +9928,7 @@ function WhInForm({ products, suppliers, warehouse, onClose, onSave }) {
         </div>
       </div>
     </Modal>
-    {askCancel && <DiscardConfirm text={"Строки прихода (" + rows.length + ") не будут сохранены."} onStay={() => setAskCancel(false)} onDiscard={onClose} />}
+    {askCancel && <DiscardConfirm text={"Строки прихода (" + rows.length + ") не будут сохранены."} onStay={() => setAskCancel(false)} onDiscard={() => { saveWhInDraft(null); onClose(); }} />}
     </>
   );
 }
@@ -15384,7 +15401,11 @@ function AppInner() {
       {newVer && (
         <div className="busypill" style={{ bottom: 64, pointerEvents: "auto" }}>
           Вышла новая версия — обновится автоматически, как только закроете окно
-          <button className="btn xs pri" onClick={() => window.location.reload()}>Обновить сейчас</button>
+          <button className="btn xs pri" onClick={async () => {
+            // открыто окно — несохранённое в нём пропадёт (черновики прихода и добавления в объект сохраняются сами)
+            if (document.querySelector(".modal") && !(await askConfirm({ title: "Обновить программу сейчас?", text: "Открыто окно — то, что в нём не сохранено, пропадёт. Лучше сначала сохраните или закройте окно: программа обновится сама.", ok: "Обновить", cancel: "Не сейчас", focus: "cancel" }))) return;
+            window.location.reload();
+          }}>Обновить сейчас</button>
         </div>
       )}
       <NoAutofillGuard />
