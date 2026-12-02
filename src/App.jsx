@@ -1592,6 +1592,10 @@ table.t tr:hover td{background:var(--hover)}
 .lr-q{position:relative;flex:1 1 260px;min-width:0;max-width:420px}
 .lr-q .ic{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none}
 .lr-q .inp{padding-left:34px;height:36px}
+.obj-iq{position:relative;display:flex;align-items:center;gap:8px;flex:0 1 300px;min-width:180px;margin-left:12px}
+.obj-iq .ic{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none}
+.obj-iq .inp{padding-left:32px;height:34px;min-width:0}
+@media (max-width:700px){.obj-iq{flex:1 1 100%;margin:6px 0 0;order:5}}
 .lr-sp{flex:1 0 0}
 .lr-bar > .btn,.lr-bar > select.inp{flex:none}
 .vt-box{max-height:calc(100vh - 290px)}
@@ -7618,6 +7622,7 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
   const ops = finance_ops.filter((o) => o.object_id === obj.id);
   const [opForm, setOpForm] = useState(null);
   const [openBatches, setOpenBatches] = useState({}); // поставки (накладные) по умолчанию свёрнуты
+  const [itemQ, setItemQ] = useState(""); // поиск по товарам объекта (по названию; несколько слов — все должны быть)
   const [delBatch, setDelBatch] = useState(null);
   const [editOp, setEditOp] = useState(null);
   const [delAsk, setDelAsk] = useState(null);
@@ -8103,7 +8108,12 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
   const batchHead = batches.length > 1 || (obj.items || []).some((i) => i.batch_no);
   // свёрнута, пока не нажали на строку поставки; в «Себестоимости подряд» раскрыты все
   const closedBatches = {};
-  if (batchHead && !costMode) batches.forEach((b) => { if (!openBatches[b.no]) closedBatches[b.no] = true; });
+  // поиск по товарам объекта: показываются только найденные позиции, их поставки раскрыты, остальные поставки скрыты
+  const iq = costMode ? [] : normPName(itemQ).split(" ").filter(Boolean);
+  const iqHit = (name) => { const s = normPName(name); return iq.every((w) => s.includes(w)); };
+  const iqItems = (b) => (iq.length ? b.items.filter((i) => iqHit(i.name)) : b.items);
+  const iqCnt = iq.length ? batches.reduce((a, b) => a + iqItems(b).length, 0) : 0;
+  if (batchHead && !costMode && !iq.length) batches.forEach((b) => { if (!openBatches[b.no]) closedBatches[b.no] = true; });
   // удалить всю накладную (поставку): позиции убираются из объекта, товар со Склада Thermo возвращается на склад
   const deleteBatch = async (b) => {
     const ids = new Set(b.items.map((i) => i.id));
@@ -8307,7 +8317,14 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
         : <div className="card sect sm" style={{ padding: "10px 14px" }}><Badge c="var(--acc)">Перечисление</Badge> Клиент платит через банк: «Excel клиенту» — в сумах (или в $ — выбор при скачивании). Договор, счета и банковские платежи — у сотрудников с правом «Перечисление».</div>)}
 
       <div className="row sect" style={{ marginBottom: 8 }}>
-        <h3 style={{ marginRight: "auto" }}>Материалы объекта</h3>
+        <h3>Материалы объекта</h3>
+        {!costMode && (obj.items || []).length > 0 && <div className="obj-iq" style={{ marginRight: "auto" }}>
+          <Ic n="search" />
+          <input className="inp" type="search" value={itemQ} placeholder="Поиск товара в объекте…" title="Найти товар среди материалов объекта по названию (несколько слов — все должны быть в названии). Esc — очистить"
+            onChange={(e) => setItemQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && itemQ) { e.stopPropagation(); setItemQ(""); } }} />
+          {iq.length > 0 && <span className="xs mut" style={{ whiteSpace: "nowrap" }}>найдено: {iqCnt}</span>}
+        </div>}
+        {(costMode || !(obj.items || []).length) && <span style={{ marginRight: "auto" }} />}
         {fin && !costMode && ["none", "over", "nosup"].map((t) => { const its = (obj.items || []).filter((i) => (t === "nosup" ? noSup(i) : costIssue(i) === t)); if (!its.length) return null; return (
           <button key={t} className={"btn xs ci-chip " + t} title={(t === "none" ? "Позиции без себестоимости" : t === "over" ? "Позиции, где себестоимость выше цены продажи" : "Позиции без поставщика") + " — нажмите, чтобы показать первую"}
             onClick={() => { const ids = new Set(its.map((i) => i.id)); const nos = {}; batches.forEach((b) => { if (b.items.some((i) => ids.has(i.id))) nos[b.no] = true; }); setOpenBatches((o) => ({ ...o, ...nos }));
@@ -8330,7 +8347,7 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
             : <thead><tr><th style={{ width: 28 }}></th><th>Товар</th><th style={{width:90}}>Кол-во</th><th>Ед.</th><th style={{textAlign:"center",width:120}}>Цена</th><th style={{textAlign:"right"}}>Сумма</th><th></th></tr></thead>}
           <tbody>
             {/* поставки и возвраты — вперемешку по датам: каждый день возвратов — отдельной группой между поставками */}
-            {timeline.map((ev) => ev.kind === "b" ? (() => { const b = ev.b; return (
+            {timeline.map((ev) => ev.kind === "b" ? (() => { const b = ev.b; if (iq.length && !iqItems(b).length) return null; return (
               <React.Fragment key={b.no}>
                 {batchHead ? (
                   <tr className="clk batch-head" onClick={() => toggleBatch(b.no)}>
@@ -8345,20 +8362,20 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
                     </td>
                   </tr>
                 ) : null}
-                {!closedBatches[b.no] && b.items.map((i) => (costMode
+                {!closedBatches[b.no] && iqItems(b).map((i) => (costMode
               ? <CostQuickRow key={i.id} i={i} n={cqPos.get(i.id)} val={costDraft[i.id]} h={cqH} />
               : <ObjectItemRow key={i.id} i={i} late={lateAdded.get(i.id)} fin={fin} onAck={fin ? setAckItems : null} onUnack={fin ? unAck : null} supName={supName} setItemQty={setItemQty} setItemPrice={setItemPrice} setEditItem={setEditItem} setDelItemId={setDelItemId} setItemMark={setItemMark} onReplace={setReplItem} />
                 ))}
               </React.Fragment>
-            ); })() : (() => { const day = ev.day, k = "ret:" + day, live = ev.ops.filter((o) => !o.voided); return (
+            ); })() : (() => { const day = ev.day, k = "ret:" + day, live = ev.ops.filter((o) => !o.voided), rOps = iq.length ? ev.ops.filter((o) => iqHit(o.product_name)) : ev.ops; if (!rOps.length) return null; const rOpen = iq.length > 0 || openBatches[k]; return (
               <React.Fragment key={k}>
               <tr className="clk batch-head ret-head" onClick={() => toggleBatch(k)}>
                 <td colSpan={7} style={{ background: "color-mix(in srgb, var(--bad) 9%, transparent)", fontWeight: 800, fontSize: 12, letterSpacing: ".5px", userSelect: "none" }}>
-                  {openBatches[k] ? "▾" : "▸"} <Ic n="undo" /> ВОЗВРАТ · {dt(day)} · позиций: {live.length} · на сумму <span style={{ color: "var(--bad)" }}>−{fmt(live.reduce((a, o) => a + (Number(o.amount) || 0), 0))}</span>
+                  {rOpen ? "▾" : "▸"} <Ic n="undo" /> ВОЗВРАТ · {dt(day)} · позиций: {live.length} · на сумму <span style={{ color: "var(--bad)" }}>−{fmt(live.reduce((a, o) => a + (Number(o.amount) || 0), 0))}</span>
                   <span className="xs mut" style={{ fontWeight: 500 }}>  — нажмите чтобы {openBatches[k] ? "свернуть" : "раскрыть"}</span>
                 </td>
               </tr>
-              {openBatches[k] && ev.ops.map((o) => {
+              {rOpen && rOps.map((o) => {
                 const q = Number(o.qty) || 0, amt = Number(o.amount) || 0;
                 return (
                   <tr key={o.id} className="ret-row" style={{ opacity: o.voided ? 0.4 : 1, textDecoration: o.voided ? "line-through" : "none" }}>
@@ -8385,6 +8402,7 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
               </React.Fragment>
             ); })())}
             {!(obj.items || []).length && <tr><td colSpan={7} className="mut" style={{ textAlign: "center", padding: 22 }}>Материалов нет — добавьте через «Новая заявка»</td></tr>}
+            {iq.length > 0 && !iqCnt && !retOps.some((o) => iqHit(o.product_name)) && <tr><td colSpan={7} className="mut" style={{ textAlign: "center", padding: 22 }}>По «{itemQ.trim()}» в этом объекте ничего не найдено</td></tr>}
           </tbody>
         </table>
       </div>
