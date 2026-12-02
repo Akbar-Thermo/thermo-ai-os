@@ -2658,6 +2658,18 @@ function xlFromTable(name, table) {
   });
   return { name, rows, cols, types };
 }
+// позиции поставки для клиента: один и тот же товар (тот же товар / название, ед. и цена) из разных источников —
+// со Склада Thermo и у поставщика — складываем в одну строку; порядок — по первой встрече. Учёт внутри не меняется.
+function clientMergeLines(items) {
+  const out = [], at = new Map();
+  (items || []).forEach((i) => {
+    const key = [i.product_id || "", String(i.name || "").trim().toLowerCase(), i.unit || "", round2(Number(i.price) || 0)].join("|");
+    const k = at.get(key);
+    if (k == null) { at.set(key, out.length); out.push({ ...i, qty: Number(i.qty) || 0 }); }
+    else out[k] = { ...out[k], qty: round2(out[k].qty + (Number(i.qty) || 0)) };
+  });
+  return out;
+}
 /* Excel для клиента (объект → «Excel клиенту»; Telegram-бот → «📄 Excel»): строки генератора таблиц */
 const CLIENT_XL_COLS = [6, 60, 10, 7, 13, 15], CLIENT_XL_TYPES = ["c", "t", "n", "c", "m", "m"];
 // cur: "usd" — в долларах (как в учёте), "uzs" — все цены и суммы пересчитаны из $ по курсу rate
@@ -2703,7 +2715,8 @@ function clientSheetRows(obj, ops, products, f, cur = null, rate = 0) {
       rows.push({ k: "head", v: HEAD });
       let sub = 0;
       n = 1; // нумерация в каждой поставке — заново с 1
-      inProdOrder(b.items).forEach((i) => {
+      // один товар частично со Склада Thermo, частично у поставщика — клиенту одной строкой (по просьбе руководителя, 12.2026)
+      clientMergeLines(inProdOrder(b.items)).forEach((i) => {
         const s = uz ? Math.round(i.qty * i.price * K) : Math.round(i.qty * i.price * 100) / 100; sub += s;
         rows.push({ k: "row", v: [n++, i.name, i.qty, i.unit, uz ? mS(i.price) : i.price, s] });
       });
