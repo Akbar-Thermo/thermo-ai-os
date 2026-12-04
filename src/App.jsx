@@ -1169,6 +1169,8 @@ tr.wh-row:hover .wh-hico .ic{opacity:1}
 .obj-q-x{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;border:0;border-radius:var(--r-sm);background:none;color:var(--mut);cursor:pointer;font-size:var(--fs-sm)}
 .obj-q-x:hover{background:var(--hover);color:var(--txt)}
 table.objt th.objt-th{user-select:none;white-space:nowrap}
+.objf-unmark{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0}
+.objf-unmark-dot{width:12px;height:12px;border-radius:6px;background:#ff1f30;border:1.5px solid #ff1f30;flex-shrink:0}
 table.objt th.num{text-align:right}
 table.objt th.objt-th:hover{color:var(--txt)}
 .objt-arr{color:var(--acc);font-weight:800}
@@ -5699,7 +5701,9 @@ const objMarksGet = () => { try { return JSON.parse(localStorage.getItem(objMark
 function useObjMarks() {
   const [m, setM] = useState(objMarksGet);
   const toggle = (id) => setM((prev) => { const n = { ...prev }; if (n[id]) delete n[id]; else n[id] = "r"; try { localStorage.setItem(objMarkKey(), JSON.stringify(n)); } catch (e) {} return n; });
-  return [m, toggle];
+  // снять пометки сразу у списка объектов (ids) — одной кнопкой
+  const clear = (ids) => setM((prev) => { const n = { ...prev }; ids.forEach((id) => delete n[id]); try { localStorage.setItem(objMarkKey(), JSON.stringify(n)); } catch (e) {} return n; });
+  return [m, toggle, clear];
 }
 function MarkDot({ value, onClick }) {
   const mark = LINE_MARKS.find((m) => m.id === (value || ""));
@@ -7368,7 +7372,7 @@ function PerechPanel({ obj, data, reload, toast, onPay }) {
 }
 
 function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = true, perech = true, pmode = false, setPmode = null, debtsXl = false }) {
-  const [objMarks, toggleObjMark] = useObjMarks();
+  const [objMarks, toggleObjMark, clearObjMarks] = useObjMarks();
   const { finance_ops, suppliers } = data;
   const objects = useMemo(() => (data.objects || []).filter((o) => isPerech(o) === pmode), [data.objects, pmode]);
   const [delObj, setDelObj] = useState(null);
@@ -7489,6 +7493,10 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
         <div className="obj-lr-row obj-lr-m">
           {/* «Проверить» — слева и всегда на месте (при 0 — неактивна), чтобы мастера не прыгали */}
           {fin && <button className={"btn xs objf-ci" + (pF === "cost" ? " on" : "") + (nCi ? "" : " zero")} disabled={!nCi && pF !== "cost"} title={nCi ? "Объекты, где есть позиции без себестоимости, с себестоимостью выше цены продажи или без поставщика" : "Проверять нечего — у всех позиций есть себестоимость и поставщик"} onClick={() => setPF(pF === "cost" ? "" : "cost")}>⚠ Проверить: {nCi}</button>}
+          {(() => { const ids = objects.filter((o) => objMarks[o.id]).map((o) => o.id); return ids.length ? (
+            <button className="btn xs objf-unmark" title="Убрать красную пометку у всех объектов сразу (пометки видны только вам на этом устройстве)" onClick={() => { clearObjMarks(ids); toast("Пометки сняты: " + ids.length); }}>
+              <span className="objf-unmark-dot" /> Снять пометки: {ids.length}
+            </button>) : null; })()}
           <div className="obj-lr-mb"><MasterBar items={mItems} value={mF} onPick={setMF} /></div>
         </div>
       </div>
