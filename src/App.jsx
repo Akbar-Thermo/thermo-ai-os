@@ -9300,18 +9300,36 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
 }
 function ReturnForm({ obj, ops, onClose, onSave }) {
   const items = obj.items || [];
-  // уже возвращено по каждой позиции (несторнированные операции)
-  const returned = {};
+  // уже возвращено: по позиции (item_id); старые операции без item_id — по товару (product_id), считаются один раз на группу
+  const retById = {}, retLegacy = {};
   ops.filter((o) => o.type === "return" && !o.voided).forEach((o) => {
-    const key = o.item_id || o.product_id;
-    returned[key] = (returned[key] || 0) + (o.qty || 0);
+    if (o.item_id) retById[o.item_id] = (retById[o.item_id] || 0) + (o.qty || 0);
+    else if (o.product_id) retLegacy[o.product_id] = (retLegacy[o.product_id] || 0) + (o.qty || 0);
   });
-  const [rows, setRows] = useState(items.map((i) => {
-    const done = returned[i.id] || returned[i.product_id] || 0;
-    // неотгруженный товар клиенту не выдан — вернуть его нельзя (товар со склада, ещё не списанный, — тоже)
-    const given = isShipped(i) && !i.wh_pending;
-    return { item: i, done, avail: given ? round2(Math.max(0, i.qty - done)) : 0, ret: 0, txt: "", notShipped: !given };
-  }));
+  // один и тот же товар (из разных поставок, со склада и у поставщика) — одной строкой с общим количеством,
+  // чтобы при возврате не путаться; при оформлении количество раскладывается по позициям (сначала последние поставки)
+  const [rows, setRows] = useState(() => {
+    const groups = [], at = new Map();
+    items.forEach((i) => {
+      const key = [i.product_id || "n:" + normPName(i.name), i.unit || "", round2(Number(i.price) || 0)].join("|");
+      let g = at.get(key);
+      if (!g) { g = { key, item: i, parts: [] }; at.set(key, g); groups.push(g); }
+      // неотгруженный товар клиенту не выдан — вернуть его нельзя (товар со склада, ещё не списанный, — тоже)
+      const given = isShipped(i) && !i.wh_pending;
+      g.parts.push({ item: i, given, done: retById[i.id] || 0 });
+    });
+    return groups.map((g) => {
+      let legacy = (g.item.product_id && retLegacy[g.item.product_id]) || 0;
+      g.parts.forEach((pt) => { const take = Math.min(legacy, Math.max(0, pt.item.qty - pt.done)); pt.done = round2(pt.done + take); legacy = round2(legacy - take); });
+      g.parts.forEach((pt) => { pt.avail = pt.given ? round2(Math.max(0, pt.item.qty - pt.done)) : 0; });
+      const qty = round2(g.parts.reduce((a, pt) => a + (Number(pt.item.qty) || 0), 0));
+      const done = round2(g.parts.reduce((a, pt) => a + pt.done, 0));
+      const avail = round2(g.parts.reduce((a, pt) => a + pt.avail, 0));
+      const notShipped = g.parts.every((pt) => !pt.given);
+      const partShipped = !notShipped && g.parts.some((pt) => !pt.given);
+      return { key: g.key, item: { ...g.item, qty }, parts: g.parts, done, avail, ret: 0, txt: "", notShipped, partShipped };
+    });
+  });
   const [reason, setReason] = useState("");
   const [opDate, setOpDate] = useState(today());
   const [user] = useState(curUserName()); // возврат оформляет тот, кто вошёл в систему
@@ -9340,20 +9358,26 @@ function ReturnForm({ obj, ops, onClose, onSave }) {
   const totalSum = rows.reduce((a, r) => a + r.ret * (r.item.price || 0), 0);
   const totalCnt = rows.filter((r) => r.ret > 0).length;
   const batch = uuid();
-  const noSup = rows.filter((r) => r.ret > 0 && !r.item.supplier_id).length;
+  const noSup = rows.filter((r) => r.ret > 0 && r.parts.some((pt) => pt.avail > 0 && !pt.item.supplier_id)).length;
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true);
-    const list = rows.filter((r) => r.ret > 0).map((r) => {
-      const toSup = dest === "sup" && !!r.item.supplier_id;
+    // строка может объединять несколько позиций объекта — раскладываем количество: сначала последние поставки
+    const pieces = [];
+    rows.filter((r) => r.ret > 0).forEach((r) => {
+      let left = r.ret;
+      [...r.parts].reverse().forEach((pt) => { if (left <= 0 || pt.avail <= 0) return; const q = round2(Math.min(left, pt.avail)); left = round2(left - q); pieces.push({ item: pt.item, q }); });
+    });
+    const list = pieces.map(({ item: it, q }) => {
+      const toSup = dest === "sup" && !!it.supplier_id;
       return {
         object_id: obj.id, type: "return", batch_id: batch,
-        item_id: r.item.id, product_id: r.item.product_id, product_name: r.item.name,
-        unit: r.item.unit, size: r.item.size,
-        qty: r.ret, amount: r.ret * (r.item.price || 0), cost_amount: r.ret * (r.item.cost || 0),
+        item_id: it.id, product_id: it.product_id, product_name: it.name,
+        unit: it.unit, size: it.size,
+        qty: q, amount: q * (it.price || 0), cost_amount: q * (it.cost || 0),
         // supplier_id в операции = товар ушёл поставщику (уменьшает его долг); у возврата на склад — пусто
-        supplier_id: toSup ? r.item.supplier_id : null, reason, op_date: opDate || today(), user,
-        _toWh: !toSup, _supplier: r.item.supplier_id || null,
+        supplier_id: toSup ? it.supplier_id : null, reason, op_date: opDate || today(), user,
+        _toWh: !toSup, _supplier: it.supplier_id || null,
       };
     });
     await onSave(list);
@@ -9384,8 +9408,8 @@ function ReturnForm({ obj, ops, onClose, onSave }) {
           <thead><tr><th>Товар</th><th style={{textAlign:"right"}}>В объекте</th><th style={{textAlign:"right"}}>Уже возвр.</th><th style={{textAlign:"right"}}>Доступно</th><th style={{width:150}}>Вернуть</th><th style={{textAlign:"right"}}>Сумма</th></tr></thead>
           <tbody>
             {shown.map(({ r, idx: i }) => (
-              <tr key={r.item.id} className={r.ret > 0 ? "on" : ""} style={{ background: r.ret > 0 ? "var(--acc-tint)" : "none", opacity: r.avail === 0 ? 0.45 : 1 }}>
-                <td className="sm ret-name" style={{ fontWeight: 600 }}>{r.item.name}<div className="xs mut">{fmt(r.item.price)} / {r.item.unit}{r.notShipped && <span style={{ color: "var(--warn)" }}> · не отгружено</span>}<span className="ret-ph"> · в объекте {fmt(r.item.qty)}{r.done ? ", уже возвр. " + fmt(r.done) : ""} · можно вернуть <b>{fmt(r.avail)}</b></span></div></td>
+              <tr key={r.key} className={r.ret > 0 ? "on" : ""} style={{ background: r.ret > 0 ? "var(--acc-tint)" : "none", opacity: r.avail === 0 ? 0.45 : 1 }}>
+                <td className="sm ret-name" style={{ fontWeight: 600 }}>{r.item.name}<div className="xs mut">{fmt(r.item.price)} / {r.item.unit}{r.notShipped && <span style={{ color: "var(--warn)" }}> · не отгружено</span>}{r.parts.length > 1 && <span title="Этот товар в объекте несколькими строками (разные поставки или склад и поставщик) — здесь показан общим количеством"> · {r.parts.length} {r.parts.length < 5 ? "строки" : "строк"} в объекте, сложено</span>}{r.partShipped && <span style={{ color: "var(--warn)" }}> · часть не отгружена</span>}<span className="ret-ph"> · в объекте {fmt(r.item.qty)}{r.done ? ", уже возвр. " + fmt(r.done) : ""} · можно вернуть <b>{fmt(r.avail)}</b></span></div></td>
                 <td className="num ret-dk">{r.item.qty}</td>
                 <td className="num mut ret-dk">{r.done}</td>
                 <td className="num ret-dk">{r.avail}</td>
