@@ -1169,6 +1169,7 @@ tr.wh-row:hover .wh-hico .ic{opacity:1}
 .obj-q-x{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;border:0;border-radius:var(--r-sm);background:none;color:var(--mut);cursor:pointer;font-size:var(--fs-sm)}
 .obj-q-x:hover{background:var(--hover);color:var(--txt)}
 table.objt th.objt-th{user-select:none;white-space:nowrap}
+.ret-restored{gap:8px;padding:8px 10px;margin:0 0 10px;border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:6px;background:var(--panel2)}
 .objf-unmark{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0}
 .objf-unmark-dot{width:12px;height:12px;border-radius:6px;background:#ff1f30;border:1.5px solid #ff1f30;flex-shrink:0}
 table.objt th.num{text-align:right}
@@ -8541,6 +8542,7 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
         await perechAfter("возврат товара");
         setOpForm(null); await reload();
         toast("Возврат оформлен: " + list.length + " поз." + (toWh.length ? " → Склад Thermo: " + (toWh.length - whFail) : "") + (toSup ? " → поставщику: " + toSup + " (долг уменьшен)" : "") + (whFail ? " · ⚠ на склад не записано: " + whFail + " — проверьте Склад" : ""));
+        return true;
       }} />}
       {opForm && opForm.type !== "return" && <OpForm obj={obj} type={opForm.type} suppliers={suppliers} paid={f.paidClient} overpay={Math.max(0, -f.clientDebt)} onClose={() => setOpForm(null)}
         onSave={async (op) => {
@@ -9308,6 +9310,9 @@ function ReturnForm({ obj, ops, onClose, onSave }) {
   });
   // один и тот же товар (из разных поставок, со склада и у поставщика) — одной строкой с общим количеством,
   // чтобы при возврате не путаться; при оформлении количество раскладывается по позициям (сначала последние поставки)
+  // черновик возврата — на этом устройстве у этого сотрудника: планшет уснул / страница перезагрузилась — введённое не теряется
+  const dKey = "te:retdraft:" + ((CURRENT_USER && CURRENT_USER.id) || "") + ":" + obj.id;
+  const [draft] = useState(() => { try { const d = JSON.parse(localStorage.getItem(dKey) || "null"); return d && d.ret ? d : null; } catch (e) { return null; } });
   const [rows, setRows] = useState(() => {
     const groups = [], at = new Map();
     items.forEach((i) => {
@@ -9327,14 +9332,23 @@ function ReturnForm({ obj, ops, onClose, onSave }) {
       const avail = round2(g.parts.reduce((a, pt) => a + pt.avail, 0));
       const notShipped = g.parts.every((pt) => !pt.given);
       const partShipped = !notShipped && g.parts.some((pt) => !pt.given);
-      return { key: g.key, item: { ...g.item, qty }, parts: g.parts, done, avail, ret: 0, txt: "", notShipped, partShipped };
+      const dv = draft ? Math.min(avail, round2(parseNum(String(draft.ret[g.key] || "").replace(",", ".")) || 0)) : 0;
+      return { key: g.key, item: { ...g.item, qty }, parts: g.parts, done, avail, ret: dv > 0 ? dv : 0, txt: dv > 0 ? String(dv) : "", notShipped, partShipped };
     });
   });
-  const [reason, setReason] = useState("");
-  const [opDate, setOpDate] = useState(today());
+  const restored = !!draft && rows.some((r) => r.ret > 0);
+  const [reason, setReason] = useState(() => (restored && draft.reason) || "");
+  const [opDate, setOpDate] = useState(() => (restored && draft.opDate) || today());
   const [user] = useState(curUserName()); // возврат оформляет тот, кто вошёл в систему
   // куда уходит товар: на Склад Thermo (долг поставщику не меняется) или сразу поставщику (долг уменьшается)
-  const [dest, setDest] = useState("wh");
+  const [dest, setDest] = useState(() => (restored && draft.dest === "sup" ? "sup" : "wh"));
+  const [showRestored, setShowRestored] = useState(restored);
+  const dropDraft = () => { try { localStorage.removeItem(dKey); } catch (e) {} };
+  useEffect(() => {
+    const ret = {}; rows.forEach((r) => { if (r.ret > 0) ret[r.key] = r.ret; });
+    try { if (Object.keys(ret).length) localStorage.setItem(dKey, JSON.stringify({ ret, reason, opDate, dest, at: Date.now() })); else dropDraft(); } catch (e) {}
+  }, [rows, reason, opDate, dest]);
+  const clearAll = () => { setRows((rs) => rs.map((r) => ({ ...r, ret: 0, txt: "" }))); setReason(""); setOpDate(today()); setDest("wh"); setShowRestored(false); dropDraft(); };
   // поле «Вернуть» пустое (не «0»): удобно вводить с телефона; больше доступного — не даёт
   const setRet = (idx, val) => setRows((rs) => rs.map((r, j) => {
     if (j !== idx) return r;
@@ -9380,7 +9394,8 @@ function ReturnForm({ obj, ops, onClose, onSave }) {
         _toWh: !toSup, _supplier: it.supplier_id || null,
       };
     });
-    await onSave(list);
+    const ok = await onSave(list);
+    if (ok) dropDraft();
     setBusy(false);
   };
   // ✕, щелчок по фону или Esc: если что-то уже введено — сначала спросить, чтобы не потерять набранный возврат
@@ -9396,10 +9411,13 @@ function ReturnForm({ obj, ops, onClose, onSave }) {
       asking.current = false;
       if (!ok) return;
     }
+    dropDraft(); // закрыли сами («Да, закрыть» / «Отмена») — черновик больше не нужен
     onClose();
   };
   return (
     <Modal title="Возврат товара" onClose={tryClose} w={780} cls="m-ret">
+      {showRestored && <div className="row sm ret-restored"><span style={{ marginRight: "auto" }}>↺ Восстановлен незаконченный возврат{draft && draft.at ? " от " + new Date(draft.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""} — проверьте количества и оформите</span>
+        <button type="button" className="btn xs" onClick={clearAll}>Очистить</button></div>}
       <div className="ret-find"><input className="inp" type="search" data-esc="1" data-phone-nofocus="1" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.preventDefault(); setQ(""); } }} placeholder="🔎 Найти товар по названию" />
         {q && <button className="btn xs" onClick={() => setQ("")}>✕</button>}</div>
       {!anyAvail && rows.length > 0 && <div className="sm" style={{ color: "var(--warn)", margin: "0 0 10px" }}>Товар ещё не отгружен клиенту — вернуть нечего. Сначала «Отгрузить товар».</div>}
@@ -9443,7 +9461,7 @@ function ReturnForm({ obj, ops, onClose, onSave }) {
         <div className="mono" style={{ fontWeight: 700 }}>Позиций: {totalCnt} · Итого возврат: <span style={{ color: "var(--bad)" }}>{money(totalSum)}</span>
           <div className="xs mut ret-dk2" style={{ fontWeight: 400 }}>по цене, по которой товар выдан клиенту · себестоимость и цена товара в базе и на складе не меняются</div></div>
         <div className="row">
-          <button className="btn" onClick={onClose}>Отмена</button>
+          <button className="btn" onClick={tryClose}>Отмена</button>
           <button className="btn pri" disabled={!totalCnt || busy} onClick={submit}>{busy ? "Оформляю…" : "Оформить возврат"}</button>
         </div>
       </div>
