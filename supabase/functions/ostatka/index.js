@@ -1,10 +1,11 @@
 // Thermo ostatka — Telegram-бот остатка по счёт-фактурам (функция Supabase «ostatka»).
-// «prixod» / «rasxod» + файлы .xls (или .zip) → /ostatka: итог и Excel. Без ИИ.
+// «prixod» / «rasxod» + файлы .xls (или .zip) → /ostatka: итог и Excel (без ИИ). Остальной текст, фото, PDF — AI-бухгалтер (bux.mjs).
 // Секрет функции (руководитель ставит сам): OSTATKA_BOT_TOKEN (или OSTATKA_bot) — токен бота от @BotFather.
 // База: таблицы ostatka_invoices / ostatka_chats (supabase/ostatka/01_ostatka.sql) — только через ключ service role.
 // Кто может пользоваться — программа: Аккаунты → «Бот остатка». Подключение: один раз ?setup=1.
 import { createHash } from "node:crypto";
 import { makeOstatkaBot, makeDb, OS_PEND_MODE } from "./bot.mjs";
+import { makeBux } from "./bux.mjs";
 
 const env = (k) => (Deno.env.get(k) || "").trim();
 const TOKEN = (env("OSTATKA_BOT_TOKEN") || env("OSTATKA_bot")).replace(/\s+/g, "").replace(/^["'`]+|["'`]+$/g, "").replace(/^bot(?=\d)/i, "");
@@ -37,7 +38,9 @@ async function file(fileId) {
 const later = (fn) => { const p = fn().catch((e) => console.error("ostatka later:", e && e.message)); try { EdgeRuntime.waitUntil(p); } catch (e) {} };
 
 const db = URL_ && KEY ? makeDb({ url: URL_, key: KEY }) : null;
-const bot = db && TOKEN ? makeOstatkaBot({ db, tg, upload, file, later }) : null;
+// AI-бухгалтер (касса, налоги, акт сверки, документы): ключ ANTHROPIC_API_KEY — тот же, что у ai-proxy и бота «tg», лимит общий
+const bux = db && TOKEN ? makeBux({ db, tg, upload, key: env("ANTHROPIC_API_KEY") }) : null;
+const bot = db && TOKEN ? makeOstatkaBot({ db, tg, upload, file, later, bux }) : null;
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } });
 
 Deno.serve(async (req) => {
@@ -51,6 +54,8 @@ Deno.serve(async (req) => {
           { command: "ostatka", description: "Qoldiqni hisoblash (Excel)" }, { command: "prixod", description: "Keyingi fayllar — prixod" },
           { command: "rasxod", description: "Keyingi fayllar — rasxod" }, { command: "fakturalar", description: "Fakturalar ro'yxati" },
           { command: "ochir", description: "Fakturani o'chirish: /ochir 20/26" }, { command: "tozalash", description: "Hammasini o'chirish: /tozalash ha" },
+          { command: "kassa", description: "Kassa qoldig'i va oxirgi yozuvlar" }, { command: "hisobot", description: "Kassa hisoboti Excel: /hisobot 2026-11" },
+          { command: "kochir", description: "Kassa yozuvini o'chirish: /kochir 12" }, { command: "start", description: "Yordam" },
         ] });
         const me = await tg("getMe", {});
         // имя бота — в программу (карточка «Бот остатка»)
