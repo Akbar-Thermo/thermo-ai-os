@@ -156,7 +156,12 @@ const ROLES = [
   { id: "driver", label: "Доставщик", tabs: ["delivery", "wh"] },
   // проектировщик: только «Расчёт отопления»; облачный пароль не спрашивается
   { id: "designer", label: "Проектировщик", tabs: ["heat"] },
+  // бухгалтер: только перечисление (объекты, заявки, товары, поставщики) — в программе и в самой базе
+  // (supabase/secure/06_perech_only.sql); облачный пароль не спрашивается; из прав — только «Себестоимость»
+  { id: "accountant", label: "Бухгалтер", tabs: ["request", "objects", "products", "suppliers"] },
 ];
+const ACCT_TABS = ["request", "objects", "products", "suppliers"]; // разделы, которые можно дать бухгалтеру
+const ACCT_PERMS = ["fin"]; // права, которые можно дать бухгалтеру («только перечисление» — всегда)
 /* Роли и права (Аккаунты → «Роли и права»). Настройка хранится одной служебной записью в таблице requests
    (mode = "te_roles", lines = [{ id, label, base, tabs, perms }]) — новая колонка в базе не нужна.
    base — как работает экран: «manager» (обычный) или «driver» (доставка без цен). Руководитель — всегда всё. */
@@ -248,11 +253,12 @@ function allRoles(data) {
   const saved = row && Array.isArray(row.lines) ? row.lines : [];
   const get = (id) => saved.find((x) => x && x.id === id);
   const out = [{ ...ROLES[1], base: "boss", perms: ALL_PERMS, fixed: true }];
-  ["manager", "driver", "designer"].forEach((id) => {
+  ["manager", "driver", "designer", "accountant"].forEach((id) => {
     const b = ROLES.find((x) => x.id === id), o = get(id) || {};
+    if (id === "accountant") { out.push({ id, base: "manager", acct: true, builtin: true, label: o.label || b.label, tabs: Array.isArray(o.tabs) ? o.tabs.filter((t) => ACCT_TABS.includes(t)) : b.tabs, perms: { fin: o.perms ? !!o.perms.fin : true, perechOnly: true } }); return; }
     out.push({ id, base: id, builtin: true, label: o.label || b.label, tabs: Array.isArray(o.tabs) ? o.tabs.filter((t) => GRANT_TABS.includes(t)) : b.tabs, perms: { ...(o.perms || {}) } });
   });
-  saved.forEach((r) => { if (r && r.id && !["boss", "manager", "driver", "designer"].includes(r.id)) out.push({ id: r.id, label: r.label || "Роль", base: r.base === "driver" ? "driver" : "manager", tabs: (r.tabs || []).filter((t) => GRANT_TABS.includes(t)), perms: { ...(r.perms || {}) }, custom: true }); });
+  saved.forEach((r) => { if (r && r.id && !["boss", "manager", "driver", "designer", "accountant"].includes(r.id)) out.push({ id: r.id, label: r.label || "Роль", base: r.base === "driver" ? "driver" : "manager", tabs: (r.tabs || []).filter((t) => GRANT_TABS.includes(t)), perms: { ...(r.perms || {}) }, custom: true }); });
   return out;
 }
 // что может этот аккаунт: роль из настроек (неизвестная — как менеджер)
@@ -267,7 +273,8 @@ function accessOf(u, roles, uperms) {
   const tabs0 = r.base === "boss" ? r.tabs : (t0.length ? t0 : r.base === "driver" ? ["delivery"] : r.base === "designer" ? ["heat"] : ["objects"]);
   // «как руководитель» — только своя галочка аккаунта (не роли), как и в базе
   const full = r.base !== "boss" && !!(own && own.perms && own.perms.boss);
-  const perms0 = r.base === "boss" || full ? ALL_PERMS : (own ? own.perms || {} : r.perms || {});
+  const perms1 = r.base === "boss" || full ? ALL_PERMS : (own ? own.perms || {} : r.perms || {});
+  const perms0 = r.acct && !full ? { fin: !!perms1.fin, perechOnly: true } : perms1; // бухгалтер: только «Себестоимость», всегда «только перечисление»
   const perms = perms0.boss && !(r.base === "boss" || full) ? { ...perms0, boss: false } : perms0;
   // «Аккаунты»: руководителю — всегда; другим — если дано право управлять аккаунтами
   // «Боты» — тем же, кому «Аккаунты» (настройки доступа к ботам были там)
@@ -279,7 +286,8 @@ function accessOf(u, roles, uperms) {
   const tabs4 = tabs3.filter((t) => t !== "notes"); // «Заметки» — не раздел, а окно как калькулятор (кнопка в шапке, Alt+Z)
   const perechOnly = !(r.base === "boss" || full) && !!perms.perechOnly;
   const tabs = perechOnly ? tabs4.filter((t) => PERECH_ONLY_TABS.includes(t)) : tabs4;
-  return { id: r.id, label: r.label, base: r.base, tabs: tabs.length ? tabs : perechOnly ? ["objects"] : tabs, perms, boss: r.base === "boss" || full, perechOnly };
+  const tabsA = r.acct && !full ? tabs.filter((t) => ACCT_TABS.includes(t) || t === "usta") : tabs;
+  return { id: r.id, label: r.label, base: r.base, tabs: tabsA.length ? tabsA : perechOnly ? ["objects"] : tabsA, perms, boss: r.base === "boss" || full, perechOnly, acct: !!r.acct && !full };
 }
 let ROLE_LIST = ROLES; // для подписей ролей вне компонентов (журнал)
 const roleLabel = (r) => (ROLE_LIST.find((x) => x.id === r) || ROLES.find((x) => x.id === r) || {}).label || "—";
@@ -13865,7 +13873,7 @@ function LogTab({ data, reload, toast, onBackup, onReport }) {
               <tr key={l.id}>
                 <td className="xs mono mut">{fmtTs(l.ts)}</td>
                 <td className="sm" style={{ fontWeight: 600 }}>{l.user_name}</td>
-                <td><Badge c={l.role === "boss" ? "#ff707b" : "#fff"}>{l.role === "boss" ? "Рук." : l.role === "manager" ? "Менедж." : l.role === "driver" ? "Доставщ." : l.role === "designer" ? "Проект." : "—"}</Badge></td>
+                <td><Badge c={l.role === "boss" ? "#ff707b" : "#fff"}>{l.role === "boss" ? "Рук." : l.role === "manager" ? "Менедж." : l.role === "driver" ? "Доставщ." : l.role === "designer" ? "Проект." : l.role === "accountant" ? "Бухг." : "—"}</Badge></td>
                 <td className="sm">{l.action}{(() => {
                   const sn = trashOf(l);
                   if (!sn) { const u = undoOf(l); if (!u) return null;
@@ -14472,10 +14480,10 @@ function UserForm({ u, users, self, onClose, onSave, data = null, uperms = {}, h
           </div>
         </Fld></div>
       </div>
-      {u.id && NO_CLOUD_IDS.includes(u.id) && <div className="row cloud-row">
-        <span className="sm mut" style={{ marginRight: "auto" }}><Ic n="cloud" /> Входит без облачного пароля (аккаунт Claude)</span>
+      {u.id && (NO_CLOUD_IDS.includes(u.id) || cur.acct) && <div className="row cloud-row">
+        <span className="sm mut" style={{ marginRight: "auto" }}><Ic n="cloud" /> Входит без облачного пароля ({cur.acct ? "роль «" + cur.label + "»" : "аккаунт Claude"})</span>
       </div>}
-      {u.id && !NO_CLOUD_IDS.includes(u.id) && <div className="row cloud-row">
+      {u.id && !NO_CLOUD_IDS.includes(u.id) && !cur.acct && <div className="row cloud-row">
         <span className="sm" style={{ marginRight: "auto", color: cloudHas ? "var(--ok)" : "var(--warn)" }}><Ic n="cloud" /> {cloudHas ? "Облачный пароль есть" : "Облачного пароля нет — создаст при входе"}</span>
         {cloudHas && onCloudReset && <button type="button" className="btn xs" onClick={async () => { if (await onCloudReset()) setCloudHas(false); }}>Сбросить</button>}
       </div>}
@@ -14486,7 +14494,15 @@ function UserForm({ u, users, self, onClose, onSave, data = null, uperms = {}, h
           {isNewRole && <select className="inp role-base" value={cur.base} onChange={(e) => updRole((r) => { r.base = e.target.value; return r; })}><option value="manager">обычный вид</option><option value="driver">как доставщик (без цен)</option></select>}
           {cur.custom && !roleUsers(cur.id) && <button className="btn xs dng" title="Удалить роль" onClick={() => { setRoles((rs) => rs.filter((r) => r.id !== cur.id)); setRolesDirty(true); setV({ ...v, role: "manager" }); }}>✕</button>}
         </div>
-        {cur.base === "boss" ? <p className="sm mut">Все разделы и все права.</p> : <>
+        {cur.base === "boss" ? <p className="sm mut">Все разделы и все права.</p> : cur.acct ? <>
+          <p className="sm mut" style={{ marginBottom: 8 }}>Только перечисление: наличные объекты и товары, Склад Thermo, мастера и финансы закрыты — и в программе, и в базе.</p>
+          <div className="perm-grid">
+            {ACCT_TABS.map((t) => <label key={t} className="clk sm"><input type="checkbox" disabled={permsLocked} checked={own.tabs.includes(t)} onChange={() => updOwn((r) => { r.tabs = r.tabs.includes(t) ? r.tabs.filter((x) => x !== t) : ACCT_TABS.filter((x) => x === t || r.tabs.includes(x)); return r; })} /> {TAB_NAMES[t]}</label>)}
+          </div>
+          <div className="perm-grid" style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid var(--line)" }}>
+            {PERMS.filter((p) => ACCT_PERMS.includes(p.id)).map((p) => <label key={p.id} className="clk sm" style={{ gridColumn: "1/-1" }}><input type="checkbox" disabled={permsLocked} checked={!!own.perms[p.id]} onChange={() => updOwn((r) => { r.perms[p.id] = !r.perms[p.id]; return r; })} /> {p.label}</label>)}
+          </div>
+        </> : <>
           <div className="perm-grid">
             {GRANT_TABS.map((t) => <label key={t} className="clk sm"><input type="checkbox" disabled={permsLocked} checked={own.tabs.includes(t)} onChange={() => updOwn((r) => { r.tabs = r.tabs.includes(t) ? r.tabs.filter((x) => x !== t) : GRANT_TABS.filter((x) => x === t || r.tabs.includes(x)); return r; })} /> {TAB_NAMES[t]}</label>)}
           </div>
@@ -15161,7 +15177,7 @@ function AppInner() {
   const role = acc.base;
   // проектировщик, у которого только «Расчёт отопления», входит без облачного пароля (дадут другие разделы — пароль спросится)
   // аккаунт Claude (ИИ вносит данные сам) — тоже без облачного пароля
-  const noCloud = (role === "designer" && acc.tabs.every((t) => t === "heat")) || !!(currentUser && NO_CLOUD_IDS.includes(currentUser.id));
+  const noCloud = (role === "designer" && acc.tabs.every((t) => t === "heat")) || !!acc.acct || !!(currentUser && NO_CLOUD_IDS.includes(currentUser.id));
   const [openId, setOpenId] = useState(null);
   const [msg, setMsg] = useState("");
 
@@ -15990,7 +16006,7 @@ function AppInner() {
         <div className="logo">THERMO<span>•</span>ENGINEERING</div>
         <button type="button" className="hdr-search" title="Поиск по всей программе: объекты, товары, поставщики, мастера, действия (Ctrl+K)" onClick={() => { setPalette(true); setMobileMenuOpen(false); if (!finePtr) setHdrPeek(false); }}><Ic n="search" /><span>{lang === "uz" ? "Qidiruv…" : "Поиск…"}</span><kbd>Ctrl K</kbd></button>
         <div className="row hdr-user" style={{ gap: 8 }}>
-          <AccMini cur={currentUser} role={lang === "uz" && ({ boss: "Rahbar", manager: "Menejer", driver: "Yetkazuvchi", designer: "Loyihachi" })[acc.id] || acc.label} onAdd={() => { setMobileMenuOpen(false); setHdrPeek(false); addAccount(); }} />
+          <AccMini cur={currentUser} role={lang === "uz" && ({ boss: "Rahbar", manager: "Menejer", driver: "Yetkazuvchi", designer: "Loyihachi", accountant: "Buxgalter" })[acc.id] || acc.label} onAdd={() => { setMobileMenuOpen(false); setHdrPeek(false); addAccount(); }} />
           <button className="btn xs" onClick={toggleLang} title={lang === "ru" ? "Весь экран — латиницей (узбекская латиница)" : "Kirill yozuviga qaytish"} style={{ fontWeight: 800 }}>{lang === "ru" ? "UZ" : "RU"}</button>
           <button className="btn xs" onClick={toggleDark} title={darkMode ? "Светлая тема" : "Тёмная тема"}>{darkMode ? <Ic n="sun" s={15} /> : <Ic n="moon" s={15} />}</button>
           <button className="btn xs" onClick={doLogout} title={lang === "uz" ? "Chiqish" : "Выйти"}>{lang === "uz" ? "Chiqish" : "Выйти"}</button>
@@ -16006,7 +16022,7 @@ function AppInner() {
           }} title={(g.title ? g.title + " · " : "") + (t.sub.length > 1 ? t.sub.map((x) => SUB_LABELS[x] || TAB_LABELS[x] || TAB_NAMES[x]).join(", ") + " · " : "") + "Alt+" + (allTabs.indexOf(t) === 9 ? 0 : allTabs.indexOf(t) + 1)}>{TAB_IC[t.id] && <Ic n={TAB_IC[t.id]} />}<span>{t.label}</span>{t.sub.includes("usta") && ustaNew > 0 && <span className="tab-n">{ustaNew}</span>}</button>)}
           </React.Fragment>)}
           <div className="menu-extra">
-            <div style={{ marginRight: "auto" }}><AccMini inline cur={currentUser} role={lang === "uz" && ({ boss: "Rahbar", manager: "Menejer", driver: "Yetkazuvchi", designer: "Loyihachi" })[acc.id] || acc.label} onAdd={() => { setMobileMenuOpen(false); setHdrPeek(false); addAccount(); }} /></div>
+            <div style={{ marginRight: "auto" }}><AccMini inline cur={currentUser} role={lang === "uz" && ({ boss: "Rahbar", manager: "Menejer", driver: "Yetkazuvchi", designer: "Loyihachi", accountant: "Buxgalter" })[acc.id] || acc.label} onAdd={() => { setMobileMenuOpen(false); setHdrPeek(false); addAccount(); }} /></div>
             <button className="btn xs" onClick={toggleLang} style={{ fontWeight: 800 }}>{lang === "ru" ? "UZ" : "RU"}</button>
             <button className="btn xs" onClick={toggleDark}>{darkMode ? <Ic n="sun" s={15} /> : <Ic n="moon" s={15} />}</button>
             <button className="btn xs" onClick={doLogout}>{lang === "uz" ? "Chiqish" : "Выйти"}</button>
