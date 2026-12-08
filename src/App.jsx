@@ -1710,10 +1710,11 @@ const TABLES = ["products", "suppliers", "objects", "finance_ops", "requests", "
 const BOOT_TABLES = TABLES.filter((t) => t !== "products" && t !== "audit_log");
 const TABLE_JSON = new WeakMap(); // массив таблицы → его JSON (сравнить с новой загрузкой без повторной сериализации)
 /* Экономия трафика (декабрь 2026, лимит Supabase 5 ГБ/мес кончился):
-   · версии таблиц (supabase/secure/04_versions.sql): раз в минуту спрашиваем только номера версий,
-     таблицу загружаем, лишь когда её номер изменился;
-   · копия таблиц на устройстве (IndexedDB) с номером версии: при открытии программы и после обновления версии
-     сайта товары (30 000 строк) не качаются заново, если в базе ничего не менялось.
+   · версии таблиц (supabase/secure/04–05): раз в минуту спрашиваем только номера версий,
+     таблицу загружаем, лишь когда её номер изменился (и для сверки: мелкие таблицы — раз в 30 мин, товары — раз в 12 ч);
+   · копия базы товаров на устройстве (IndexedDB) с номером версии: при открытии программы и после обновления сайта
+     30 000 товаров не качаются заново, если в базе ничего не менялось. Только товары (остальные таблицы маленькие);
+     копия живёт не дольше 3 дней, стирается при выходе, при истёкшем входе и для аккаунтов, которых нет на устройстве.
    Нет функции te_versions в базе — всё работает по-старому (загрузка целиком). */
 let VER_OK = null; // null — ещё не спрашивали, false — функции нет в базе
 async function fetchVersions() {
@@ -1728,9 +1729,13 @@ async function fetchVersions() {
     return data && typeof data === "object" ? data : {};
   } catch (e) { return null; }
 }
-// загруженная версия каждой таблицы на экране: { [таблица]: { u: пользователь, v: версия } }
+// загруженная версия каждой таблицы на экране: { [таблица]: { u: пользователь, v: версия, at: когда загружена } }
 let TABLE_VER = {};
 const resetTableVer = () => { TABLE_VER = {}; };
+const VER_RECHECK = { products: 12 * 3600e3 }; // сверка без изменения версии: товары — раз в 12 ч, остальные — раз в 30 мин
+const verRecheckMs = (t) => VER_RECHECK[t] || 30 * 60e3;
+const TCACHE_TABLES = ["products"]; // на устройстве хранится только база товаров
+const TCACHE_MAX_AGE = 3 * 24 * 3600e3;
 const TCACHE = { p: null };
 function tcacheDb() {
   if (TCACHE.p) return TCACHE.p;
@@ -1751,15 +1756,38 @@ async function tcacheReq(mode, fn) {
   if (!d) return null;
   return new Promise((res) => {
     try {
-      const q = fn(d.transaction("t", mode).objectStore("t"));
+      const tx = d.transaction("t", mode);
+      const q = fn(tx.objectStore("t"));
       q.onsuccess = () => res(q.result == null ? null : q.result);
-      q.onerror = () => res(null);
+      q.onerror = (e) => { try { e.preventDefault(); } catch (x) {} res(null); };
+      tx.onabort = () => res(null); // нет места на устройстве и т.п. — просто без копии
     } catch (e) { res(null); }
   });
 }
 const tcacheKey = (t, light) => ((CURRENT_USER && CURRENT_USER.id) || "-") + "|" + t + (light ? "|l" : "");
-const tcacheGet = (t, light) => tcacheReq("readonly", (s) => s.get(tcacheKey(t, light)));
-const tcachePut = (t, light, v, rows) => tcacheReq("readwrite", (s) => s.put({ v, rows, at: Date.now() }, tcacheKey(t, light)));
+async function tcacheGet(t, light) {
+  if (!TCACHE_TABLES.includes(t)) return null;
+  const c = await tcacheReq("readonly", (s) => s.get(tcacheKey(t, light)));
+  return c && Date.now() - (c.at || 0) < TCACHE_MAX_AGE ? c : null;
+}
+const tcachePut = (t, light, v, rows) => (TCACHE_TABLES.includes(t) ? tcacheReq("readwrite", (s) => s.put({ v, rows, at: Date.now() }, tcacheKey(t, light))) : null);
+// уборка: копии старше 3 дней, чужих таблиц (старые версии программы хранили всё) и аккаунтов, которых нет на устройстве
+async function tcachePrune(keepUids) {
+  const d = await tcacheDb();
+  if (!d) return;
+  const keep = new Set((keepUids || []).filter(Boolean));
+  try {
+    const s = d.transaction("t", "readwrite").objectStore("t");
+    const r = s.openCursor();
+    r.onsuccess = () => {
+      const c = r.result; if (!c) return;
+      const [uid, t, l] = String(c.key).split("|");
+      const v = c.value || {};
+      if (!keep.has(uid) || !TCACHE_TABLES.includes(t) || l !== "l" || Date.now() - (v.at || 0) > TCACHE_MAX_AGE) c.delete();
+      c.continue();
+    };
+  } catch (e) {}
+}
 // выход из аккаунта — его копия таблиц с устройства стирается
 async function tcacheDropUser(uid) {
   const d = await tcacheDb();
@@ -15156,10 +15184,15 @@ function AppInner() {
     const vers = await fetchVersions();
     const uid = (CURRENT_USER && CURRENT_USER.id) || "-";
     const verOf = (t) => (vers ? String(vers[t] != null ? vers[t] : "0") : null);
-    const need = tables.filter((t) => { const v = verOf(t), had = TABLE_VER[t]; return !(v && had && had.u === uid && had.v === v); });
+    const now = Date.now();
+    // known: версия на экране совпадает и сверка не просрочена — не качаем
+    const need = tables.filter((t) => { const v = verOf(t), had = TABLE_VER[t]; return !(v && had && had.u === uid && had.v === v && now - had.at < verRecheckMs(t)); });
+    // версия изменилась (а не плановая сверка) — сравнивать JSON со старым не нужно: экономим время на больших таблицах
+    const verMoved = new Set(need.filter((t) => { const v = verOf(t), had = TABLE_VER[t]; return v && had && had.u === uid && had.v !== v; }));
     const getRows = async (t) => {
-      const v = verOf(t);
-      if (v) {
+      const v = verOf(t), had = TABLE_VER[t];
+      const recheck = !!(v && had && had.u === uid && had.v === v); // плановая сверка — только из базы, не из копии
+      if (v && !recheck) {
         const c = await tcacheGet(t, true);
         if (c && c.v === v && Array.isArray(c.rows)) return c.rows;
       }
@@ -15174,15 +15207,16 @@ function AppInner() {
       if ((appliedSeq.current[t] || 0) > seq) return;
       appliedSeq.current[t] = seq; upd[t] = t === "finance_ops" ? rows.map(normFinOp) : rows;
       const v = verOf(t);
-      if (v) TABLE_VER[t] = { u: uid, v }; else delete TABLE_VER[t];
+      if (v) TABLE_VER[t] = { u: uid, v, at: Date.now() }; else delete TABLE_VER[t];
     });
     // таблица не изменилась — оставляем прежний массив: расчёты (склад, долги, поиск) не пересчитываются заново
     // и экран не «замирает» после каждого сохранения на больших базах
-    Object.keys(upd).forEach((t) => { try { TABLE_JSON.set(upd[t], JSON.stringify(upd[t])); } catch (e) {} });
+    Object.keys(upd).forEach((t) => { if (!verMoved.has(t)) { try { TABLE_JSON.set(upd[t], JSON.stringify(upd[t])); } catch (e) {} } });
     if (Object.keys(upd).length) setData((prev) => {
       const next = { ...prev };
       let changed = false;
       Object.keys(upd).forEach((t) => {
+        if (verMoved.has(t)) { next[t] = upd[t]; changed = true; return; }
         const old = prev[t];
         const oldJ = old ? (TABLE_JSON.has(old) ? TABLE_JSON.get(old) : (() => { try { return JSON.stringify(old); } catch (e) { return null; } })()) : null;
         if (old && oldJ != null && oldJ === TABLE_JSON.get(upd[t])) return;
@@ -15343,6 +15377,7 @@ function AppInner() {
           } else { setDbSession(null); accDropToken(tok); try { localStorage.removeItem("te:token"); } catch (e) {} if (accList().length) setLoginNote("Вход в этот аккаунт истёк — войдите снова или выберите другой аккаунт"); }
         } catch (e) { console.error(e); setBootErr(String(e && (e.message || e))); }
       }
+      tcachePrune(accList().map((a) => a.id)); // истёкшие и убранные аккаунты — их копии с устройства стираются
       setReady(true);
       return;
     }
@@ -15359,6 +15394,7 @@ function AppInner() {
         else accRemove(uid);
       }
       if (!CURRENT_USER) await beforeShow(); // экран входа — тоже уже со шрифтом
+      tcachePrune(accList().map((a) => a.id));
     } catch (e) {
       console.error(e); setBootErr(String(e && (e.message || e)));
     }
@@ -15436,7 +15472,7 @@ function AppInner() {
   };
   // выход: в защищённом режиме сессия закрывается и на сервере, данные стираются из памяти страницы
   const endSession = (note) => {
-    if (CURRENT_USER) cloudOkDrop(CURRENT_USER.id);
+    if (CURRENT_USER) { cloudOkDrop(CURRENT_USER.id); tcacheDropUser(CURRENT_USER.id); }
     setCurrentUser(null); CURRENT_USER = null;
     try { localStorage.removeItem("te:session"); localStorage.removeItem("te:token"); } catch (e) {}
     if (SECURE) { setDbSession(null); resetTableVer(); setData(EMPTY_DATA); setOpenId(null); setBackupOpen(false); }
