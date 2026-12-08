@@ -1709,6 +1709,67 @@ const TABLES = ["products", "suppliers", "objects", "finance_ops", "requests", "
 // товары подгружаются сразу следом, программа уже на экране
 const BOOT_TABLES = TABLES.filter((t) => t !== "products" && t !== "audit_log");
 const TABLE_JSON = new WeakMap(); // массив таблицы → его JSON (сравнить с новой загрузкой без повторной сериализации)
+/* Экономия трафика (декабрь 2026, лимит Supabase 5 ГБ/мес кончился):
+   · версии таблиц (supabase/secure/04_versions.sql): раз в минуту спрашиваем только номера версий,
+     таблицу загружаем, лишь когда её номер изменился;
+   · копия таблиц на устройстве (IndexedDB) с номером версии: при открытии программы и после обновления версии
+     сайта товары (30 000 строк) не качаются заново, если в базе ничего не менялось.
+   Нет функции te_versions в базе — всё работает по-старому (загрузка целиком). */
+let VER_OK = null; // null — ещё не спрашивали, false — функции нет в базе
+async function fetchVersions() {
+  if (!sb || VER_OK === false || typeof sb.rpc !== "function") return null;
+  try {
+    const { data, error } = await sb.rpc("te_versions");
+    if (error) {
+      if (error.code === "PGRST202" || /could not find the function|schema cache/i.test(String(error.message || ""))) VER_OK = false;
+      return null;
+    }
+    VER_OK = true;
+    return data && typeof data === "object" ? data : {};
+  } catch (e) { return null; }
+}
+// загруженная версия каждой таблицы на экране: { [таблица]: { u: пользователь, v: версия } }
+let TABLE_VER = {};
+const resetTableVer = () => { TABLE_VER = {}; };
+const TCACHE = { p: null };
+function tcacheDb() {
+  if (TCACHE.p) return TCACHE.p;
+  TCACHE.p = new Promise((res) => {
+    try {
+      if (typeof indexedDB === "undefined") return res(null);
+      const r = indexedDB.open("te-cache", 1);
+      r.onupgradeneeded = () => { try { r.result.createObjectStore("t"); } catch (e) {} };
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => res(null);
+      r.onblocked = () => res(null);
+    } catch (e) { res(null); }
+  });
+  return TCACHE.p;
+}
+async function tcacheReq(mode, fn) {
+  const d = await tcacheDb();
+  if (!d) return null;
+  return new Promise((res) => {
+    try {
+      const q = fn(d.transaction("t", mode).objectStore("t"));
+      q.onsuccess = () => res(q.result == null ? null : q.result);
+      q.onerror = () => res(null);
+    } catch (e) { res(null); }
+  });
+}
+const tcacheKey = (t, light) => ((CURRENT_USER && CURRENT_USER.id) || "-") + "|" + t + (light ? "|l" : "");
+const tcacheGet = (t, light) => tcacheReq("readonly", (s) => s.get(tcacheKey(t, light)));
+const tcachePut = (t, light, v, rows) => tcacheReq("readwrite", (s) => s.put({ v, rows, at: Date.now() }, tcacheKey(t, light)));
+// выход из аккаунта — его копия таблиц с устройства стирается
+async function tcacheDropUser(uid) {
+  const d = await tcacheDb();
+  if (!d || !uid) return;
+  try {
+    const s = d.transaction("t", "readwrite").objectStore("t");
+    const r = s.openCursor();
+    r.onsuccess = () => { const c = r.result; if (!c) return; if (String(c.key).startsWith(uid + "|")) c.delete(); c.continue(); };
+  } catch (e) {}
+}
 // id записи всегда в формате UUID: колонки id в базе имеют тип uuid, другой формат база не примет
 // (crypto.randomUUID есть не во всех браузерах — например, в старых Safari)
 const uuid = () => {
@@ -15091,12 +15152,29 @@ function AppInner() {
     const all = opt === "all";
     const tables = all ? TABLES : Array.isArray(opt) ? opt : TABLES.filter((t) => !["products", "audit_log", "requests"].includes(t));
     const seq = ++reloadSeq.current;
-    const res = await Promise.all(tables.map((t) => fetchAllRows(t, true).then((rows) => ({ t, rows }), (err) => ({ t, err }))));
+    // версии таблиц: что не менялось с прошлой загрузки — не качаем; что есть на устройстве той же версии — берём оттуда
+    const vers = await fetchVersions();
+    const uid = (CURRENT_USER && CURRENT_USER.id) || "-";
+    const verOf = (t) => (vers ? String(vers[t] != null ? vers[t] : "0") : null);
+    const need = tables.filter((t) => { const v = verOf(t), had = TABLE_VER[t]; return !(v && had && had.u === uid && had.v === v); });
+    const getRows = async (t) => {
+      const v = verOf(t);
+      if (v) {
+        const c = await tcacheGet(t, true);
+        if (c && c.v === v && Array.isArray(c.rows)) return c.rows;
+      }
+      const rows = await fetchAllRows(t, true);
+      if (v) tcachePut(t, true, v, rows);
+      return rows;
+    };
+    const res = await Promise.all(need.map((t) => getRows(t).then((rows) => ({ t, rows }), (err) => ({ t, err }))));
     const upd = {}, failed = [];
     res.forEach(({ t, rows, err }) => {
       if (err) { failed.push(t + " (" + String(err.message || err).replace(/^\w+: /, "") + ")"); return; }
       if ((appliedSeq.current[t] || 0) > seq) return;
       appliedSeq.current[t] = seq; upd[t] = t === "finance_ops" ? rows.map(normFinOp) : rows;
+      const v = verOf(t);
+      if (v) TABLE_VER[t] = { u: uid, v }; else delete TABLE_VER[t];
     });
     // таблица не изменилась — оставляем прежний массив: расчёты (склад, долги, поиск) не пересчитываются заново
     // и экран не «замирает» после каждого сохранения на больших базах
@@ -15361,14 +15439,14 @@ function AppInner() {
     if (CURRENT_USER) cloudOkDrop(CURRENT_USER.id);
     setCurrentUser(null); CURRENT_USER = null;
     try { localStorage.removeItem("te:session"); localStorage.removeItem("te:token"); } catch (e) {}
-    if (SECURE) { setDbSession(null); setData(EMPTY_DATA); setOpenId(null); setBackupOpen(false); }
+    if (SECURE) { setDbSession(null); resetTableVer(); setData(EMPTY_DATA); setOpenId(null); setBackupOpen(false); }
     setLoginNote(note || "");
   };
   // «Выйти» — выходит только из этого аккаунта; если на устройстве есть другие — сразу открывается следующий
   const doLogout = async () => {
     if (SECURE && sb) { try { await sb.rpc("te_logout"); } catch (e) {} }
     const me = CURRENT_USER;
-    if (me) accRemove(me.id);
+    if (me) { accRemove(me.id); tcacheDropUser(me.id); }
     const next = accList()[0];
     if (next) { if (me) cloudOkDrop(me.id); accSwitchTo(next); return; }
     endSession("");
@@ -15377,7 +15455,7 @@ function AppInner() {
   const addAccount = () => {
     setCurrentUser(null); CURRENT_USER = null;
     try { localStorage.removeItem("te:session"); localStorage.removeItem("te:token"); } catch (e) {}
-    if (SECURE) { setDbSession(null); setData(EMPTY_DATA); setOpenId(null); setBackupOpen(false); }
+    if (SECURE) { setDbSession(null); resetTableVer(); setData(EMPTY_DATA); setOpenId(null); setBackupOpen(false); }
     setLoginNote("");
   };
   const [accOpen, setAccOpen] = useState(false);
