@@ -299,3 +299,39 @@ export async function unzip(buf) {
   }
   return out;
 }
+
+// ---------------------------------------------------------------- для бухгалтера (bux.mjs)
+// произвольная книга Excel: [{ name, rows, widths, freeze }] (те же ячейки, что у writeXlsx)
+export const writeSheets = (sheets) => workbook(sheets);
+
+// простой Word (.docx) без библиотек: blocks = [{ type: "h"|"p"|"table", text, align: "left"|"center"|"right"|"both", bold, rows: [[..]] }]
+export function writeDocx(blocks) {
+  const F = `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/>`;
+  const run = (t, b, sz) => String(t ?? "").split("\n").map((line, i) =>
+    `${i ? "<w:r><w:br/></w:r>" : ""}<w:r><w:rPr>${F}${b ? "<w:b/>" : ""}<w:sz w:val="${sz}"/></w:rPr><w:t xml:space="preserve">${xesc(line)}</w:t></w:r>`).join("");
+  const para = (t, { b = false, align = "", sz = 24, after = 120 } = {}) => {
+    const al = ["left", "center", "right", "both"].includes(align) ? align : "";
+    return `<w:p><w:pPr><w:spacing w:after="${after}"/>${al ? `<w:jc w:val="${al}"/>` : ""}</w:pPr>${run(t, b, sz)}</w:p>`;
+  };
+  const table = (rows) => {
+    rows = (rows || []).filter((r) => Array.isArray(r) && r.length);
+    if (!rows.length) return "";
+    const n = Math.max(...rows.map((r) => r.length)), w = Math.floor(9600 / n), bd = (k) => `<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`;
+    return `<w:tbl><w:tblPr><w:tblW w:w="9600" w:type="dxa"/><w:tblBorders>${["top", "left", "bottom", "right", "insideH", "insideV"].map(bd).join("")}</w:tblBorders></w:tblPr>` +
+      `<w:tblGrid>${Array.from({ length: n }, () => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>` +
+      rows.map((r, ri) => `<w:tr>${Array.from({ length: n }, (_, ci) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/></w:tcPr>${para(r[ci] ?? "", { b: ri === 0, sz: 22, after: 0 })}</w:tc>`).join("")}</w:tr>`).join("") +
+      `</w:tbl>${para("", { after: 0 })}`;
+  };
+  const body = (blocks || []).map((b) => {
+    if (!b || typeof b !== "object") return para(String(b ?? ""));
+    if (b.type === "table") return table(b.rows);
+    if (b.type === "h") return para(b.text, { b: true, align: b.align || "center", sz: 28, after: 200 });
+    return para(b.text, { b: !!b.bold, align: b.align || "both" });
+  }).join("");
+  const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="850" w:bottom="1134" w:left="1418" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+  return zipStore([
+    ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`],
+    ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`],
+    ["word/document.xml", doc],
+  ]);
+}

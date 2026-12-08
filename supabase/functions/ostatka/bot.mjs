@@ -18,6 +18,14 @@ const HELP =
   "3️⃣ /ostatka — qoldiqni hisoblab, Excel qilib beraman.\n\n" +
   "/fakturalar — ro'yxat · /ochir 20/26 — fakturani o'chirish · /tozalash ha — hammasini o'chirish";
 
+const HELP_BUX =
+  "\n\n🧾 Buxgalter yordamchi (AI):\n" +
+  "• Kassa: oddiy yozing — «500 ming naqd tushdi, Karimovdan», «ustaga 2 mln berdim». Chek yoki to'lov skrinshotini rasm qilib tashlasangiz ham yozib qo'yaman.\n" +
+  "  /kassa — qoldiq va oxirgi yozuvlar · /hisobot — oylik Excel (/hisobot 2026-11) · /kochir 12 — yozuvni o'chirish\n" +
+  "• Savol bering: «QQS qachon topshiriladi?», «noyabrda qancha xarajat bo'ldi?»\n" +
+  "• Akt sverka: «Ariston MCHJ bilan akt sverka qil» — fakturalar va to'lovlardan Excel.\n" +
+  "• Hujjat: «yetkazib berish shartnomasi tayyorla», «ishonchnoma yoz» — Word fayl.";
+
 export function detectKind(t) {
   const s = String(t || "").toLowerCase();
   if (/pr[iy]xod|prihod|приход|kirim/.test(s)) return "prixod";
@@ -27,10 +35,15 @@ export function detectKind(t) {
 
 // db: { cfg(mode) → lines|null, setCfg(mode, lines), chat(id) → row|null, saveChat(row), invoices(chat, {kind?}) → [], insert(rows) → inserted uids,
 //       existing(chat, uids) → [{uid, kind}], setKind(chat, kind) → n, del(chat, number) → [rows], clear(chat), counts(chat) → {prixod, rasxod, wait} }
-export function makeOstatkaBot({ db, tg, upload, file, later }) {
+export function makeOstatkaBot({ db, tg, upload, file, later, bux = null }) {
   const send = (chat, text) => tg("sendMessage", { chat_id: chat, text: text.slice(0, 4000), disable_web_page_preview: true });
   const sendLong = async (chat, text) => { for (let i = 0; i < text.length; i += 4000) await send(chat, text.slice(i, i + 4000)); };
   const who = (u) => [u.first_name, u.last_name].filter(Boolean).join(" ") || u.username || String(u.id);
+  // ИИ отвечает долго — Telegram получает «ок» сразу, ответ уходит из фоновой задачи (иначе Telegram повторит запрос и запись задвоится)
+  const bg = (chatId, fn) => later(async () => {
+    try { await fn(); }
+    catch (e) { console.error("bux:", e && e.message); await send(chatId, "⚠️ Xato: " + String((e && e.message) || e).replace(/^\w+: /, "").slice(0, 200)).catch(() => {}); }
+  });
 
   async function allowed(user) {
     const cfg = (await db.cfg(OS_MODE)) || {};
@@ -129,7 +142,11 @@ export function makeOstatkaBot({ db, tg, upload, file, later }) {
       if (doc.file_size > 19e6) return queue(chatId, [{ bad: `❌ ${name}: fayl juda katta` }]);
       const { bytes } = await file(doc.file_id);
       items = [{ name, bytes }];
-    } else return queue(chatId, [{ bad: `❌ ${name}: faqat .xls fakturalar yoki .zip qabul qilinadi` }]);
+    } else if (bux && bux.on && /\.(pdf|jpe?g|png|webp)$/i.test(name)) {
+      const mime = /\.pdf$/i.test(name) ? "application/pdf" : /\.png$/i.test(name) ? "image/png" : /\.webp$/i.test(name) ? "image/webp" : "image/jpeg";
+      if (doc.file_size > 4.5e6) return send(chatId, `❌ ${name}: fayl juda katta (4.5 MB gacha)`);
+      return bg(chatId, async () => { const { bytes } = await file(doc.file_id); await bux.media(msg, bytes, mime, name); });
+    } else return queue(chatId, [{ bad: `❌ ${name}: faqat .xls fakturalar yoki .zip qabul qilinadi` + (bux && bux.on ? " (chek/to'lov — rasm yoki PDF)" : "") }]);
     await queue(chatId, await addInvoices(chatId, kind, items));
     await refreshStats(msg.from, chatId);
   }
@@ -197,24 +214,33 @@ export function makeOstatkaBot({ db, tg, upload, file, later }) {
       return send(chatId, `⛔ Sizga hali ruxsat berilmagan.\nSizning Telegram ID: ${msg.from.id}\n\nRahbar Thermo AI OS'da ruxsat beradi: Аккаунты → «Бот остатка» → «Разрешить».`);
     }
     if (msg.document) return onDocument(msg);
+    if (msg.photo && msg.photo.length && bux && bux.on) {
+      const ph = msg.photo[msg.photo.length - 1];
+      return bg(chatId, async () => { const { bytes } = await file(ph.file_id); await bux.media(msg, bytes, "image/jpeg", ""); });
+    }
     const t = String(msg.text || "").trim();
     if (!t) return;
     const m = t.match(/^\/(\w+)(?:@\w+)?\s*([\s\S]*)$/);
     if (m) {
       const [, cmd, arg] = m;
       switch (cmd.toLowerCase()) {
-        case "start": case "help": case "yordam": await refreshStats(msg.from, chatId); return send(chatId, HELP);
+        case "start": case "help": case "yordam": await refreshStats(msg.from, chatId); return send(chatId, HELP + (bux ? HELP_BUX : ""));
+        case "kassa": if (bux) return bux.cmdKassa(msg); break;
+        case "hisobot": if (bux) return bux.cmdHisobot(msg, arg); break;
+        case "kochir": if (bux) return bux.cmdKochir(msg, arg); break;
         case "prixod": return switchKind(msg, "prixod");
         case "rasxod": return switchKind(msg, "rasxod");
         case "ostatka": return cmdOstatka(msg);
         case "fakturalar": return cmdList(msg);
         case "ochir": return cmdDelete(msg, arg);
         case "tozalash": return cmdClear(msg, arg);
-        default: return send(chatId, "Bunday buyruq yo'q. Yordam: /start");
       }
+      return send(chatId, "Bunday buyruq yo'q. Yordam: /start");
     }
     const kind = detectKind(t);
-    if (kind) return switchKind(msg, kind);
+    // с бухгалтером «prixod/rasxod» — только короткая команда без цифр («bu prixod»); «500 ming kirim bo'ldi» — касса
+    if (kind && (!bux || (!/\d/.test(t) && t.split(/\s+/).length <= 4))) return switchKind(msg, kind);
+    if (bux) return bg(chatId, () => bux.text(msg));
     return send(chatId, "Tushunmadim 🙂 «prixod» yoki «rasxod» deb yozing, keyin fayllarni tashlang. Yordam: /start");
   }
 
@@ -258,6 +284,12 @@ export function makeDb({ url, key }) {
       return (await q(`ostatka_invoices?chat_id=eq.${chat}&number=eq.${enc(number)}&select=kind,number,date,supplier`, { method: "DELETE", headers: { Prefer: "return=representation" } })) || [];
     },
     async clear(chat) { await q(`ostatka_invoices?chat_id=eq.${chat}`, { method: "DELETE" }); },
+    // касса бухгалтера (bux_ledger)
+    async ledger(chat, { from, to } = {}) {
+      return (await q(`bux_ledger?chat_id=eq.${chat}${from ? "&op_date=gte." + from : ""}${to ? "&op_date=lte." + to : ""}&order=op_date.asc,id.asc&limit=20000`)) || [];
+    },
+    async ledgerAdd(row) { return ((await q("bux_ledger", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify(row) })) || [])[0]; },
+    async ledgerDel(chat, id) { return (await q(`bux_ledger?chat_id=eq.${chat}&id=eq.${Number(id)}`, { method: "DELETE", headers: { Prefer: "return=representation" } })) || []; },
     async counts(chat) {
       const rows = (await q(`ostatka_invoices?chat_id=eq.${chat}&select=kind,total`)) || [];
       const c = { prixod: 0, rasxod: 0, wait: 0, prixod_sum: 0, rasxod_sum: 0 };
