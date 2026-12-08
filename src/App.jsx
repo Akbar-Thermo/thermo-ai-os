@@ -233,11 +233,15 @@ const PERMS = [
   { id: "salary", label: "Зарплата сотрудников" },
   { id: "backup", label: "Бэкап базы и Excel-архив" },
   { id: "accounts", label: "Аккаунты: создавать и менять (кроме руководителей)" },
+  // «только перечисление»: объекты, товары, поставщики и заявки — только мира перечисления, галочки переключения нет;
+  // наличные объекты, Склад Thermo, мастера, финансы, журнал и дашборд закрыты
+  { id: "perechOnly", label: "Только перечисление: объекты, товары, поставщики и заявки перечисления (наличные не видит)" },
   // «как руководитель» при любой роли: аккаунты руководителей, свои права, настройки ботов, очистка базы, все заметки.
   // В базе такой аккаунт тоже считается руководителем (te_session_role). Дать или снять может только руководитель.
   { id: "boss", label: "Как руководитель: всё, что может руководитель (роль остаётся своей)" },
 ];
 const ALL_PERMS = { fin: true, del: true, salary: true, backup: true, accounts: true, boss: true };
+const PERECH_ONLY_TABS = ["request", "usta", "objects", "products", "suppliers", "heat"];
 const rolesCfgRow = (data) => ((data && data.requests) || []).find((x) => x.mode === ROLE_CFG_MODE) || null;
 function allRoles(data) {
   const row = rolesCfgRow(data);
@@ -272,8 +276,10 @@ function accessOf(u, roles, uperms) {
   const tabs2 = tabs1.includes("request") && !tabs1.includes("usta") ? tabs1.flatMap((t) => (t === "request" ? ["request", "usta"] : [t])) : tabs1;
   // «Отчёт» — у всех, кому открыт «Журнал» (отчёт собирается из журнала)
   const tabs3 = tabs2.includes("log") && !tabs2.includes("report") ? [...tabs2, "report"] : tabs2;
-  const tabs = tabs3.filter((t) => t !== "notes"); // «Заметки» — не раздел, а окно как калькулятор (кнопка в шапке, Alt+Z)
-  return { id: r.id, label: r.label, base: r.base, tabs, perms, boss: r.base === "boss" || full };
+  const tabs4 = tabs3.filter((t) => t !== "notes"); // «Заметки» — не раздел, а окно как калькулятор (кнопка в шапке, Alt+Z)
+  const perechOnly = !(r.base === "boss" || full) && !!perms.perechOnly;
+  const tabs = perechOnly ? tabs4.filter((t) => PERECH_ONLY_TABS.includes(t)) : tabs4;
+  return { id: r.id, label: r.label, base: r.base, tabs: tabs.length ? tabs : perechOnly ? ["objects"] : tabs, perms, boss: r.base === "boss" || full, perechOnly };
 }
 let ROLE_LIST = ROLES; // для подписей ролей вне компонентов (журнал)
 const roleLabel = (r) => (ROLE_LIST.find((x) => x.id === r) || ROLES.find((x) => x.id === r) || {}).label || "—";
@@ -15134,7 +15140,6 @@ function AppInner() {
   // перечисление: галочка в «Объекты», «Товары», «Поставщики», «Новая заявка» — одна на все, запоминается на устройстве
   const [pmode, setPmode0] = useState(() => { try { return localStorage.getItem(PERECH_KEY) === "1"; } catch (e) { return false; } });
   const setPmode = (v) => { setPmode0(!!v); try { localStorage.setItem(PERECH_KEY, v ? "1" : "0"); } catch (e) {} };
-  const pWorld = useMemo(() => perechWorld(data, pmode), [data, pmode]);
   const cashWorld = useMemo(() => perechWorld(data, false), [data]);
   const [tab, setTab] = useState("dash");
   const [ustaNew, setUstaNew] = useState(0);
@@ -15148,6 +15153,11 @@ function AppInner() {
   ROLE_LIST = rolesList;
   const userPerms = useMemo(() => userPermsOf(data), [data.requests]);
   const acc = currentUser ? accessOf(currentUser, rolesList, userPerms) : { base: "boss", label: "", tabs: ROLES[1].tabs, perms: ALL_PERMS, boss: true };
+  // аккаунт «только перечисление»: всегда в мире перечисления, переключателя нет
+  const perechOnly = !!acc.perechOnly;
+  const pmodeE = perechOnly || pmode;
+  const setPmodeE = perechOnly ? null : setPmode;
+  const pWorld = useMemo(() => perechWorld(data, pmodeE), [data, pmodeE]);
   const role = acc.base;
   // проектировщик, у которого только «Расчёт отопления», входит без облачного пароля (дадут другие разделы — пароль спросится)
   // аккаунт Claude (ИИ вносит данные сам) — тоже без облачного пароля
@@ -16041,14 +16051,14 @@ function AppInner() {
           </button>)}
         </div>}
         {tab === "dash" && <Dashboard data={data} />}
-        {palette && <CommandPalette tabs={realTabs} objects={role === "designer" ? [] : data.objects || []} onTab={goTab} onObject={(id) => { setTab("objects"); setOpenId(id); }} onClose={() => setPalette(false)} />}
+        {palette && <CommandPalette tabs={realTabs} objects={role === "designer" ? [] : (perechOnly ? pWorld.objects : data.objects) || []} onTab={goTab} onObject={(id) => { setTab("objects"); setOpenId(id); }} onClose={() => setPalette(false)} />}
         {keysHelp && <KeysHelp tabs={allTabs} onClose={() => setKeysHelp(false)} />}
         {bnavCfg && <BnavCfg tabs={allTabs} value={bnavOwn} onClose={() => setBnavCfg(false)} onSave={(v) => { setBnavOwn(v); try { localStorage.setItem("te:bnav", JSON.stringify(v)); } catch (e) {} setBnavCfg(false); }} />}
         {cloudChange && <CloudChange user={currentUser} toast={toast} onClose={() => setCloudChange(false)} />}
-        {tab === "objects" && <ObjectsTab data={data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenId} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmode} setPmode={setPmode} debtsXl={canDebtsXl(currentUser)} />}
-        {tab === "request" && <RequestTabs data={pWorld} pmode={pmode} setPmode={setPmode} reload={reload} toast={toast} openObject={(id) => { setOpenId(id); setTab("objects"); }} />}
-        {tab === "products" && <ProductsTab data={pWorld} allProducts={data.products} pmode={pmode} setPmode={setPmode} reload={reload} toast={toast} />}
-        {tab === "suppliers" && <SuppliersTab data={{ ...pWorld, products: data.products }} pmode={pmode} setPmode={setPmode} reload={reload} toast={toast} fin={!!acc.perms.fin} />}
+        {tab === "objects" && <ObjectsTab data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenId} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
+        {tab === "request" && <RequestTabs data={pWorld} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} openObject={(id) => { setOpenId(id); setTab("objects"); }} />}
+        {tab === "products" && <ProductsTab data={pWorld} allProducts={data.products} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} />}
+        {tab === "suppliers" && <SuppliersTab data={{ ...pWorld, products: perechOnly ? pWorld.products : data.products }} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} fin={!!acc.perms.fin} />}
         {tab === "masters" && <MastersTab data={data} reload={reload} toast={toast} fin={true} canDel={!!acc.perms.del} openObject={(id) => { setOpenId(id); setTab("objects"); }} />}
         {tab === "wh" && <WarehouseTab data={cashWorld} reload={reload} toast={toast} readOnly={role === "driver"} openObject={(id) => { if (role === "driver") { setTab("delivery"); setOpenId(id); } else { setOpenId(id); setTab("objects"); } }} />}
         {tab === "delivery" && <DeliveryTab data={data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenId} />}
