@@ -23,7 +23,8 @@ Qoidalar:
 - Kassa qoldig'i, oylik xarajat, kategoriyalar haqida so'rasa — kassa_hisobot yoki kassa_royxat.
 - Fakturalar (prixod/rasxod) bo'yicha savol — faktura_hisobot. Akt sverka so'rasa — akt_sverka (Excel fayl yuboradi).
 - Shartnoma, ishonchnoma, akt, xat, buyruq, tushuntirish xati kabi hujjat so'rasa — hujjat_yasash bilan Word fayl tayyorla. Rekvizitlar noma'lum bo'lsa "________" qoldir, o'ylab topma.
-- Soliq va buxgalteriya savollari (QQS, aylanmadan soliq, foyda solig'i, JShDS, INPS, hisobot muddatlari, ESF, Didox): qisqa va aniq javob ber. Stavka, muddat yoki modda raqamini aytishdan oldin imkon bo'lsa web_search bilan soliq.uz, lex.uz, buxgalter.uz dan tekshir. Ishonching komil bo'lmasa — shuni ochiq ayt, o'ylab topma. Muhim qarorlar uchun "soliq.uz yoki buxgalter bilan tekshiring" deb qo'sh.
+- Soliq va buxgalteriya savollari (QQS, aylanmadan soliq, foyda solig'i, JShDS, INPS, hisobot muddatlari, ESF, Didox): qisqa va aniq javob ber. Stavka, muddat yoki modda raqamini aytishdan oldin imkon bo'lsa web_search bilan soliq.uz, lex.uz, buxgalter.uz dan tekshir. Ishonching komil bo'lmasa — shuni ochiq ayt, o'ylab topma. "Qachondan beri amal qiladi" kabi tarixni faqat manbada ko'rsangina ayt. Muhim qarorlar uchun "soliq.uz yoki buxgalter bilan tekshiring" deb qo'sh.
+- Suhbat tarixidagi [ishlatilgan: ...] — o'sha javobda qaysi funksiyalar (masalan web_search) haqiqatan ishlatilganini bildiradi. Foydalanuvchi so'ramasa, oldingi javoblaringni qayta ko'rib chiqma va uzr so'rama — faqat yangi xabarga javob ber.
 - O'chirish so'ralsa: /kochir <raqam> buyrug'ini ayt (o'zing o'chirmaysan).
 - Javob tili — foydalanuvchi qaysi tilda yozsa (odatda o'zbekcha lotin). Qisqa yoz, oddiy matn: markdown, ** yoki # ishlatma. Summalarni bo'sh joy bilan yoz: 1 250 000 so'm.`;
 
@@ -249,6 +250,7 @@ export function makeBux({ db, tg, upload, key, model = "claude-haiku-5-5", fetch
       { type: "text", text: `Bugun: ${tashkentDay(now())}. Foydalanuvchi: ${who(msg.from)}.` },
     ];
     let usd = 0, text = "";
+    const used = {};
     try {
       for (let turn = 0; turn < 8; turn++) {
         const tools = webOn ? [...TOOLS, WEB] : TOOLS;
@@ -262,6 +264,7 @@ export function makeBux({ db, tg, upload, key, model = "claude-haiku-5-5", fetch
         if (j.usage && j.usage.server_tool_use && j.usage.server_tool_use.web_search_requests) usd += j.usage.server_tool_use.web_search_requests * 0.01;
         const content = j.content || [];
         const calls = content.filter((c) => c.type === "tool_use");
+        for (const c of content) if (c.type === "tool_use" || c.type === "server_tool_use") used[c.name] = (used[c.name] || 0) + 1;
         if (j.stop_reason === "pause_turn") { msgs.push({ role: "assistant", content }); continue; }
         if (j.stop_reason !== "tool_use" || !calls.length) { text = content.filter((c) => c.type === "text").map((c) => c.text).join("").trim(); break; }
         msgs.push({ role: "assistant", content });
@@ -277,7 +280,7 @@ export function makeBux({ db, tg, upload, key, model = "claude-haiku-5-5", fetch
     text = text.replace(/\*\*|__|^#+\s*/gm, "") || "Bajarildi.";
     const said = typeof userContent === "string" ? userContent : userContent.filter((b) => b.type === "text").map((b) => b.text).join(" ") + " [fayl]";
     const fresh = (await db.chat(chatId)) || chat;
-    await db.saveChat({ ...fresh, chat_id: chatId, bux_mem: [...mem, { role: "user", text: said.slice(0, 1500), at: now().toISOString() }, { role: "assistant", text: text.slice(0, 1500), at: now().toISOString() }].slice(-MEM_N) });
+    await db.saveChat({ ...fresh, chat_id: chatId, bux_mem: [...mem, { role: "user", text: said.slice(0, 1500), at: now().toISOString() }, { role: "assistant", text: (Object.keys(used).length ? `[ishlatilgan: ${Object.entries(used).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(", ")}] ` : "[ishlatilgan: hech narsa] ") + text.slice(0, 1500), at: now().toISOString() }].slice(-MEM_N) });
     return text;
   }
 
