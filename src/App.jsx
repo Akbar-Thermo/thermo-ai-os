@@ -8694,14 +8694,40 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
       {impItems && <ObjectExcelImport products={products} suppliers={suppliers} onClose={() => setImpItems(false)} onSave={async (rows) => { if (batches.length) { setImpPick(rows); return; } if (await addManualItems(rows, false)) setImpItems(false); }} />}
       {impPick && <BatchPickDialog batches={batches} count={impPick.length} total={impPick.reduce((a, r) => a + parseNum(r.qty) * parseNum(r.price), 0)} busy={impBusy} onBack={() => setImpPick(null)}
         onPick={async (t) => { setImpBusy(true); const ok = await addManualItems(impPick, t); setImpBusy(false); setImpPick(null); if (ok) setImpItems(false); }} />}
-      {editOp && <EditOpModal op={editOp} suppliers={suppliers} isReturn={editOp.type === "return"} onClose={() => setEditOp(null)} onSave={async (patch) => {
-        const log = [...(editOp.edit_log || []), { at: new Date().toISOString(), before: { amount: editOp.amount, op_date: editOp.op_date, note: editOp.note, reason: editOp.reason } }];
+      {editOp && <EditOpModal op={editOp} suppliers={suppliers} products={products} fin={fin} isReturn={editOp.type === "return"}
+        extraRet={editOp.type === "return" && !editOp.voided && !!editOp.item_id && !(obj.items || []).some((i) => i.id === editOp.item_id)}
+        onClose={() => setEditOp(null)} onSave={async (patch0) => {
+        const { _whSupplier, ...patch } = patch0;
+        const log = [...(editOp.edit_log || []), { at: new Date().toISOString(), before: { amount: editOp.amount, qty: editOp.qty, supplier_id: editOp.supplier_id, op_date: editOp.op_date, note: editOp.note, reason: editOp.reason } }];
         const r = await db.from("finance_ops").update({ ...patch, edited: true, edit_log: log }).eq("id", editOp.id);
         if (r.error) return;
+        // товар не из объекта, лежит на Складе Thermo: количество на складе — на разницу; приход этого возврата — новое количество;
+        // поставщик строки склада — только если в строке нет другого товара (иначе поменялся бы чужой остаток)
+        let whNote = "";
+        if (patch.qty != null && !editOp.supplier_id) {
+          const dq = round2(patch.qty - (Number(editOp.qty) || 0));
+          const w = await whFind(editOp.product_id, editOp.product_name, editOp.size);
+          if (w.row) {
+            const upd = {};
+            if (dq) upd.qty = Math.max(0, round2((Number(w.row.qty) || 0) + dq));
+            const sameOnly = (Number(w.row.qty) || 0) <= (Number(editOp.qty) || 0) + 0.0001;
+            if (_whSupplier !== undefined && (_whSupplier || null) !== (w.row.supplier_id || null)) {
+              if (sameOnly) upd.supplier_id = _whSupplier || null; else whNote += " · поставщик на складе не изменён: в строке склада есть и другой такой товар";
+            }
+            if (Object.keys(upd).length) { const u = await db.from("warehouse").update(upd).eq("id", w.row.id); if (!u.error && dq) whNote += " · на складе " + (dq > 0 ? "+" : "") + fmt(dq); }
+          }
+          if (dq) {
+            const mv = (data.wh_moves || []).find((m) => m.dir === "in" && m.object_id === obj.id && (m.product_id || "") === (editOp.product_id || "") && Math.abs((Number(m.qty) || 0) - (Number(editOp.qty) || 0)) < 0.0001 && String(m.op_date || "").slice(0, 10) === String(editOp.op_date || editOp.created_at || "").slice(0, 10));
+            if (mv) await db.from("wh_moves").update({ qty: patch.qty }).eq("id", mv.id);
+            else await db.from("wh_moves").insert(cleanUuids({ product_id: editOp.product_id || null, name: editOp.product_name, qty: Math.abs(dq), dir: dq > 0 ? "in" : "out", object_id: obj.id, object_name: obj.name, op_date: today(), user: curUserName(), note: "изменён возврат" }));
+          }
+        }
         const pt = (o) => (isPayType(editOp.type) ? " (" + payText(o) + ")" : "");
-        await logAction("Изменена операция: " + opLabel(editOp.type), "object:" + obj.name, "было " + fmt(editOp.amount) + pt(editOp) + (patch.amount != null ? " → " + fmt(patch.amount) + pt({ ...editOp, ...patch }) : ""));
+        const supNm = (id) => (suppliers.find((x) => x.id === id) || {}).name || "—";
+        const xtra = patch.qty != null ? " · " + (editOp.product_name || "") + ": кол-во " + fmt(editOp.qty) + " → " + fmt(patch.qty) + (patch.supplier_id && patch.supplier_id !== editOp.supplier_id ? " · поставщик " + supNm(editOp.supplier_id) + " → " + supNm(patch.supplier_id) : "") : "";
+        await logAction("Изменена операция: " + opLabel(editOp.type), "object:" + obj.name, "было " + fmt(editOp.amount) + pt(editOp) + (patch.amount != null ? " → " + fmt(patch.amount) + pt({ ...editOp, ...patch }) : "") + xtra + whNote);
         await perechAfter("изменена операция");
-        setEditOp(null); await reload(); toast("Операция изменена (было и стало — в «Журнале»)");
+        setEditOp(null); await reload(); toast("Операция изменена (было и стало — в «Журнале»)" + whNote);
       }} />}
       {opForm && opForm.type === "return" && <ReturnForm obj={obj} ops={ops} products={products} suppliers={suppliers} fin={fin} onClose={() => setOpForm(null)} onSave={async (list) => {
         const rows = list.map(({ _toWh, _supplier, ...op }) => cleanUuids(op));
@@ -9409,7 +9435,16 @@ function AddItemsModal({ perechCat = false, draftKey = "", fin = true, products,
     </>
   );
 }
-function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null, objects = null }) {
+function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null, objects = null, extraRet = false, fin = true }) {
+  // возврат товара не из объекта (выбран в возврате из базы товаров): можно менять количество, цену продажи и поставщика;
+  // склад и долг поставщику пересчитываются при сохранении (ObjectDetail → editOp)
+  const q0 = Number(op.qty) || 0;
+  const [xq, setXq] = useState(String(q0 || ""));
+  const [xp, setXp] = useState(String(q0 ? round2((Number(op.amount) || 0) / q0) : 0));
+  const xProd = extraRet && products ? products.find((p) => p.id === op.product_id) : null;
+  const xCost = q0 && Number(op.cost_amount) > 0 ? (Number(op.cost_amount) || 0) / q0 : xProd ? Number(xProd.cost) || 0 : 0;
+  const toSupRet = extraRet && !!op.supplier_id; // товар ушёл поставщику (уменьшил его долг); иначе — на Склад Thermo
+  const [xs, setXs] = useState(op.supplier_id || (xProd && xProd.supplier_id) || "");
   // бонус мастеру: деньгами — со способом оплаты, предметом — название + цена
   const bonusItem = op.type === "bonus" && !!op.item_name;
   const bonusMoney = op.type === "bonus" && !op.item_name;
@@ -9424,8 +9459,15 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
   const [toClient, setToClient] = useState(op.size === EXP_CLIENT);
   return (
     <Modal title={"Редактировать: " + opName(op)} onClose={onClose} w={520}>
-      {isReturn && <p className="sm" style={{ color: "var(--warn)", marginBottom: 10 }}>⚠ У возврата можно изменить только дату, причину и комментарий. Количество/сумму меняйте так: удалите возврат и оформите новый — иначе разойдётся склад.</p>}
+      {isReturn && !extraRet && <p className="sm" style={{ color: "var(--warn)", marginBottom: 10 }}>⚠ У возврата можно изменить только дату, причину и комментарий. Количество/сумму меняйте так: удалите возврат и оформите новый — иначе разойдётся склад.</p>}
+      {extraRet && <p className="sm mut" style={{ marginBottom: 10 }}><b style={{ color: "var(--txt)" }}>{op.product_name}</b> — товар не из объекта. {toSupRet ? "Ушёл поставщику: при смене поставщика уменьшится долг другого поставщика." : "Лежит на Складе Thermo: количество на складе изменится вместе с возвратом."}</p>}
       <div className="grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+        {extraRet && <>
+          <Fld label={"Количество, " + (op.unit || "шт")}><input type="number" inputMode="decimal" className="inp" min={0} step="any" value={xq} onFocus={(e) => e.target.select()} onChange={(e) => setXq(e.target.value)} /></Fld>
+          <Fld label="Цена продажи за ед."><input type="number" inputMode="decimal" className="inp" min={0} step="any" value={xp} onFocus={(e) => e.target.select()} onChange={(e) => setXp(e.target.value)} /></Fld>
+          <Fld label={toSupRet ? "Поставщик (кому вернули)" : "Поставщик товара на складе"}><select className="inp" value={xs} onChange={(e) => setXs(e.target.value)}>{!toSupRet && <option value="">— не указан —</option>}{activeSuppliers(suppliers, xs).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Fld>
+          <div className="xs mut" style={{ alignSelf: "end", paddingBottom: 8 }}>Сумма возврата: <b style={{ color: "var(--txt)" }}>{fmt(round2((parseNum(xq) || 0) * (parseNum(xp) || 0)))}</b>{fin ? " · себестоимость: " + fmt(round2((parseNum(xq) || 0) * xCost)) : ""}</div>
+        </>}
         {bonusItem && products && <div style={{ gridColumn: "1/-1" }}><Fld label="Найти в товарах поставщиков (необязательно)">
           <ProductPicker closeOnPick products={products} suppliers={suppliers || []} placeholder="поиск товара: название, код, поставщик…"
             onPick={(p) => setV((x) => ({ ...x, item_name: p.name, amount: String(Number(p.cost) || retailOf(p) || x.amount) }))} />
@@ -9466,8 +9508,13 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
           if (objects && (op.type === "bonus" || op.type === "bonus_payment")) patch.object_id = v.object_id || null;
           if (usesPay) Object.assign(patch, payPatch(pay, op.type, false));
           if (isRefund(op) && usesPay) { patch.amount = -Math.abs(patch.amount); patch.pay_amount = -Math.abs(Number(patch.pay_amount) || 0); }
+          if (extraRet) {
+            const nq = round2(parseNum(xq) || 0), np = round2(parseNum(xp) || 0);
+            Object.assign(patch, { qty: nq, amount: round2(nq * np), cost_amount: round2(nq * xCost) });
+            if (toSupRet) patch.supplier_id = xs || op.supplier_id; else patch._whSupplier = xs || null;
+          }
           setBusy(true); await onSave(patch); setBusy(false);
-        }} disabled={busy || (usesPay ? !(payUsd(pay) > 0) : !isReturn && !(parseNum(v.amount) > 0)) || (bonusItem && !v.item_name.trim())}>{busy ? "Сохраняю…" : "Сохранить"}</button>
+        }} disabled={busy || (extraRet && !(parseNum(xq) > 0)) || (toSupRet && !xs) || (usesPay ? !(payUsd(pay) > 0) : !isReturn && !(parseNum(v.amount) > 0)) || (bonusItem && !v.item_name.trim())}>{busy ? "Сохраняю…" : "Сохранить"}</button>
       </div>
     </Modal>
   );
