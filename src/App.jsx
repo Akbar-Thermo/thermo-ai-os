@@ -638,7 +638,10 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 /* возврат: товары не из объекта (из базы товаров) */
 .ret-t tr.ret-xh td{background:var(--panel2);font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:8px 12px}
 .ret-t tr.ret-xh td .mut{text-transform:none;letter-spacing:0;font-weight:500}
-.ret-xm{display:flex;align-items:center;flex-wrap:wrap;gap:0 4px;margin-top:2px}
+.ret-xm{display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;margin-top:5px;font-weight:400}
+.ret-xf{display:inline-flex;align-items:center;gap:6px}
+.ret-xcost{color:var(--mut)}
+.ret-xcost b{color:var(--txt);font-family:var(--mono)}
 .ret-xm .ret-xprice{width:96px;height:26px;padding:2px 6px;font:600 var(--fs-xs) var(--mono);color:var(--txt)}
 .ret-xtag{color:var(--mut)}
 /* возврат на компьютере — во весь экран: список товаров занимает всю высоту между поиском и кнопками внизу */
@@ -8700,7 +8703,7 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
         await perechAfter("изменена операция");
         setEditOp(null); await reload(); toast("Операция изменена (было и стало — в «Журнале»)");
       }} />}
-      {opForm && opForm.type === "return" && <ReturnForm obj={obj} ops={ops} products={products} suppliers={suppliers} onClose={() => setOpForm(null)} onSave={async (list) => {
+      {opForm && opForm.type === "return" && <ReturnForm obj={obj} ops={ops} products={products} suppliers={suppliers} fin={fin} onClose={() => setOpForm(null)} onSave={async (list) => {
         const rows = list.map(({ _toWh, _supplier, ...op }) => cleanUuids(op));
         const r = await db.from("finance_ops").insert(rows);
         if (r.error) return; // ошибка уже показана на экране, окно остаётся открытым
@@ -9471,7 +9474,7 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
 }
 // возврат товара, которого нет в объекте (выбран в возврате из базы товаров) — пометка в операции
 const RET_EXTRA_NOTE = "Товар не из объекта (из базы товаров)";
-function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }) {
+function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClose, onSave }) {
   const items = obj.items || [];
   // под названием — как в поиске товаров: код · бренд · поставщик (у сложенной строки — все поставщики её позиций)
   const pById = useMemo(() => new Map((products || []).map((p) => [p.id, p])), [products]);
@@ -9570,8 +9573,11 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
   const [showAll, setShowAll] = useState(false);
   const toks = normPName(q).split(" ").filter(Boolean);
   const famAvail = new Set(rows.filter((r) => r.avail > 0).map((r) => r.fam)); // товар целиком наверх, если хоть что-то можно вернуть
+  const qWords = searchWords(q);
+  // позиции объекта ищутся так же: по названию позиции и по её товару в базе (код, бренд, поставщик…)
+  const rowText = (r) => prodSearchText({ ...(pById.get(r.item.product_id) || {}), name: [r.item.name, (pById.get(r.item.product_id) || {}).name].filter(Boolean).join(" "), code: r.item.code || (pById.get(r.item.product_id) || {}).code }, r.parts.map((pt) => supOf(pt.item)).join(" "));
   const view = rows.map((r, idx) => ({ r, idx }))
-    .filter(({ r }) => !toks.length || toks.every((t) => normPName(r.item.name + " " + (r.item.code || "")).includes(t)))
+    .filter(({ r }) => !qWords.length || qWords.every((w) => rowText(r).includes(w)))
     .sort((x, y) => ((famAvail.has(y.r.fam)) - (famAvail.has(x.r.fam))) || x.idx - y.idx);
   const hiddenCnt = anyAvail && !showAll ? view.filter(({ r }) => r.avail === 0 && r.ret === 0).length : 0;
   const shown = hiddenCnt ? view.filter(({ r }) => r.avail > 0 || r.ret > 0) : view;
@@ -9579,9 +9585,16 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
   const totalSum = rows.reduce((a, r) => a + r.ret * (r.item.price || 0), 0) + extrasOn.reduce((a, e) => a + e.qty * e.price, 0);
   const totalCnt = rows.filter((r) => r.ret > 0).length + extrasOn.length;
   // поиск в базе товаров: то, чего нет в объекте (от 2 букв)
-  const dbHitsAll = toks.length && normPName(q).length >= 2 ? (products || []).filter((p) => !objPids.has(p.id)
-    && toks.every((t) => normPName([p.name, p.code, p.brand, supN.get(p.supplier_id)].filter(Boolean).join(" ")).includes(t))).slice(0, 8) : [];
-  const dbHits = dbHitsAll;
+  // поиск в базе — как при добавлении товара в объект (ProductPicker): все слова в любом порядке, по названию,
+  // другим названиям, коду, артикулу, размеру, бренду, категории и поставщику, латиницей тоже; архив не показываем;
+  // порядок — как в «Товары»
+  const X_LIMIT = 40;
+  const dbIdx = useMemo(() => {
+    const sn = {}; (suppliers || []).forEach((x) => { sn[x.id] = x.name; });
+    return (products || []).filter((p) => !objPids.has(p.id) && p.status !== "archive").sort(productOrder).map((p) => ({ p, t: prodSearchText(p, sn[p.supplier_id]) }));
+  }, [products, suppliers, objPids]);
+  const dbFound = q.trim().length >= 2 ? dbIdx.filter((x) => qWords.every((w) => x.t.includes(w))) : [];
+  const dbHits = dbFound.slice(0, X_LIMIT).map((x) => x.p);
   // строки «из базы»: уже выбранные + найденные; выбранный при поиске товар остаётся на месте, пока поиск не изменится
   const dbIds = new Set(dbHits.map((p) => p.id));
   const xRows = [...extras.filter((e) => e.qty > 0 && !dbIds.has(e.p.id)).map((e) => ({ p: e.p, e })), ...dbHits.map((p) => ({ p, e: extras.find((x) => x.p.id === p.id) }))];
@@ -9681,8 +9694,11 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
               const sup = supN.get(p.supplier_id) || "", qn = e ? e.qty : 0;
               return (
                 <tr key={p.id} className={"ret-x" + (qn > 0 ? " on" : "")}>
-                  <td className="sm ret-name" style={{ fontWeight: 600 }}>{p.name}<div className="xs mut ret-xm">{[p.code, brandOf(p, sup), sup || "поставщик не указан"].filter(Boolean).map((x) => <span key={x}>{x} · </span>)}
-                    <input type="number" inputMode="decimal" className="inp no-spin ret-xprice" min={0} step="any" title="Цена продажи (возврата) за единицу" value={e ? e.ptxt : String(round2(Number(p.price) || 0))} onFocus={(ev) => ev.target.select()} onChange={(ev) => setExtraPrice(p, ev.target.value)} /> / {p.unit || "шт"}<span className="ret-xtag"> · не из объекта</span></div></td>
+                  <td className="sm ret-name" style={{ fontWeight: 600 }}>{p.name}<div className="xs mut">{[p.code, brandOf(p, sup), sup || "поставщик не указан"].filter(Boolean).join(" · ")} · <span className="ret-xtag">не из объекта</span></div>
+                    <div className="xs ret-xm">
+                      <label className="ret-xf"><span className="mut">цена продажи</span><input type="number" inputMode="decimal" className="inp no-spin ret-xprice" min={0} step="any" title="Цена продажи (возврата клиенту) за единицу — по ней уменьшится долг клиента" value={e ? e.ptxt : String(round2(Number(p.price) || 0))} onFocus={(ev) => ev.target.select()} onChange={(ev) => setExtraPrice(p, ev.target.value)} /><span className="mut">/ {p.unit || "шт"}</span></label>
+                      {fin && <span className="ret-xcost" title="Себестоимость из базы товаров — с ней товар придёт на Склад Thermo (или уменьшит долг поставщику)">себестоимость <b>{Number(p.cost) > 0 ? fmt(p.cost) : "не указана"}</b>{Number(p.cost) > 0 ? " / " + (p.unit || "шт") : ""}</span>}
+                    </div></td>
                   <td className="num mut ret-dk">—</td>
                   <td className="num mut ret-dk">—</td>
                   <td className="num mut ret-dk">—</td>
@@ -9696,6 +9712,7 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
                 </tr>
               );
             })}
+            {dbFound.length > X_LIMIT && <tr><td colSpan={6} className="mut xs" style={{ textAlign: "center", padding: 10 }}>В базе найдено {dbFound.length} — показаны первые {X_LIMIT}, уточните поиск</td></tr>}
           </tbody>
         </table>
         {hiddenCnt > 0 && <button type="button" className="btn xs ret-more" onClick={() => setShowAll(true)}>показать не отгруженные ({hiddenCnt})</button>}
