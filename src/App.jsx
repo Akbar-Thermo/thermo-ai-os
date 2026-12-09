@@ -462,15 +462,22 @@ html{scrollbar-width:none;-ms-overflow-style:none}html::-webkit-scrollbar,body::
 /* Меню слева, как в Supabase (компьютер): узкая полоса значков; наведение мыши — раскрывается поверх страницы с названиями.
    Выбранный раздел — синий; группы — через тонкую линию; «Настройки» — внизу. В шапке остаются поиск, аккаунт и инструменты. */
 .srail{display:none}
-.te.rail .srail{display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;width:52px;z-index:80;background:var(--panel);border-right:1px solid var(--line);padding:8px 7px 10px;overflow:hidden;transition:width .16s ease,box-shadow .16s ease}
-.te.rail .srail:hover,.te.rail .srail:has(:focus-visible){width:228px;box-shadow:10px 0 30px rgba(0,0,0,.12);overflow-y:auto}
+.te.rail .srail{display:flex;flex-direction:column;position:fixed;top:var(--hdr-h,62px);left:0;bottom:0;width:52px;z-index:49;background:var(--panel);border-right:1px solid var(--line);padding:8px 7px 10px;overflow:hidden;transition:width .16s ease,top .25s ease}
+/* как в Supabase: шапка с логотипом — во всю ширину, меню — под ней; шапка спряталась — меню до самого верха */
+.te.rail.hdr-off .srail,.te.rail:has(.hdr.hide-on-scroll) .srail{top:0}
+.te.rail .srail:hover,.te.rail .srail:has(:focus-visible){width:228px;overflow-y:auto}
+/* раскрытое меню не закрывает страницу — страница сдвигается вправо */
+.te.rail .body{transition:margin-left .16s ease}
+.te.rail:has(.srail:hover) .body,.te.rail:has(.srail :focus-visible) .body{margin-left:228px}
 .srail-logo{display:flex;align-items:center;gap:12px;height:38px;padding:0 6px;margin-bottom:6px;white-space:nowrap;font-weight:800;color:var(--txt);letter-spacing:.3px}
 .srail-logo i{font-style:normal;color:var(--brand)}
 .srail-mark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:6px;background:var(--txt);color:var(--panel);font-size:var(--fs-md);font-weight:800}
 .srail-mark i{margin-left:-1px}
 .srail-logo .srail-lbl{font-size:var(--fs-sm)}
 .srail-grp{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-top:1px solid var(--line)}
-.srail-grp:nth-child(2){border-top:0}
+.srail-grp:first-child{border-top:0}
+.srail-q{flex:none;width:18px;text-align:center;font-size:15px;line-height:1}
+.srail-it .srail-badge{position:absolute;top:2px;left:24px}
 .srail-grp.end{margin-top:auto}
 .srail-it{position:relative;display:flex;align-items:center;gap:12px;width:100%;height:36px;padding:0 10px;border:1px solid transparent;border-radius:6px;background:none;color:var(--mut);font:600 var(--fs-sm) var(--sans);cursor:pointer;white-space:nowrap;text-align:left}
 .srail-it svg{flex:none}
@@ -481,10 +488,11 @@ html{scrollbar-width:none;-ms-overflow-style:none}html::-webkit-scrollbar,body::
 .srail-lbl{opacity:0;transition:opacity .12s}
 .te.rail .srail:hover .srail-lbl,.te.rail .srail:has(:focus-visible) .srail-lbl{opacity:1}
 .srail-it .tab-n{position:absolute;top:2px;left:24px}
-.te.rail .hdr,.te.rail .body{margin-left:52px}
-.te.rail.hdr-off.fine .hdr{left:52px}
+.te.rail .body{margin-left:52px}
 .te.rail .hdr .tabs>.tab,.te.rail .hdr .tabs>.tab-grp{display:none}
-@media(min-width:821px){.te.rail .hdr .logo{display:none}}
+.te.rail.fine .hdr .hdr-user{margin-left:auto!important}
+.te.rail .hdr .npanel-btn,.te.rail .hdr .hdr-chat,.te.rail .hdr .hdr-calc,.te.rail .hdr .hdr-heat,.te.rail .hdr .hdr-keys,.te.rail .hdr .hdr-sec{display:none!important}
+
 .hdr-chk{display:flex;align-items:center;gap:6px;flex-basis:100%;font-size:var(--fs-sm);color:var(--hdr-txt);padding:8px 2px 2px}
 .hdr-hide{position:absolute;left:50%;transform:translateX(-50%);bottom:-15px;width:40px;height:14px;min-height:0!important;min-width:0!important;padding:0!important;font-size:10px!important;line-height:1;border-radius:0 0 var(--r-sm) var(--r-sm)!important;background:var(--hdr-bg)!important;border:1px solid var(--acc)!important;border-top:0!important;color:var(--hdr-mut)!important;z-index:2}
 .hdr-hide:hover{opacity:1}
@@ -15739,6 +15747,14 @@ function AppInner() {
   // компьютер (мышь): меню разделов — слева, как в Supabase (узкая полоса значков, при наведении раскрывается с названиями).
   // Скрытая шапка тогда выезжает сверху или справа: слева места нет — там меню
   const rail = finePtr;
+  // высота шапки — для меню слева (начинается под шапкой)
+  useEffect(() => {
+    if (!rail || typeof ResizeObserver === "undefined") return;
+    let ro = null, t = null;
+    const hook = () => { const el = hdrRef.current; if (!el) { t = setTimeout(hook, 300); return; } ro = new ResizeObserver(() => { try { document.documentElement.style.setProperty("--hdr-h", el.offsetHeight + "px"); } catch (e) {} }); ro.observe(el); };
+    hook();
+    return () => { clearTimeout(t); if (ro) ro.disconnect(); };
+  }, [rail]);
   const hdrSide = rail && hdrSideRaw === "l" ? "" : hdrSideRaw;
   const peekT = useRef(null);
   const hdrRef = useRef(null);
@@ -16082,10 +16098,22 @@ function AppInner() {
         </nav>;
       })()}
       {rail && <nav className="srail" aria-label={lang === "uz" ? "Bo'limlar" : "Разделы"}>
-        <div className="srail-logo" title="Thermo Engineering"><span className="srail-mark">T<i>•</i></span><span className="srail-lbl">THERMO<i>•</i>ENGINEERING</span></div>
-        {menuGroups.map((g, gi) => <div key={gi} className={"srail-grp" + (g.tabs.some((t) => t.id === "settings") ? " end" : "")} role="group" aria-label={g.title || undefined}>
+        {menuGroups.filter((g) => !g.tabs.some((t) => t.id === "settings")).map((g, gi) => <div key={gi} className="srail-grp" role="group" aria-label={g.title || undefined}>
           {g.tabs.map((t) => <button key={t.id} type="button" className={"srail-it" + (curSec.id === t.id ? " on" : "")} onClick={(e) => { e.currentTarget.blur(); openSec(t); }} title={secTitle(g, t)} aria-current={curSec.id === t.id ? "page" : undefined}>
             <Ic n={TAB_IC[t.id] || "dash"} s={18} /><span className="srail-lbl">{t.label}</span>{t.sub.includes("usta") && ustaNew > 0 && <span className="tab-n">{ustaNew}</span>}
+          </button>)}
+        </div>)}
+        {/* инструменты (раньше — кнопки в шапке): окна поверх раздела */}
+        <div className="srail-grp end" role="group" aria-label={lang === "uz" ? "Asboblar" : "Инструменты"}>
+          {heatWin && <button type="button" className={"srail-it" + (heatOpen ? " on" : "")} title="Расчёт отопления — окно на весь экран" onClick={(e) => { e.currentTarget.blur(); toggleHeat(true); }}><Ic n="flame" s={18} /><span className="srail-lbl">{TAB_LABELS.heat || "Расчёт отопления"}</span></button>}
+          <button type="button" className={"srail-it" + (notesOpen ? " on" : "")} title="Заметки: Alt два раза подряд (или левый + правый Alt)" onClick={(e) => { e.currentTarget.blur(); setNotesOpen((v) => !v); }}><Ic n="note" s={18} /><span className="srail-lbl">{lang === "uz" ? "Eslatmalar" : "Заметки"}</span></button>
+          <button type="button" className={"srail-it" + (chatOpen ? " on" : "")} title="Чат сотрудников" onClick={(e) => { e.currentTarget.blur(); chatOpen ? setChatOpen(false) : openChat(null); }}><Ic n="chat" s={18} /><span className="srail-lbl">{lang === "uz" ? "Chat" : "Чат"}</span>{team.unread.total > 0 && <span className="chat-badge srail-badge">{team.unread.total}</span>}</button>
+          {role !== "driver" && <button type="button" className={"srail-it" + (calcOpen ? " on" : "")} title="Калькулятор (Alt+X) — управление цифровой клавиатурой" onClick={(e) => { e.currentTarget.blur(); setCalcOpen((v) => !v); }}><Ic n="calc" s={18} /><span className="srail-lbl">{lang === "uz" ? "Kalkulyator" : "Калькулятор"}</span></button>}
+          <button type="button" className={"srail-it" + (keysHelp ? " on" : "")} title="Все сочетания клавиш (?)" onClick={(e) => { e.currentTarget.blur(); setKeysHelp(true); }}><b className="srail-q">?</b><span className="srail-lbl">{lang === "uz" ? "Klavishlar" : "Клавиши"}</span></button>
+        </div>
+        {menuGroups.filter((g) => g.tabs.some((t) => t.id === "settings")).map((g, gi) => <div key={"s" + gi} className="srail-grp" role="group" aria-label={g.title || undefined}>
+          {g.tabs.map((t) => <button key={t.id} type="button" className={"srail-it" + (curSec.id === t.id ? " on" : "")} onClick={(e) => { e.currentTarget.blur(); openSec(t); }} title={secTitle(g, t)} aria-current={curSec.id === t.id ? "page" : undefined}>
+            <Ic n={TAB_IC[t.id] || "dash"} s={18} /><span className="srail-lbl">{t.label}</span>
           </button>)}
         </div>)}
       </nav>}
