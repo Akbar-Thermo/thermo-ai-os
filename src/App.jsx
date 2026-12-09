@@ -635,6 +635,13 @@ table.t.ret-t tr.ret-fam>td:first-child{border-left:1px solid var(--mut)}
 table.t.ret-t tr.ret-fam>td:last-child{border-right:1px solid var(--mut)}
 table.t.ret-t tr.fam-top>td{border-top:1px solid var(--mut)}
 table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
+/* возврат на компьютере — во весь экран: список товаров занимает всю высоту между поиском и кнопками внизу */
+@media(min-width:701px){
+.modal-bg:has(.m-ret){padding:0;overflow:hidden}
+.modal.m-ret{max-width:none!important;width:100%;height:100dvh;border-radius:0;border:0;display:flex;flex-direction:column;padding:16px 24px 18px}
+.modal.m-ret>*{flex:none}
+.m-ret .ret-box{flex:1 1 auto;min-height:160px;max-height:none}
+}
 @media(max-width:700px){
 .modal-bg:has(.m-ret){padding:0}
 .modal.m-ret{max-width:none!important;min-height:100dvh;border-radius:0;border:0;padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px))}
