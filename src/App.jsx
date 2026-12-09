@@ -459,6 +459,32 @@ html{scrollbar-width:none;-ms-overflow-style:none}html::-webkit-scrollbar,body::
   .te.fine .burger{display:flex}
 }
 .menu-extra{display:none}
+/* Меню слева, как в Supabase (компьютер): узкая полоса значков; наведение мыши — раскрывается поверх страницы с названиями.
+   Выбранный раздел — синий; группы — через тонкую линию; «Настройки» — внизу. В шапке остаются поиск, аккаунт и инструменты. */
+.srail{display:none}
+.te.rail .srail{display:flex;flex-direction:column;position:fixed;top:0;left:0;bottom:0;width:52px;z-index:80;background:var(--panel);border-right:1px solid var(--line);padding:8px 7px 10px;overflow:hidden;transition:width .16s ease,box-shadow .16s ease}
+.te.rail .srail:hover,.te.rail .srail:has(:focus-visible){width:228px;box-shadow:10px 0 30px rgba(0,0,0,.12);overflow-y:auto}
+.srail-logo{display:flex;align-items:center;gap:12px;height:38px;padding:0 6px;margin-bottom:6px;white-space:nowrap;font-weight:800;color:var(--txt);letter-spacing:.3px}
+.srail-logo i{font-style:normal;color:var(--brand)}
+.srail-mark{flex:none;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:6px;background:var(--txt);color:var(--panel);font-size:var(--fs-md);font-weight:800}
+.srail-mark i{margin-left:-1px}
+.srail-logo .srail-lbl{font-size:var(--fs-sm)}
+.srail-grp{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-top:1px solid var(--line)}
+.srail-grp:nth-child(2){border-top:0}
+.srail-grp.end{margin-top:auto}
+.srail-it{position:relative;display:flex;align-items:center;gap:12px;width:100%;height:36px;padding:0 10px;border:1px solid transparent;border-radius:6px;background:none;color:var(--mut);font:600 var(--fs-sm) var(--sans);cursor:pointer;white-space:nowrap;text-align:left}
+.srail-it svg{flex:none}
+.srail-it:hover{background:var(--hover);color:var(--txt)}
+.srail-it:active{transform:translateY(1px)}
+.srail-it:focus-visible{outline:none;border-color:var(--mut)}
+.srail-it.on{background:var(--acc-tint);color:var(--acc)}
+.srail-lbl{opacity:0;transition:opacity .12s}
+.te.rail .srail:hover .srail-lbl,.te.rail .srail:has(:focus-visible) .srail-lbl{opacity:1}
+.srail-it .tab-n{position:absolute;top:2px;left:24px}
+.te.rail .hdr,.te.rail .body{margin-left:52px}
+.te.rail.hdr-off.fine .hdr{left:52px}
+.te.rail .hdr .tabs>.tab,.te.rail .hdr .tabs>.tab-grp{display:none}
+@media(min-width:821px){.te.rail .hdr .logo{display:none}}
 .hdr-chk{display:flex;align-items:center;gap:6px;flex-basis:100%;font-size:var(--fs-sm);color:var(--hdr-txt);padding:8px 2px 2px}
 .hdr-hide{position:absolute;left:50%;transform:translateX(-50%);bottom:-15px;width:40px;height:14px;min-height:0!important;min-width:0!important;padding:0!important;font-size:10px!important;line-height:1;border-radius:0 0 var(--r-sm) var(--r-sm)!important;background:var(--hdr-bg)!important;border:1px solid var(--acc)!important;border-top:0!important;color:var(--hdr-mut)!important;z-index:2}
 .hdr-hide:hover{opacity:1}
@@ -15704,12 +15730,16 @@ function AppInner() {
   const [hdrOff, setHdrOff] = useState(() => { try { return localStorage.getItem("te:hdroff") === "1"; } catch (e) { return false; } });
   const setHdrOffSave = (v) => { setHdrOff(v); setHdrPeek(false); try { if (v) localStorage.setItem("te:hdroff", "1"); else localStorage.removeItem("te:hdroff"); } catch (e) {} };
   // откуда выезжает скрытая панель: "" — сверху, "r" — справа, "l" — слева (в памяти: "1" — справа, как раньше; "l" — слева)
-  const [hdrSide, setHdrSide] = useState(() => { try { const v = localStorage.getItem("te:hdrside"); return v === "1" ? "r" : v === "l" ? "l" : ""; } catch (e) { return ""; } });
+  const [hdrSideRaw, setHdrSide] = useState(() => { try { const v = localStorage.getItem("te:hdrside"); return v === "1" ? "r" : v === "l" ? "l" : ""; } catch (e) { return ""; } });
   const setHdrSideSave = (v) => { setHdrSide(v); setHdrPeek(false); try { if (v) localStorage.setItem("te:hdrside", v === "l" ? "l" : "1"); else localStorage.removeItem("te:hdrside"); } catch (e) {} };
   const [hdrPeek, setHdrPeek] = useState(false);
   useFitKpiNums();
   // мышь (компьютер) — панель выезжает от края; на телефоне — кнопки 📝 🧮 ☰
   const finePtr = useMemo(() => { try { return window.matchMedia("(hover: hover) and (pointer: fine)").matches; } catch (e) { return true; } }, []);
+  // компьютер (мышь): меню разделов — слева, как в Supabase (узкая полоса значков, при наведении раскрывается с названиями).
+  // Скрытая шапка тогда выезжает сверху или справа: слева места нет — там меню
+  const rail = finePtr;
+  const hdrSide = rail && hdrSideRaw === "l" ? "" : hdrSideRaw;
   const peekT = useRef(null);
   const hdrRef = useRef(null);
   const peekRef = useRef(false);
@@ -15969,6 +15999,13 @@ function AppInner() {
     if (id0 === "heat" && heatWin) { toggleHeat(true); setMobileMenuOpen(false); return; } // окно, а не раздел
     const id = roleTabs.includes(id0) ? id0 : secTarget(id0); // пункт-раздел («Настройки» и т.п.) → его вкладка
     if (tab === id) { setOpenId(null); setTabNonce((n) => n + 1); } setTab(id); if (id !== "objects") setOpenId(null); setMobileMenuOpen(false); };
+  // пункт меню (сверху или слева): повторное нажатие на открытый раздел — назад к списку (из карточки объекта, мастера и т.п.)
+  const openSec = (t) => {
+    const to = curSec.id === t.id ? tab : secTarget(t.id);
+    if (tab === to) { setOpenId(null); setTabNonce((n) => n + 1); }
+    setTab(to); if (to !== "objects") setOpenId(null); setMobileMenuOpen(false); if (!finePtr) setHdrPeek(false);
+  };
+  const secTitle = (g, t) => (g.title ? g.title + " · " : "") + (t.sub.length > 1 ? t.sub.map((x) => SUB_LABELS[x] || TAB_LABELS[x] || TAB_NAMES[x]).join(", ") + " · " : "") + "Alt+" + (allTabs.indexOf(t) === 9 ? 0 : allTabs.indexOf(t) + 1);
   const kbRef = useRef({});
   kbRef.current = { allTabs, goTab, on: !!currentUser };
   useEffect(() => {
@@ -16022,7 +16059,7 @@ function AppInner() {
     onLogout={(note) => { (async () => { if (SECURE && sb) { try { await sb.rpc("te_logout"); } catch (e) {} } endSession(note); })(); }} />}{intro}</>;
   return (<>
     <PeopleCtx.Provider value={peopleCtx}>
-    <div className={"te" + (darkMode ? " dark" : "") + (isPhone() && !finePtr ? " phone" : "") + (finePtr ? " fine" : " touch") + (hdrOff ? " hdr-off" : "") + (hdrSide ? " side" : "") + (hdrSide === "l" ? " side-l" : "")}>
+    <div className={"te" + (darkMode ? " dark" : "") + (isPhone() && !finePtr ? " phone" : "") + (finePtr ? " fine" : " touch") + (hdrOff ? " hdr-off" : "") + (hdrSide ? " side" : "") + (hdrSide === "l" ? " side-l" : "") + (rail ? " rail" : "")}>
       <style>{CSS}</style>
       {accOpen && <AccSwitch cur={currentUser} onClose={() => setAccOpen(false)} onAdd={() => { setAccOpen(false); addAccount(); }} onLogout={() => { setAccOpen(false); doLogout(); }} />}
       {!finePtr && <button type="button" className={"mnav" + (hdrHidden && !hdrPeek ? " hide-on-scroll" : "")} title="Меню" aria-label="Меню" onClick={() => setHdrPeek(true)}><Ic n="menu" s={22} />{team.unread.total > 0 && <span className="chat-badge mnav-badge">{team.unread.total}</span>}</button>}
@@ -16044,6 +16081,14 @@ function AppInner() {
           <button type="button" className={"bnav-it" + (hdrPeek ? " on" : "")} onClick={() => setHdrPeek((v) => !v)}><Ic n="menu" s={20} /><span>{lang === "uz" ? "Menyu" : "Меню"}</span>{team.unread.total > 0 && <span className="chat-badge bnav-badge">{team.unread.total}</span>}</button>
         </nav>;
       })()}
+      {rail && <nav className="srail" aria-label={lang === "uz" ? "Bo'limlar" : "Разделы"}>
+        <div className="srail-logo" title="Thermo Engineering"><span className="srail-mark">T<i>•</i></span><span className="srail-lbl">THERMO<i>•</i>ENGINEERING</span></div>
+        {menuGroups.map((g, gi) => <div key={gi} className={"srail-grp" + (g.tabs.some((t) => t.id === "settings") ? " end" : "")} role="group" aria-label={g.title || undefined}>
+          {g.tabs.map((t) => <button key={t.id} type="button" className={"srail-it" + (curSec.id === t.id ? " on" : "")} onClick={(e) => { e.currentTarget.blur(); openSec(t); }} title={secTitle(g, t)} aria-current={curSec.id === t.id ? "page" : undefined}>
+            <Ic n={TAB_IC[t.id] || "dash"} s={18} /><span className="srail-lbl">{t.label}</span>{t.sub.includes("usta") && ustaNew > 0 && <span className="tab-n">{ustaNew}</span>}
+          </button>)}
+        </div>)}
+      </nav>}
       <div ref={hdrRef} className={"hdr" + (hdrHidden && finePtr && !hdrOff ? " hide-on-scroll" : "") + (hdrPeek ? " peek" : "")} onMouseLeave={hdrLeave} onMouseEnter={hdrEnter}>
         <div className="logo">THERMO<span>•</span>ENGINEERING</div>
         <button type="button" className="hdr-search" title="Поиск по всей программе: объекты, товары, поставщики, мастера, действия (Ctrl+K)" onClick={() => { setPalette(true); setMobileMenuOpen(false); if (!finePtr) setHdrPeek(false); }}><Ic n="search" /><span>{lang === "uz" ? "Qidiruv…" : "Поиск…"}</span><kbd>Ctrl K</kbd></button>
@@ -16056,12 +16101,7 @@ function AppInner() {
         <div className={"tabs" + (mobileMenuOpen ? " open" : "")}>
           {menuGroups.map((g, gi) => <React.Fragment key={gi}>
           {gi > 0 && menuGroups.length > 1 && <div className="tab-grp" role="presentation">{g.title}</div>}
-          {g.tabs.map((t) => <button key={t.id} className={"tab " + (curSec.id === t.id ? "on" : "")} onClick={() => {
-            // повторное нажатие на открытый раздел — назад к списку (из карточки объекта, мастера и т.п.) в той же вкладке
-            const to = curSec.id === t.id ? tab : secTarget(t.id);
-            if (tab === to) { setOpenId(null); setTabNonce((n) => n + 1); }
-            setTab(to); if (to !== "objects") setOpenId(null); setMobileMenuOpen(false); if (!finePtr) setHdrPeek(false);
-          }} title={(g.title ? g.title + " · " : "") + (t.sub.length > 1 ? t.sub.map((x) => SUB_LABELS[x] || TAB_LABELS[x] || TAB_NAMES[x]).join(", ") + " · " : "") + "Alt+" + (allTabs.indexOf(t) === 9 ? 0 : allTabs.indexOf(t) + 1)}>{TAB_IC[t.id] && <Ic n={TAB_IC[t.id]} />}<span>{t.label}</span>{t.sub.includes("usta") && ustaNew > 0 && <span className="tab-n">{ustaNew}</span>}</button>)}
+          {g.tabs.map((t) => <button key={t.id} className={"tab " + (curSec.id === t.id ? "on" : "")} onClick={() => openSec(t)} title={secTitle(g, t)}>{TAB_IC[t.id] && <Ic n={TAB_IC[t.id]} />}<span>{t.label}</span>{t.sub.includes("usta") && ustaNew > 0 && <span className="tab-n">{ustaNew}</span>}</button>)}
           </React.Fragment>)}
           <div className="menu-extra">
             <div style={{ marginRight: "auto" }}><AccMini inline cur={currentUser} role={lang === "uz" && ({ boss: "Rahbar", manager: "Menejer", driver: "Yetkazuvchi", designer: "Loyihachi", accountant: "Buxgalter" })[acc.id] || acc.label} onAdd={() => { setMobileMenuOpen(false); setHdrPeek(false); addAccount(); }} /></div>
@@ -16082,7 +16122,7 @@ function AppInner() {
         <button className="btn xs hdr-hide" title="Скрыть панель — будет выезжать, когда мышь у края экрана" onClick={() => { setHdrOffSave(true); setMobileMenuOpen(false); }}>⌃</button>
         <div className="hdr-sec hdr-sec-p" role="presentation">{lang === "uz" ? "Panel" : "Панель"}</div>
         <span className="hdr-side" title="Откуда выезжает панель, когда она скрыта">
-          <button type="button" className={hdrSide === "l" ? "on" : ""} onClick={() => setHdrSideSave("l")}>Слева</button>
+          {!rail && <button type="button" className={hdrSide === "l" ? "on" : ""} onClick={() => setHdrSideSave("l")}>Слева</button>}
           <button type="button" className={!hdrSide ? "on" : ""} onClick={() => setHdrSideSave("")}>Сверху</button>
           <button type="button" className={hdrSide === "r" ? "on" : ""} onClick={() => setHdrSideSave("r")}>Справа</button>
         </span>
