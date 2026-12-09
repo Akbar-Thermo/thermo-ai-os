@@ -13850,7 +13850,9 @@ function LogTab({ data, reload, toast, onBackup, onReport }) {
     .filter((l) => (!usr || l.user_name === usr))
     .filter((l) => (!onlyDel || trashOf(l)))
     .filter((l) => (!q || (l.action + " " + l.entity + " " + l.detail).toLowerCase().includes(q.toLowerCase())))
-    .sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
+    // время записи — ts, а если его нет (запись сделана в базе вручную) — created_at; без этого пустое время («null»)
+    // при сравнении строк оказывалось «новее» всех и запись висела первой
+    .sort((a, b) => String(b.ts || b.created_at || "").localeCompare(String(a.ts || a.created_at || "")));
   const fmtTs = (s) => { try { return new Date(s).toLocaleString("ru-RU"); } catch (e) { return s; } };
   return (
     <div>
@@ -13879,7 +13881,7 @@ function LogTab({ data, reload, toast, onBackup, onReport }) {
           <tbody>
             {(all ? rows : rows.slice(0, 300)).map((l) => (
               <tr key={l.id}>
-                <td className="xs mono mut">{fmtTs(l.ts)}</td>
+                <td className="xs mono mut">{fmtTs(l.ts || l.created_at)}</td>
                 <td className="sm" style={{ fontWeight: 600 }}>{l.user_name}</td>
                 <td><Badge c={l.role === "boss" ? "#ff707b" : "#fff"}>{l.role === "boss" ? "Рук." : l.role === "manager" ? "Менедж." : l.role === "driver" ? "Доставщ." : l.role === "designer" ? "Проект." : l.role === "accountant" ? "Бухг." : "—"}</Badge></td>
                 <td className="sm">{l.action}{(() => {
