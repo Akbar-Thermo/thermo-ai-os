@@ -638,15 +638,9 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 /* возврат: товары не из объекта (из базы товаров) */
 .ret-t tr.ret-xh td{background:var(--panel2);font-size:var(--fs-xs);font-weight:700;text-transform:uppercase;letter-spacing:.4px;padding:8px 12px}
 .ret-t tr.ret-xh td .mut{text-transform:none;letter-spacing:0;font-weight:500}
-.ret-xp{display:flex;align-items:center;gap:6px;margin-top:5px;font-weight:400}
-.ret-xp .inp{width:110px;height:30px;padding:4px 8px}
-.ret-db{border-top:1px solid var(--line);padding:8px}
-.ret-db-h{padding:2px 4px 6px}
-.ret-db-it{display:flex;align-items:baseline;gap:10px;width:100%;text-align:left;padding:8px 10px;border:1px solid transparent;border-radius:6px;background:none;color:var(--txt);cursor:pointer;flex-wrap:wrap}
-.ret-db-it:hover{background:var(--hover);border-color:var(--line)}
-.ret-db-it:active{transform:translateY(1px)}
-.ret-db-n{font-weight:600;font-size:var(--fs-sm)}
-.ret-db-add{margin-left:auto;font-size:var(--fs-xs);font-weight:700;color:var(--acc)}
+.ret-xm{display:flex;align-items:center;flex-wrap:wrap;gap:0 4px;margin-top:2px}
+.ret-xm .ret-xprice{width:96px;height:26px;padding:2px 6px;font:600 var(--fs-xs) var(--mono);color:var(--txt)}
+.ret-xtag{color:var(--mut)}
 /* возврат на компьютере — во весь экран: список товаров занимает всю высоту между поиском и кнопками внизу */
 @media(min-width:701px){
 .modal-bg:has(.m-ret){padding:0;overflow:hidden}
@@ -9540,11 +9534,12 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
     const qn = Number(e.qty) > 0 ? round2(Number(e.qty)) : 0, pr = Number(e.price) >= 0 ? round2(Number(e.price)) : round2(Number(p.price) || 0);
     return { k: uuid(), p, qty: qn, txt: qn ? String(qn) : "", price: pr, ptxt: String(pr) };
   }).filter(Boolean));
-  const addExtra = (p) => setExtras((ex) => (ex.some((e) => e.p.id === p.id) ? ex : [...ex, { k: uuid(), p, qty: 1, txt: "1", price: round2(Number(p.price) || 0), ptxt: String(round2(Number(p.price) || 0)) }]));
-  const setExtra = (k, patch) => setExtras((ex) => ex.map((e) => (e.k === k ? { ...e, ...patch } : e)));
-  const setExtraQty = (k, val) => { const t = String(val ?? "").replace(",", "."), n = parseNum(t); setExtra(k, { txt: t, qty: t.trim() !== "" && n > 0 ? round2(n) : 0 }); };
-  const setExtraPrice = (k, val) => { const t = String(val ?? "").replace(",", "."), n = parseNum(t); setExtra(k, { ptxt: t, price: n >= 0 ? round2(n) : 0 }); };
-  const dropExtra = (k) => setExtras((ex) => ex.filter((e) => e.k !== k));
+  // выбор — как у позиций объекта: ввели количество в «Вернуть» — товар в возврате; цена продажи правится в той же строке
+  const newExtra = (p) => { const pr = round2(Number(p.price) || 0); return { k: uuid(), p, qty: 0, txt: "", price: pr, ptxt: String(pr) }; };
+  const setExtra = (p, patch) => setExtras((ex) => (ex.some((e) => e.p.id === p.id) ? ex.map((e) => (e.p.id === p.id ? { ...e, ...patch } : e)) : [...ex, { ...newExtra(p), ...patch }]));
+  const setExtraQty = (p, val) => { const t = String(val ?? "").replace(",", "."), n = parseNum(t); setExtra(p, { txt: t, qty: t.trim() !== "" && n > 0 ? round2(n) : 0 }); };
+  const setExtraPrice = (p, val) => { const t = String(val ?? "").replace(",", "."), n = parseNum(t); setExtra(p, { ptxt: t, price: n >= 0 ? round2(n) : 0 }); };
+  const dropExtra = (p) => setExtras((ex) => ex.filter((e) => e.p.id !== p.id));
   const restored = !!draft && (rows.some((r) => r.ret > 0) || extras.length > 0);
   const [reason, setReason] = useState(() => (restored && draft.reason) || "");
   const [opDate, setOpDate] = useState(() => (restored && draft.opDate) || today());
@@ -9584,8 +9579,12 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
   const totalSum = rows.reduce((a, r) => a + r.ret * (r.item.price || 0), 0) + extrasOn.reduce((a, e) => a + e.qty * e.price, 0);
   const totalCnt = rows.filter((r) => r.ret > 0).length + extrasOn.length;
   // поиск в базе товаров: то, чего нет в объекте (от 2 букв)
-  const dbHits = toks.length && normPName(q).length >= 2 ? (products || []).filter((p) => !objPids.has(p.id) && !extras.some((e) => e.p.id === p.id)
+  const dbHitsAll = toks.length && normPName(q).length >= 2 ? (products || []).filter((p) => !objPids.has(p.id)
     && toks.every((t) => normPName([p.name, p.code, p.brand, supN.get(p.supplier_id)].filter(Boolean).join(" ")).includes(t))).slice(0, 8) : [];
+  const dbHits = dbHitsAll;
+  // строки «из базы»: уже выбранные + найденные; выбранный при поиске товар остаётся на месте, пока поиск не изменится
+  const dbIds = new Set(dbHits.map((p) => p.id));
+  const xRows = [...extras.filter((e) => e.qty > 0 && !dbIds.has(e.p.id)).map((e) => ({ p: e.p, e })), ...dbHits.map((p) => ({ p, e: extras.find((x) => x.p.id === p.id) }))];
   const batch = uuid();
   const noSup = rows.filter((r) => r.ret > 0 && r.parts.some((pt) => pt.avail > 0 && !pt.item.supplier_id)).length + extrasOn.filter((e) => !e.p.supplier_id).length;
   const [busy, setBusy] = useState(false);
@@ -9676,39 +9675,29 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
               );
             })}
             {!rows.length && !extras.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 20 }}>В объекте нет материалов — товар из базы можно найти через поиск выше</td></tr>}
-            {rows.length > 0 && !view.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 20 }}>В объекте не найдено{dbHits.length ? " — есть в базе товаров (ниже)" : ""}</td></tr>}
-            {extras.length > 0 && <tr className="ret-xh"><td colSpan={6}>Не из объекта — из базы товаров <span className="mut">· возврат по указанной цене · себестоимость и поставщик — из базы</span></td></tr>}
-            {extras.map((e) => {
-              const p = e.p, sup = supN.get(p.supplier_id) || "";
+            {rows.length > 0 && !view.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 14 }}>В объекте не найдено{dbHits.length ? " — есть в базе товаров (ниже)" : " · в базе товаров тоже нет"}</td></tr>}
+            {xRows.length > 0 && <tr className="ret-xh"><td colSpan={6}>Из базы товаров — в объекте нет <span className="mut">· введите количество в «Вернуть»; цена продажи — в строке; себестоимость и поставщик — из базы</span></td></tr>}
+            {xRows.map(({ p, e }) => {
+              const sup = supN.get(p.supplier_id) || "", qn = e ? e.qty : 0;
               return (
-                <tr key={e.k} className={"ret-x" + (e.qty > 0 ? " on" : "")}>
-                  <td className="sm ret-name" style={{ fontWeight: 600 }}>{p.name}<div className="xs mut">{[p.code, brandOf(p, sup), sup || "поставщик не указан"].filter(Boolean).join(" · ")}</div>
-                    <div className="ret-xp"><span className="xs mut">цена возврата</span><input type="number" inputMode="decimal" className="inp no-spin" min={0} step="any" value={e.ptxt} onFocus={(ev) => ev.target.select()} onChange={(ev) => setExtraPrice(e.k, ev.target.value)} /><span className="xs mut">/ {p.unit || "шт"}</span></div></td>
+                <tr key={p.id} className={"ret-x" + (qn > 0 ? " on" : "")}>
+                  <td className="sm ret-name" style={{ fontWeight: 600 }}>{p.name}<div className="xs mut ret-xm">{[p.code, brandOf(p, sup), sup || "поставщик не указан"].filter(Boolean).map((x) => <span key={x}>{x} · </span>)}
+                    <input type="number" inputMode="decimal" className="inp no-spin ret-xprice" min={0} step="any" title="Цена продажи (возврата) за единицу" value={e ? e.ptxt : String(round2(Number(p.price) || 0))} onFocus={(ev) => ev.target.select()} onChange={(ev) => setExtraPrice(p, ev.target.value)} /> / {p.unit || "шт"}<span className="ret-xtag"> · не из объекта</span></div></td>
                   <td className="num mut ret-dk">—</td>
                   <td className="num mut ret-dk">—</td>
                   <td className="num mut ret-dk">—</td>
                   <td className="ret-q"><div className="ret-step">
-                    <button type="button" className="btn xs" tabIndex={-1} disabled={!e.qty} onClick={() => setExtraQty(e.k, String(Math.max(0, round2(e.qty - 1))))}>−</button>
-                    <input type="number" inputMode="decimal" className="inp no-spin" min={0} step="any" value={e.txt} placeholder="0" onFocus={(ev) => ev.target.select()} onChange={(ev) => setExtraQty(e.k, ev.target.value)} />
-                    <button type="button" className="btn xs" tabIndex={-1} onClick={() => setExtraQty(e.k, String(round2(e.qty + 1)))}>+</button>
-                    <button type="button" className="btn xs ret-all" tabIndex={-1} title="Убрать из возврата" onClick={() => dropExtra(e.k)}>✕</button>
+                    <button type="button" className="btn xs" tabIndex={-1} disabled={!qn} onClick={() => setExtraQty(p, String(Math.max(0, round2(qn - 1))))}>−</button>
+                    <input type="number" inputMode="decimal" className="inp no-spin" min={0} step="any" value={e ? e.txt : ""} placeholder="0" onFocus={(ev) => ev.target.select()} onChange={(ev) => setExtraQty(p, ev.target.value)} />
+                    <button type="button" className="btn xs" tabIndex={-1} onClick={() => setExtraQty(p, String(round2(qn + 1)))}>+</button>
+                    {qn > 0 && <button type="button" className="btn xs ret-all" tabIndex={-1} title="Убрать из возврата" onClick={() => dropExtra(p)}>✕</button>}
                   </div></td>
-                  <td className="num ret-sum" style={{ fontWeight: 700 }}>{fmt(e.qty * e.price)}</td>
+                  <td className="num ret-sum" style={{ fontWeight: 700 }}>{fmt(qn * (e ? e.price : Number(p.price) || 0))}</td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-        {dbHits.length > 0 && <div className="ret-db">
-          <div className="xs mut ret-db-h">В базе товаров (в объекте нет) — нажмите, чтобы добавить в возврат:</div>
-          {dbHits.map((p) => { const sup = supN.get(p.supplier_id) || ""; return (
-            <button key={p.id} type="button" className="ret-db-it" onClick={() => { addExtra(p); setQ(""); }}>
-              <span className="ret-db-n">{p.name}</span>
-              <span className="xs mut mono">{[p.code, brandOf(p, sup), sup, fmt(p.price || 0) + " / " + (p.unit || "шт")].filter(Boolean).join(" · ")}</span>
-              <span className="ret-db-add">+ в возврат</span>
-            </button>
-          ); })}
-        </div>}
         {hiddenCnt > 0 && <button type="button" className="btn xs ret-more" onClick={() => setShowAll(true)}>показать не отгруженные ({hiddenCnt})</button>}
       </div>
       <div className="card sect" style={{ padding: 10, marginBottom: 12 }}>
