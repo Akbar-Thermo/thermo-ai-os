@@ -8634,7 +8634,7 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
         await perechAfter("изменена операция");
         setEditOp(null); await reload(); toast("Операция изменена (было и стало — в «Журнале»)");
       }} />}
-      {opForm && opForm.type === "return" && <ReturnForm obj={obj} ops={ops} onClose={() => setOpForm(null)} onSave={async (list) => {
+      {opForm && opForm.type === "return" && <ReturnForm obj={obj} ops={ops} products={products} suppliers={suppliers} onClose={() => setOpForm(null)} onSave={async (list) => {
         const rows = list.map(({ _toWh, _supplier, ...op }) => cleanUuids(op));
         const r = await db.from("finance_ops").insert(rows);
         if (r.error) return; // ошибка уже показана на экране, окно остаётся открытым
@@ -9403,8 +9403,16 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
     </Modal>
   );
 }
-function ReturnForm({ obj, ops, onClose, onSave }) {
+function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }) {
   const items = obj.items || [];
+  // под названием — как в поиске товаров: код · бренд · поставщик (у сложенной строки — все поставщики её позиций)
+  const pById = useMemo(() => new Map((products || []).map((p) => [p.id, p])), [products]);
+  const supN = useMemo(() => new Map((suppliers || []).map((x) => [x.id, x.name])), [suppliers]);
+  const metaOf = (r) => {
+    const p = pById.get(r.item.product_id);
+    const sups = [...new Set(r.parts.map((pt) => (pt.item.from_warehouse ? "Склад Thermo" : supN.get(pt.item.supplier_id || (p && p.supplier_id)))).filter(Boolean))];
+    return [p && p.code, brandOf(p, sups[0]), sups.join(" + ")].filter(Boolean).join(" · ");
+  };
   // уже возвращено: по позиции (item_id); старые операции без item_id — по товару (product_id), считаются один раз на группу
   const retById = {}, retLegacy = {};
   ops.filter((o) => o.type === "return" && !o.voided).forEach((o) => {
@@ -9530,7 +9538,7 @@ function ReturnForm({ obj, ops, onClose, onSave }) {
           <tbody>
             {shown.map(({ r, idx: i }) => (
               <tr key={r.key} className={r.ret > 0 ? "on" : ""} style={{ background: r.ret > 0 ? "var(--acc-tint)" : "none", opacity: r.avail === 0 ? 0.45 : 1 }}>
-                <td className="sm ret-name" style={{ fontWeight: 600 }}>{r.item.name}<div className="xs mut">{fmt(r.item.price)} / {r.item.unit}{r.notShipped && <span style={{ color: "var(--warn)" }}> · не отгружено</span>}{r.parts.length > 1 && <span title="Этот товар в объекте несколькими строками (разные поставки или склад и поставщик) — здесь показан общим количеством"> · {r.parts.length} {r.parts.length < 5 ? "строки" : "строк"} в объекте, сложено</span>}{r.partShipped && <span style={{ color: "var(--warn)" }}> · часть не отгружена</span>}<span className="ret-ph"> · в объекте {fmt(r.item.qty)}{r.done ? ", уже возвр. " + fmt(r.done) : ""} · можно вернуть <b>{fmt(r.avail)}</b></span></div></td>
+                <td className="sm ret-name" style={{ fontWeight: 600 }}>{r.item.name}<div className="xs mut">{metaOf(r) && <span className="mono">{metaOf(r)} · </span>}{fmt(r.item.price)} / {r.item.unit}{r.notShipped && <span style={{ color: "var(--warn)" }}> · не отгружено</span>}{r.parts.length > 1 && <span title="Этот товар в объекте несколькими строками (разные поставки или склад и поставщик) — здесь показан общим количеством"> · {r.parts.length} {r.parts.length < 5 ? "строки" : "строк"} в объекте, сложено</span>}{r.partShipped && <span style={{ color: "var(--warn)" }}> · часть не отгружена</span>}<span className="ret-ph"> · в объекте {fmt(r.item.qty)}{r.done ? ", уже возвр. " + fmt(r.done) : ""} · можно вернуть <b>{fmt(r.avail)}</b></span></div></td>
                 <td className="num ret-dk">{r.item.qty}</td>
                 <td className="num mut ret-dk">{r.done}</td>
                 <td className="num ret-dk">{r.avail}</td>
