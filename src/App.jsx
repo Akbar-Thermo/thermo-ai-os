@@ -592,6 +592,15 @@ table.t tr:hover td{background:var(--hover)}
 .ret-box{overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm);margin-bottom:14px;max-height:340px}
 .ret-step{display:flex;gap:4px;align-items:center}.ret-step .inp{width:64px;text-align:center;padding-left:4px;padding-right:4px}
 .ret-ph{display:none}.ret-more{display:block;margin:8px auto}
+/* возврат: название целиком (переносится), под ним — поставки мелким шрифтом; один товар с разными ценами — общая рамка */
+.ret-t td.ret-name{white-space:normal;overflow-wrap:anywhere;min-width:220px}
+.ret-src{font-size:var(--fs-xs);color:var(--mut);font-weight:400;line-height:1.35;margin-top:3px}
+.ret-fam-tag{font-size:var(--fs-xs);color:var(--mut);font-weight:600;margin-bottom:3px}
+table.t.ret-t tr.ret-fam:not(.on)>td{background:var(--panel2)}
+table.t.ret-t tr.ret-fam>td:first-child{border-left:1px solid var(--mut)}
+table.t.ret-t tr.ret-fam>td:last-child{border-right:1px solid var(--mut)}
+table.t.ret-t tr.fam-top>td{border-top:1px solid var(--mut)}
+table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 @media(max-width:700px){
 .modal-bg:has(.m-ret){padding:0}
 .modal.m-ret{max-width:none!important;min-height:100dvh;border-radius:0;border:0;padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px))}
@@ -600,7 +609,11 @@ table.t tr:hover td{background:var(--hover)}
 .m-ret .ret-t thead,.m-ret .ret-t .ret-dk,.m-ret .ret-dk2{display:none}
 .m-ret .ret-t tr{display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
 .m-ret .ret-t td{border:0;padding:0;background:transparent!important}
-.m-ret .ret-t td.ret-name{grid-column:1/-1;font-size:var(--fs-md)}
+.m-ret .ret-t td.ret-name{grid-column:1/-1;font-size:var(--fs-md);min-width:0}
+.m-ret table.t.ret-t tr>td{border:0!important}
+.m-ret .ret-t tr.ret-fam{border-left:1px solid var(--mut);border-right:1px solid var(--mut);padding:10px 8px;background:var(--panel2)}
+.m-ret .ret-t tr.ret-fam.fam-top{border-top:1px solid var(--mut);border-radius:8px 8px 0 0;margin-top:6px}
+.m-ret .ret-t tr.ret-fam.fam-bot{border-bottom:1px solid var(--mut);border-radius:0 0 8px 8px;margin-bottom:6px}
 .m-ret .ret-ph{display:inline}
 .m-ret .ret-step .btn{min-width:44px;height:44px;font-size:var(--fs-2xl);font-weight:700}
 .m-ret .ret-step .btn.ret-all{font-size:var(--fs-sm);min-width:52px}
@@ -9408,11 +9421,8 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
   // под названием — как в поиске товаров: код · бренд · поставщик (у сложенной строки — все поставщики её позиций)
   const pById = useMemo(() => new Map((products || []).map((p) => [p.id, p])), [products]);
   const supN = useMemo(() => new Map((suppliers || []).map((x) => [x.id, x.name])), [suppliers]);
-  const metaOf = (r) => {
-    const p = pById.get(r.item.product_id);
-    const sups = [...new Set(r.parts.map((pt) => (pt.item.from_warehouse ? "Склад Thermo" : supN.get(pt.item.supplier_id || (p && p.supplier_id)))).filter(Boolean))];
-    return [p && p.code, brandOf(p, sups[0]), sups.join(" + ")].filter(Boolean).join(" · ");
-  };
+  const supOf = (it) => { const p = pById.get(it.product_id); return it.from_warehouse ? "Склад Thermo" : supN.get(it.supplier_id || (p && p.supplier_id)) || ""; };
+  const metaOf = (r) => { const p = pById.get(r.item.product_id); return [p && p.code, brandOf(p, supOf(r.parts[0].item))].filter(Boolean).join(" · "); };
   // уже возвращено: по позиции (item_id); старые операции без item_id — по товару (product_id), считаются один раз на группу
   const retById = {}, retLegacy = {};
   ops.filter((o) => o.type === "return" && !o.voided).forEach((o) => {
@@ -9426,14 +9436,27 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
   const [draft] = useState(() => { try { const d = JSON.parse(localStorage.getItem(dKey) || "null"); return d && d.ret ? d : null; } catch (e) { return null; } });
   const [rows, setRows] = useState(() => {
     const groups = [], at = new Map();
+    // «один товар»: та же позиция базы или то же название (+ та же единица) — в какой бы поставке ни был;
+    // с одной ценой — одна строка, с разными ценами — соседние строки в общей рамке
+    const famByName = new Map(), famByPid = new Map(), famOrder = new Map();
+    const famOf = (i) => {
+      const u = i.unit || "", nk = normPName(i.name) + "|" + u, pk = i.product_id ? i.product_id + "|" + u : "";
+      const f = (pk && famByPid.get(pk)) || famByName.get(nk) || nk;
+      if (pk && !famByPid.has(pk)) famByPid.set(pk, f);
+      if (!famByName.has(nk)) famByName.set(nk, f);
+      if (!famOrder.has(f)) famOrder.set(f, famOrder.size);
+      return f;
+    };
     items.forEach((i) => {
-      const key = [i.product_id || "n:" + normPName(i.name), i.unit || "", round2(Number(i.price) || 0)].join("|");
+      const fam = famOf(i);
+      const key = fam + "|" + round2(Number(i.price) || 0);
       let g = at.get(key);
-      if (!g) { g = { key, item: i, parts: [] }; at.set(key, g); groups.push(g); }
+      if (!g) { g = { key, fam, item: i, parts: [] }; at.set(key, g); groups.push(g); }
       // неотгруженный товар клиенту не выдан — вернуть его нельзя (товар со склада, ещё не списанный, — тоже)
       const given = isShipped(i) && !i.wh_pending;
       g.parts.push({ item: i, given, done: retById[i.id] || 0 });
     });
+    groups.sort((a, b) => famOrder.get(a.fam) - famOrder.get(b.fam)); // одинаковый товар — подряд
     return groups.map((g) => {
       let legacy = (g.item.product_id && retLegacy[g.item.product_id]) || 0;
       g.parts.forEach((pt) => { const take = Math.min(legacy, Math.max(0, pt.item.qty - pt.done)); pt.done = round2(pt.done + take); legacy = round2(legacy - take); });
@@ -9444,7 +9467,7 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
       const notShipped = g.parts.every((pt) => !pt.given);
       const partShipped = !notShipped && g.parts.some((pt) => !pt.given);
       const dv = draft ? Math.min(avail, round2(parseNum(String(draft.ret[g.key] || "").replace(",", ".")) || 0)) : 0;
-      return { key: g.key, item: { ...g.item, qty }, parts: g.parts, done, avail, ret: dv > 0 ? dv : 0, txt: dv > 0 ? String(dv) : "", notShipped, partShipped };
+      return { key: g.key, fam: g.fam, item: { ...g.item, qty }, parts: g.parts, done, avail, ret: dv > 0 ? dv : 0, txt: dv > 0 ? String(dv) : "", notShipped, partShipped };
     });
   });
   const restored = !!draft && rows.some((r) => r.ret > 0);
@@ -9475,9 +9498,10 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
   const anyAvail = rows.some((r) => r.avail > 0);
   const [showAll, setShowAll] = useState(false);
   const toks = normPName(q).split(" ").filter(Boolean);
+  const famAvail = new Set(rows.filter((r) => r.avail > 0).map((r) => r.fam)); // товар целиком наверх, если хоть что-то можно вернуть
   const view = rows.map((r, idx) => ({ r, idx }))
     .filter(({ r }) => !toks.length || toks.every((t) => normPName(r.item.name + " " + (r.item.code || "")).includes(t)))
-    .sort((x, y) => (y.r.avail > 0) - (x.r.avail > 0));
+    .sort((x, y) => ((famAvail.has(y.r.fam)) - (famAvail.has(x.r.fam))) || x.idx - y.idx);
   const hiddenCnt = anyAvail && !showAll ? view.filter(({ r }) => r.avail === 0 && r.ret === 0).length : 0;
   const shown = hiddenCnt ? view.filter(({ r }) => r.avail > 0 || r.ret > 0) : view;
   const totalSum = rows.reduce((a, r) => a + r.ret * (r.item.price || 0), 0);
@@ -9536,9 +9560,16 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
         <table className="t ret-t">
           <thead><tr><th>Товар</th><th style={{textAlign:"right"}}>В объекте</th><th style={{textAlign:"right"}}>Уже возвр.</th><th style={{textAlign:"right"}}>Доступно</th><th style={{width:150}}>Вернуть</th><th style={{textAlign:"right"}}>Сумма</th></tr></thead>
           <tbody>
-            {shown.map(({ r, idx: i }) => (
-              <tr key={r.key} className={r.ret > 0 ? "on" : ""} style={{ background: r.ret > 0 ? "var(--acc-tint)" : "none", opacity: r.avail === 0 ? 0.45 : 1 }}>
-                <td className="sm ret-name" style={{ fontWeight: 600 }}>{r.item.name}<div className="xs mut">{metaOf(r) && <span className="mono">{metaOf(r)} · </span>}{fmt(r.item.price)} / {r.item.unit}{r.notShipped && <span style={{ color: "var(--warn)" }}> · не отгружено</span>}{r.parts.length > 1 && <span title="Этот товар в объекте несколькими строками (разные поставки или склад и поставщик) — здесь показан общим количеством"> · {r.parts.length} {r.parts.length < 5 ? "строки" : "строк"} в объекте, сложено</span>}{r.partShipped && <span style={{ color: "var(--warn)" }}> · часть не отгружена</span>}<span className="ret-ph"> · в объекте {fmt(r.item.qty)}{r.done ? ", уже возвр. " + fmt(r.done) : ""} · можно вернуть <b>{fmt(r.avail)}</b></span></div></td>
+            {shown.map(({ r, idx: i }, k) => {
+              // одинаковый товар с разными ценами — соседние строки в общей рамке
+              const prev = shown[k - 1], next = shown[k + 1];
+              const famTop = !prev || prev.r.fam !== r.fam, famBot = !next || next.r.fam !== r.fam;
+              const famN = shown.filter((x) => x.r.fam === r.fam).length;
+              const famCls = famN > 1 ? " ret-fam" + (famTop ? " fam-top" : "") + (famBot ? " fam-bot" : "") : "";
+              return (
+              <tr key={r.key} className={(r.ret > 0 ? "on" : "") + famCls} style={{ background: r.ret > 0 ? "var(--acc-tint)" : "none", opacity: r.avail === 0 ? 0.45 : 1 }}>
+                <td className="sm ret-name" style={{ fontWeight: 600 }}>{famN > 1 && famTop && <div className="ret-fam-tag">Один товар — {famN} цены</div>}{r.item.name}<div className="xs mut">{metaOf(r) && <span className="mono">{metaOf(r)} · </span>}{fmt(r.item.price)} / {r.item.unit}{r.notShipped && <span style={{ color: "var(--warn)" }}> · не отгружено</span>}{r.partShipped && <span style={{ color: "var(--warn)" }}> · часть не отгружена</span>}<span className="ret-ph"> · в объекте {fmt(r.item.qty)}{r.done ? ", уже возвр. " + fmt(r.done) : ""} · можно вернуть <b>{fmt(r.avail)}</b></span></div>
+                  <div className="ret-src">{r.parts.map((pt) => <div key={pt.item.id}>Поставка №{pt.item.batch_no || 1}{supOf(pt.item) ? " · " + supOf(pt.item) : ""} · {fmt(pt.item.qty)} {pt.item.unit || "шт"}{pt.done ? " · возвр. " + fmt(pt.done) : ""}{!pt.given ? " · не отгружено" : ""}</div>)}</div></td>
                 <td className="num ret-dk">{r.item.qty}</td>
                 <td className="num mut ret-dk">{r.done}</td>
                 <td className="num ret-dk">{r.avail}</td>
@@ -9551,7 +9582,8 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], onClose, onSave }
                 </div></td>
                 <td className="num ret-sum" style={{ fontWeight: 700 }}>{fmt(r.ret * (r.item.price || 0))}</td>
               </tr>
-            ))}
+              );
+            })}
             {!rows.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 20 }}>В объекте нет материалов</td></tr>}
             {rows.length > 0 && !view.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 20 }}>Ничего не найдено</td></tr>}
           </tbody>
