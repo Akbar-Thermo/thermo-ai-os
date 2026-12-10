@@ -7810,6 +7810,7 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
   const toggleBatch = (no) => setOpenBatches((o) => ({ ...o, [no]: !o[no] }));
   const [editItem, setEditItem] = useState(null);
   const [replItem, setReplItem] = useState(null);
+  const [replRet, setReplRet] = useState(null); // замена товара в строке возврата
   const [addItems, setAddItems] = useState(false);
   // сколько строк лежит в черновике «вручную» / «новая поставка» (пересчитывается при закрытии окна)
   const draftCnt = useMemo(() => { const n = (nb) => { const d = loadAddDraft(addDraftKey(obj.id, nb)); return d ? d.rows.length : 0; }; return { m: n(false), nb: n(true) }; }, [obj.id, addItems]);
@@ -7956,6 +7957,44 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
     await logAction("Заменена позиция", "object:" + obj.name, (it0.name || "") + " × " + fmt(it0.qty) + " по " + fmt2(it0.price) + " → " + (item.name || "") + " × " + fmt(item.qty) + " по " + fmt2(item.price) + (item.supplier_id !== it0.supplier_id ? " · поставщик: " + supName(it0.supplier_id) + " → " + supName(item.supplier_id) : ""));
     await syncReturns((obj.items || []).map((i) => (i.id === item.id ? { ...i, ...item } : i)));
     toast("Позиция заменена: " + item.name);
+    return true;
+  };
+  /* замена товара в возврате (строка «ВОЗВРАТ» среди поставок): тот же возврат — дата, причина, кто оформил — остаются,
+     меняются товар, количество, сумма и себестоимость.
+     · Новый товар есть в объекте — возврат привязывается к этой позиции (цена — цена позиции, как у обычного возврата).
+     · Нет в объекте — становится «товаром не из объекта» (цена — какую ввели).
+     · Возврат лежал на Складе Thermo — старый товар списывается со склада, новый приходуется.
+     · Возврат ушёл поставщику — уменьшение долга переходит на поставщика нового товара (или выбранного). */
+  const replaceRet = async (op, v) => {
+    const toWh = !supplierReturnIds(finance_ops, data.wh_moves).has(op.id);
+    const q = round2(Number(v.qty) || 0);
+    const patch = {
+      product_id: v.product_id || null, product_name: v.name, unit: v.unit || "шт", size: v.size || null,
+      qty: q, amount: round2(q * (Number(v.price) || 0)), cost_amount: round2(q * (Number(v.cost) || 0)),
+      item_id: v.item_id || uuid(), note: v.item_id ? (op.note === RET_EXTRA_NOTE ? null : op.note || null) : RET_EXTRA_NOTE,
+    };
+    if (!toWh) patch.supplier_id = v.supplier_id || op.supplier_id;
+    const log = [...(op.edit_log || []), { at: new Date().toISOString(), before: { product_id: op.product_id, product_name: op.product_name, unit: op.unit, qty: op.qty, amount: op.amount, cost_amount: op.cost_amount, supplier_id: op.supplier_id, item_id: op.item_id, note: op.note } }];
+    const r = await db.from("finance_ops").update(cleanUuids({ ...patch, edited: true, edit_log: log })).eq("id", op.id);
+    if (r.error) return false;
+    let whNote = "";
+    if (toWh) {
+      // старый товар — со склада (сколько было оприходовано этим возвратом), новый — на склад
+      const w = await whFind(op.product_id, op.product_name, op.size);
+      if (w.row) {
+        const u = await db.from("warehouse").update({ qty: Math.max(0, round2((Number(w.row.qty) || 0) - (Number(op.qty) || 0))) }).eq("id", w.row.id);
+        if (!u.error) await db.from("wh_moves").insert(cleanUuids({ product_id: op.product_id || null, name: op.product_name, qty: op.qty, dir: "out", object_id: obj.id, object_name: obj.name, op_date: today(), user: curUserName(), note: "замена товара в возврате" }));
+      }
+      const failed = await warehouseIn([{ ...op, ...patch, supplier_id: v.supplier_id || null, op_date: today(), user: curUserName() }], obj.name, "замена товара в возврате");
+      whNote = failed ? " · ⚠ на склад не записано — проверьте Склад" : " · склад: −" + fmt(op.qty) + " " + (op.product_name || "") + ", +" + fmt(q) + " " + v.name;
+    }
+    const supNm = (id) => (suppliers.find((x) => x.id === id) || {}).name || "—";
+    await logAction("Заменён товар в возврате", "object:" + obj.name,
+      (op.product_name || "") + " × " + fmt(op.qty) + " = " + fmt2(op.amount) + " → " + v.name + " × " + fmt(q) + " = " + fmt2(patch.amount)
+      + " (возврат от " + dt(op.op_date || op.created_at) + ")" + (!toWh && patch.supplier_id !== op.supplier_id ? " · поставщик: " + supNm(op.supplier_id) + " → " + supNm(patch.supplier_id) : "") + whNote);
+    await perechAfter("замена товара в возврате");
+    await reload();
+    toast("Товар в возврате заменён: " + v.name + whNote);
     return true;
   };
   const saveItem = async (item0) => {
@@ -8561,7 +8600,9 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
                 return (
                   <tr key={o.id} className="ret-row" style={{ opacity: o.voided ? 0.4 : 1, textDecoration: o.voided ? "line-through" : "none" }}>
                     <td></td>
-                    <td><div style={{ fontWeight: 600 }}>{o.product_name || "—"}</div>
+                    <td><div style={{ fontWeight: 600 }}>{canReturn && !o.voided
+                      ? <span className="it-repl" role="button" tabIndex={0} title="Заменить на другой товар" onClick={() => setReplRet(o)} onKeyDown={(e) => { if (e.key === "Enter") setReplRet(o); }}>{o.product_name || "—"}</span>
+                      : o.product_name || "—"}</div>
                       <div className="xs mut">Возврат товара · {dt(o.op_date || o.created_at)} · {o.supplier_id ? "поставщику " + supName(o.supplier_id) : "на Склад Thermo"}{o.reason ? " · " + o.reason : ""}{o.user ? " · " + o.user : ""}{o.edited ? <span style={{ color: "var(--warn)" }}> · изменено</span> : null}</div></td>
                     <td className="num">{q ? fmt(q) : ""}</td>
                     <td className="sm">{o.unit || ""}</td>
@@ -8683,6 +8724,9 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
       {delPick && <DeliverySheetPick obj={obj} suppliers={suppliers} products={data.products} toast={toast} onClose={() => setDelPick(false)} />}
       {costPick && <CostCurPick obj={obj} onPick={(cur, rate) => { setCostPick(false); exportCost(cur, rate); }} onClose={() => setCostPick(false)} />}
       {clientPick && <CostCurPick obj={obj} title="Excel клиенту — валюта" storeKey={isPerech(obj) ? CLIENT_CUR_KEY + ":perech" : CLIENT_CUR_KEY} def={isPerech(obj) ? "uzs" : "usd"} perechUzs={isPerech(obj)} uzsNote="Оплаты в сумах (колонка «Кол-во») остаются как были внесены." onPick={(cur, rate) => { setClientPick(false); exportClient(cur, rate); }} onClose={() => setClientPick(false)} />}
+      {replRet && <RetReplaceModal op={replRet} obj={obj} ops={ops} products={products} suppliers={suppliers} fin={fin}
+        toSup={supplierReturnIds(finance_ops, data.wh_moves).has(replRet.id)}
+        onClose={() => setReplRet(null)} onSave={async (v) => { if (await replaceRet(replRet, v)) setReplRet(null); }} />}
       {replItem && <ItemReplaceModal item={replItem} products={products} suppliers={suppliers} fin={fin} onClose={() => setReplItem(null)} onSave={async (it) => { if (await replaceItem(it)) setReplItem(null); }} />}
       {editItem && <ItemEditModal item={editItem} suppliers={suppliers} fin={fin} onClose={() => setEditItem(null)} onSave={async (it) => { if (await saveItem(it)) setEditItem(null); }} />}
       {pctForm && <PercentModal obj={obj} batches={batches} onClose={() => setPctForm(false)} onApply={async (pct, no) => { if (await applyPercent(pct, no)) setPctForm(false); }} />}
@@ -9080,6 +9124,66 @@ function ItemReplaceModal({ item, products, suppliers, fin, onClose, onSave }) {
           <Fld label="Цена продажи"><input type="number" className="inp" min={0} value={price} onChange={(e) => setPrice(e.target.value)} /></Fld>
         </div>
         <p className="xs mut" style={{ marginTop: 6 }}>Сумма позиции: {fmt(parseNum(qty) * parseNum(price))} (было {fmt((Number(item.qty) || 0) * (Number(item.price) || 0))})</p>
+      </div>}
+      <div className="row" style={{ justifyContent: "flex-end", marginTop: 16 }}>
+        <button className="btn" onClick={onClose}>Отмена</button>
+        <button className="btn pri repl-ok" disabled={!ready || busy} onClick={save}>{busy ? "Заменяю…" : "Заменить"}</button>
+      </div>
+    </Modal>
+  );
+}
+// замена товара в возврате: выбрать другой товар из базы; количество и цена — как у возврата
+function RetReplaceModal({ op, obj, ops, products, suppliers, fin, toSup, onClose, onSave }) {
+  const [p, setP] = useState(null);
+  const q0 = Number(op.qty) || 0;
+  const [qty, setQty] = useState(inNum(q0));
+  const [price, setPrice] = useState("");
+  const [sup, setSup] = useState(op.supplier_id || "");
+  const [busy, setBusy] = useState(false);
+  const supName = (id) => (suppliers.find((s) => s.id === id) || {}).name || "—";
+  // новый товар есть в объекте — возврат привязывается к его позиции (последняя поставка, где он выдан)
+  const items = obj.items || [];
+  const link = p ? [...items].reverse().find((i) => i.product_id === p.id && isShipped(i)) || [...items].reverse().find((i) => i.product_id === p.id) || null : null;
+  const linkAvail = link ? round2((Number(link.qty) || 0) - (ops || []).filter((o) => o.type === "return" && !o.voided && o.id !== op.id && o.item_id === link.id).reduce((a, o) => a + (Number(o.qty) || 0), 0)) : null;
+  const pick = (x) => {
+    setP(x);
+    const it = [...items].reverse().find((i) => i.product_id === x.id);
+    setPrice(inNum(it ? Number(it.price) || 0 : retailOf(x) || 0));
+    if (toSup && x.supplier_id) setSup(x.supplier_id);
+  };
+  const nq = Math.max(0, parseNum(qty));
+  const np = link ? Number(link.price) || 0 : Math.max(0, parseNum(price));
+  const cost = link ? Number(link.cost) || 0 : Number(p && p.cost) || 0;
+  const over = link && nq > linkAvail + 0.0001;
+  const ready = !!p && nq > 0 && !over && (!toSup || !!sup);
+  const save = async () => {
+    if (!ready || busy) return;
+    setBusy(true);
+    await onSave({ product_id: p.id, name: p.name, unit: p.unit || op.unit || "шт", size: p.size || null, qty: nq, price: np, cost,
+      item_id: link ? link.id : null, supplier_id: toSup ? sup : (p.supplier_id || null) });
+    setBusy(false);
+  };
+  return (
+    <Modal title="Заменить товар в возврате" onClose={onClose} w={600}>
+      <div className="repl-old sm" style={{ padding: "8px 10px", border: "1px solid var(--line)", borderRadius: 8, marginBottom: 12 }}>
+        <span className="mut">Сейчас:</span> <b>{op.product_name || "—"}</b> · {fmt(q0)} {op.unit || ""} · {q0 ? fmt2((Number(op.amount) || 0) / q0) : "—"} · возврат от {dt(op.op_date || op.created_at)} · {toSup ? "поставщику " + supName(op.supplier_id) : "на Складе Thermo"}
+      </div>
+      <ProductPicker closeOnPick products={products} suppliers={suppliers} placeholder="на что заменить: название, код, поставщик…" onPick={pick} />
+      {p && <div className="repl-new" style={{ marginTop: 12 }}>
+        <div className="sm" style={{ marginBottom: 8 }}><span className="mut">Новый:</span> <b>{p.name}</b>{p.size && !String(p.name).includes(p.size) ? " " + p.size : ""} · {supName(p.supplier_id)}{fin ? " · себест. " + fmt2(cost) : ""}</div>
+        <div className="grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
+          <Fld label={"Количество, " + (p.unit || op.unit || "")}><input type="number" inputMode="decimal" className="inp" min={0} step="any" value={qty} onFocus={(e) => e.target.select()} onChange={(e) => setQty(e.target.value)} /></Fld>
+          <Fld label="Цена продажи за ед.">{link
+            ? <input className="inp" value={fmt2(np)} disabled title="Товар есть в объекте — возврат по цене позиции" />
+            : <input type="number" inputMode="decimal" className="inp" min={0} step="any" value={price} onFocus={(e) => e.target.select()} onChange={(e) => setPrice(e.target.value)} />}</Fld>
+          {toSup && <div style={{ gridColumn: "1/-1" }}><Fld label="Поставщик (кому вернули)"><select className="inp" value={sup} onChange={(e) => setSup(e.target.value)}><option value="">—</option>{activeSuppliers(suppliers, sup).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Fld></div>}
+        </div>
+        <p className="xs mut" style={{ marginTop: 6 }}>
+          {link ? "Товар есть в объекте (поставка №" + (link.batch_no || 1) + ") — возврат по цене позиции." : "Товара нет в объекте — будет возвратом «не из объекта»."}
+          {" "}Сумма возврата: <b style={{ color: "var(--txt)" }}>{fmt(round2(nq * np))}</b> (было {fmt(op.amount)}){fin ? " · себестоимость: " + fmt(round2(nq * cost)) : ""}
+          {!toSup ? " · На Складе Thermo: старый товар спишется, новый приходуется." : ""}
+        </p>
+        {over && <p className="sm" style={{ color: "var(--bad)", marginTop: 6 }}>Больше, чем выдано по этой позиции: можно вернуть не больше {fmt(Math.max(0, linkAvail))} {link.unit || ""}.</p>}
       </div>}
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 16 }}>
         <button className="btn" onClick={onClose}>Отмена</button>
