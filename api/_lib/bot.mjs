@@ -1640,7 +1640,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       try {
         typing(chatId, "record_voice");
         const v = await voice.speak(t, st.cfg.voice);
-        if (v) { m.speech += v.cost; m.chars += v.chars; await upload("sendVoice", { chat_id: chatId, reply_to_message_id: msg.message_id }, { name: "javob.ogg", bytes: v.bytes, mime: "audio/ogg", field: "voice" }); }
+        if (v) { m.speech += v.cost; m.chars += v.chars; await upload("sendVoice", { chat_id: chatId, reply_to_message_id: msg.message_id }, { name: v.name || "javob.ogg", bytes: v.bytes, mime: v.mime || "audio/ogg", field: "voice" }); }
       } catch (e) { console.error("tg tts:", e && e.message); }
     }
     const x = r.used.filter((u) => u.input && (u.input.id || u.input.object_id || u.input.query)).map((u) => u.name + " " + JSON.stringify(u.input)).join("; ").slice(0, 600);
