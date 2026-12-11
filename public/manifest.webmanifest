@@ -1,7 +1,7 @@
 {
-  "name": "Thermo Engineering",
-  "short_name": "Thermo",
-  "description": "Thermo AI OS — закупки, объекты и финансы",
+  "name": "ThermoHub",
+  "short_name": "ThermoHub",
+  "description": "ThermoHub — программа Thermo Engineering: закупки, объекты и финансы",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
