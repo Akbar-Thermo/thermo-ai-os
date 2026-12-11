@@ -4023,6 +4023,10 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
   const [activeIdx, setActiveIdx] = useState(-1);
   const [top, setTop] = useState(0);
   const listRef = useRef(null);
+  // список результатов появляется и исчезает (клик мимо, выбор товара, «количество»). Новый список всегда
+  // начинается сверху (scrollTop 0) — а запомненная прокрутка top оставалась от прошлого раза: строки рисовались
+  // ниже, сверху — пустое место. Поэтому при каждом появлении списка top берём из самого списка.
+  const setListRef = useCallback((el) => { listRef.current = el; if (el) setTop(el.scrollTop || 0); }, []);
   const supName = useMemo(() => { const m = {}; suppliers.forEach((s) => { m[s.id] = s.name; }); return m; }, [suppliers]);
   const idx = useMemo(() => products.map((p) => prodSearchText(p, supName[p.supplier_id])), [products, supName]);
   // порядок результатов — как в базе/в файле Excel, из которого товары загружены (по коду 1, 2, 3…)
@@ -4153,7 +4157,7 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
             {hits.length > 1 && <span>↑↓ выбор · Enter добавить</span>}
           </div>
           {hits.length > 0 && (
-            <div ref={listRef} onScroll={(e) => setTop(e.currentTarget.scrollTop)} style={{ maxHeight: BOX_H, overflow: "auto" }}>
+            <div ref={setListRef} onScroll={(e) => setTop(e.currentTarget.scrollTop)} style={{ maxHeight: BOX_H, overflow: "auto" }}>
               <div style={{ height: hits.length * ROW, position: "relative" }}>
                 {hits.slice(start, end).map((p, k) => {
                   const i = start + k;
