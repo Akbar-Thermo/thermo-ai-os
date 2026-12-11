@@ -4233,6 +4233,15 @@ function itemsInCatalogOrder(items, products) {
   return (items || []).map((i, k) => ({ i, k, b: Number(i.batch_no) || 1, p: i.product_id ? pmap.get(i.product_id) : null }))
     .sort((a, b) => a.b - b.b || (a.p && b.p ? productOrder(a.p, b.p) || a.k - b.k : a.p ? -1 : b.p ? 1 : a.k - b.k)).map((x) => x.i);
 }
+// позиции объекта при смене статуса (не «Черновик»): внутри каждой поставки — по поставщику (А→Я, без поставщика — в конце),
+// у одного поставщика — по названию (А→Я, числа по величине: Ø 20 раньше Ø 100); порядок поставок не меняется
+const ITEM_COLLATOR = new Intl.Collator("ru", { numeric: true, sensitivity: "base" });
+function itemsBySupplierName(items, suppliers) {
+  const sn = new Map((suppliers || []).map((x) => [x.id, String(x.name || "").trim()]));
+  const supOf = (i) => (i.supplier_id && sn.get(i.supplier_id)) || "";
+  return (items || []).map((i, k) => ({ i, k, b: Number(i.batch_no) || 1, s: supOf(i), n: String(i.name || "").trim() }))
+    .sort((a, b) => a.b - b.b || (!a.s) - (!b.s) || ITEM_COLLATOR.compare(a.s, b.s) || ITEM_COLLATOR.compare(a.n, b.n) || a.k - b.k).map((x) => x.i);
+}
 // нужна ли перенумерация: коды не идут ровно 1…N
 const codesNeedRenumber = (products) => { const s = [...products].sort(productOrder); return s.some((p, i) => String(p.code || "").trim() !== String(i + 1)); };
 // строка таблицы товаров — memo: при отметке одной галочки не перерисовываются остальные тысячи строк
@@ -7846,8 +7855,8 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
     return !r.error;
   };
   // смена статуса: «Согласовано» / «Оплата» / «Оплачено» — товар со склада списывается; назад в «Черновик» — возвращается на склад
-  // статус не «Черновик» — позиции объекта выстраиваются в порядке «Товары»
-  const orderItems = (s, cur) => (s !== "draft" ? itemsInCatalogOrder(cur, products) : cur);
+  // статус не «Черновик» — позиции объекта выстраиваются по поставщику и названию (внутри каждой поставки)
+  const orderItems = (s, cur) => (s !== "draft" ? itemsBySupplierName(cur, suppliers) : cur);
   const setStatus = async (s) => {
     if (s === "paid" && !fullyPaid(obj, finance_ops)) { toast("«Оплачено» — только когда клиент оплатил 100%. Осталось оплатить: " + fmt2(Math.max(0, f.saleNet - f.paidClient - f.paidIgnored))); return; }
     const was = isLive(obj), will = isLive({ status: s });
@@ -15619,8 +15628,8 @@ function AppInner() {
         try {
           const fresh = await db.from("objects").select().eq("id", o.id);
           if (fresh.error || !fresh.data || !fresh.data[0] || fresh.data[0].status !== o.status) continue;
-          // статус меняется не на «Черновик» — позиции в порядке «Товары», как при ручной смене статуса
-          r = await db.from("objects").update({ status: to, items: itemsInCatalogOrder(fresh.data[0].items || [], data.products) }).eq("id", o.id);
+          // статус меняется не на «Черновик» — позиции по поставщику и названию, как при ручной смене статуса
+          r = await db.from("objects").update({ status: to, items: itemsBySupplierName(fresh.data[0].items || [], data.suppliers) }).eq("id", o.id);
         } finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); }
         if (r && !r.error) {
           done.push((to === "paid" ? "«Оплачено»: " : "снова «В процессе» (есть долг): ") + o.name);
