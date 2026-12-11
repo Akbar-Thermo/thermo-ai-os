@@ -16,7 +16,7 @@ const URL_ = env("TG_DB_URL") || env("SUPABASE_URL");
 const ANON = env("TG_DB_KEY") || env("SUPABASE_ANON_KEY");
 const LOGIN = env("TG_BOT_LOGIN"), PASS = Deno.env.get("TG_BOT_PASSWORD") || "";
 const AI = makeAI({ key: env("ANTHROPIC_API_KEY"), model: "claude-haiku-5-5" }); // только Haiku 5.5
-const VOICE = makeVoice({ azureKey: env("AZURE_SPEECH_KEY"), azureRegion: env("AZURE_SPEECH_REGION"), groqKey: env("GROQ_API_KEY") });
+const VOICE = makeVoice({ azureKey: env("AZURE_SPEECH_KEY"), azureRegion: env("AZURE_SPEECH_REGION"), groqKey: env("GROQ_API_KEY"), elevenKey: env("ELEVENLABS_API_KEY"), elevenModel: env("ELEVENLABS_MODEL"), elevenVoiceF: env("ELEVENLABS_VOICE_F"), elevenVoiceM: env("ELEVENLABS_VOICE_M") });
 
 async function tg(method, payload) {
   const r = await fetch("https://api.telegram.org/bot" + TOKEN + "/" + method, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
