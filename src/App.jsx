@@ -763,6 +763,8 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 .ioshint-t{flex:1;min-width:0}
 .ioshint-t div{margin-top:4px;color:var(--mut)}
 .ioshint-t div b{color:var(--txt)}
+/* в программе внизу есть панель разделов — подсказка встаёт над ней, а не поверх */
+body:has(.bnav) .ioshint{bottom:calc(72px + env(safe-area-inset-bottom,0px))}
 .totop{position:fixed;right:18px;bottom:22px;z-index:45;width:42px;height:42px;border-radius:50%;border:1px solid var(--line2);background:var(--panel);color:var(--txt);font:700 18px var(--sans);cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.22);animation:fxFade .2s ease backwards;transition:background .12s,border-color .12s,color .12s}
 .totop:hover{border-color:var(--acc);color:var(--acc)}
 .abbox{margin:0 0 18px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel2)}
