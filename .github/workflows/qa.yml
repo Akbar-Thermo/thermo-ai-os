@@ -3,6 +3,8 @@ on:
   push:
     branches: ["claude/qa**"]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   qa:
     runs-on: ubuntu-latest
@@ -16,6 +18,12 @@ jobs:
         env: { VITE_SUPABASE_URL: "https://demo.supabase.co", VITE_SUPABASE_ANON_KEY: "demo" }
       - run: npm i --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
       - run: node qa/run.mjs
+        continue-on-error: true
+      - name: Результаты в ветку qa-results
+        if: always()
+        run: |
+          cd qa-out && git init -q && git checkout -q -b qa-results && git add -A && git -c user.name=qa -c user.email=qa@local commit -qm "QA ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" qa-results
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: qa-out, path: qa-out, retention-days: 7 }
