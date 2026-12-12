@@ -71,29 +71,38 @@ for (const [vn, opts] of Object.entries(VIEWS)) {
   const DB = makeData();
   const ctx = await browser.newContext({ ...opts, locale: "ru-RU" });
   await ctx.route(/demo\.supabase\.co/, mockHandler(DB));
-  await ctx.addInitScript((id) => { try { if (!localStorage.getItem("qa:init")) { localStorage.setItem("qa:init", "1"); localStorage.setItem("te:session", id); localStorage.setItem("te:cloud:" + id, "1"); } sessionStorage.setItem("te:cloud:" + id, "1"); } catch (e) {} }, BOSS_ID);
+  await ctx.addInitScript((id) => { try { if (!localStorage.getItem("qa:init")) { localStorage.setItem("qa:init", "1"); localStorage.setItem("te:session", id); localStorage.setItem("te:cloud:" + id, "1"); } sessionStorage.setItem("te:cloud:" + id, "1"); const d = new Date(); localStorage.setItem("te_ab_hide", d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0")); } catch (e) {} }, BOSS_ID);
   const page = await ctx.newPage();
   const R = { errors: [], sections: {}, scroll: [] };
   page.on("console", (m) => { if (m.type() === "error") R.errors.push({ where: page.__sec || "boot", text: m.text().slice(0, 400) }); });
   page.on("pageerror", (e) => R.errors.push({ where: page.__sec || "boot", text: "PAGEERROR " + String(e.message || e).slice(0, 400) }));
   await page.goto(BASE); await page.waitForTimeout(3500);
   await page.screenshot({ path: `${OUT}/${vn}-00-start.png` });
+  // подсказка «Установите на iPhone»: проверить, что не закрывает нижнюю панель, потом убрать и перезагрузить
+  R.hint = await page.evaluate(() => { const h = document.querySelector(".ioshint"), n = document.querySelector(".bnav"); if (!h || !n) return { hint: !!h, nav: !!n }; const a = h.getBoundingClientRect(), b = n.getBoundingClientRect(); return { hint: true, nav: true, hintBottom: Math.round(a.bottom), navTop: Math.round(b.top), overlap: a.bottom > b.top + 1 }; });
+  await page.evaluate(() => { try { localStorage.setItem("te_ios_hint_off", "1");  } catch (e) {} });
+  await page.reload(); await page.waitForTimeout(3000);
   const clickText = async (txt) => {
     const loc = page.locator("button:visible, a:visible", { hasText: txt });
     const n = await loc.count();
     for (let i = 0; i < n; i++) { const el = loc.nth(i); const t = ((await el.innerText().catch(() => "")) || "").trim(); if (t === txt || t.startsWith(txt)) { await el.click({ timeout: 3000 }).catch(() => {}); return true; } }
     return false;
   };
+  const touch = vn !== "pc";
+  const closeMenu = async () => { const bg = page.locator(".mnav-bg.on"); if (await bg.count()) { await bg.first().click({ position: { x: 5, y: 5 } }).catch(() => {}); await page.waitForTimeout(300); } };
   const openMenu = async () => { for (const s of [".bnav-it:has-text('Меню')", "button.burger:visible"]) { const l = page.locator(s); if (await l.count()) { await l.first().click().catch(() => {}); await page.waitForTimeout(500); return; } } };
   for (const [id, label, sub] of SECTIONS) {
     page.__sec = id;
-    let ok = await clickText(label);
-    if (!ok) { await openMenu(); ok = await clickText(label); }
+    let ok;
+    if (touch) { await closeMenu(); await openMenu(); ok = await clickText(label); await page.waitForTimeout(700); await closeMenu(); }
+    else { ok = await clickText(label); if (!ok) { await openMenu(); ok = await clickText(label); } }
     await page.waitForTimeout(900);
     if (sub) { ok = (await clickText(sub)) || ok; await page.waitForTimeout(900); }
+    await page.evaluate(() => window.scrollTo(0, 0));
     const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, h: document.documentElement.scrollHeight,
       over: [...document.querySelectorAll("body *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.right > document.documentElement.clientWidth + 2 && getComputedStyle(e).position !== "fixed" && !e.closest("[style*='overflow'], .tbl-wrap, .vt-box, .scroll-x"); }).slice(0, 5).map((e) => e.tagName + "." + String(e.className).slice(0, 60)) }));
-    R.sections[id] = { navOk: ok, ...m };
+    const active = await page.evaluate(() => [...document.querySelectorAll(".bnav-it.on, .srail-it.on, .hdr .on, .sec-tabs .on")].map((e) => (e.innerText || "").trim().split("\n")[0]).filter(Boolean).slice(0, 4));
+    R.sections[id] = { navOk: ok, active, ...m };
     await page.screenshot({ path: `${OUT}/${vn}-${id}.png` });
   }
   // правило прокрутки: открыть окно поверх длинной страницы и крутить внутри — страница не должна сдвинуться
