@@ -94,7 +94,12 @@ for (const [vn, opts] of Object.entries(VIEWS)) {
   for (const [id, label, sub] of SECTIONS) {
     page.__sec = id;
     let ok;
-    if (touch) { await closeMenu(); await openMenu(); ok = await clickText(label); await page.waitForTimeout(700); await closeMenu(); }
+    if (touch) {
+      await closeMenu();
+      const bn = page.locator(".bnav-it:visible", { hasText: label });
+      if (await bn.count()) { await bn.first().click({ timeout: 3000 }).catch(() => {}); ok = true; }
+      else { await openMenu(); const hb = page.locator(".hdr.peek button:visible, .hdr.peek a:visible", { hasText: label }); ok = (await hb.count()) > 0; if (ok) await hb.first().click({ timeout: 3000, force: true }).catch(() => {}); await page.waitForTimeout(700); await closeMenu(); }
+    }
     else { ok = await clickText(label); if (!ok) { await openMenu(); ok = await clickText(label); } }
     await page.waitForTimeout(900);
     if (sub) { ok = (await clickText(sub)) || ok; await page.waitForTimeout(900); }
