@@ -1,0 +1,21 @@
+name: "QA: автотест на демо-данных"
+on:
+  push:
+    branches: ["claude/qa**"]
+  workflow_dispatch:
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run build
+        env: { VITE_SUPABASE_URL: "https://demo.supabase.co", VITE_SUPABASE_ANON_KEY: "demo" }
+      - run: npm i --no-save playwright@1.49.1 && npx playwright install --with-deps chromium
+      - run: node qa/run.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: qa-out, path: qa-out, retention-days: 7 }
