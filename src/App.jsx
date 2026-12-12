@@ -644,6 +644,41 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 .ret-xcost b{color:var(--txt);font-family:var(--mono)}
 .ret-xm .ret-xprice{width:96px;height:26px;padding:2px 6px;font:600 var(--fs-xs) var(--mono);color:var(--txt)}
 .ret-xtag{color:var(--mut)}
+/* куда вернуть — одна строка: подпись, два варианта, пояснение к выбранному */
+.ret-dest{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-bottom:12px}
+.ret-dest-l{font-weight:700}
+.ret-seg button{display:inline-flex;align-items:center;gap:6px}
+.ret-dest-h{flex:1 1 260px;min-width:0;line-height:1.35}
+.ret-dest-w{flex-basis:100%}
+/* поиск в возврате: свой ✕, стандартный крестик браузера не нужен (было два крестика) */
+.ret-find input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;display:none}
+@media(min-width:701px){.m-ret .ret-t thead th{position:sticky;top:0;z-index:2;background:var(--panel)}}
+/* планшет (палец, экран шире телефона) */
+@media(min-width:701px){
+.te.touch .m-ret .ret-clr{min-width:44px;height:44px;font-size:var(--fs-lg)}
+.te.touch .m-ret .ret-xm .ret-xprice{width:110px;height:40px;font-size:var(--fs-md)}
+.te.touch .modal-bg:has(.m-ret){top:var(--ret-vt,0px);bottom:auto;height:var(--ret-vh,100dvh)}
+.te.touch .modal.m-ret{height:var(--ret-vh,100dvh);padding:12px 18px calc(12px + env(safe-area-inset-bottom,0px))}
+.te.touch .m-ret .ret-find .inp{height:44px;font-size:var(--fs-lg)}
+.te.touch .m-ret .ret-step{gap:6px}
+.te.touch .m-ret .ret-step .btn{min-width:46px;height:46px;font-size:var(--fs-2xl);font-weight:700}
+.te.touch .m-ret .ret-step .btn.ret-all{font-size:var(--fs-sm);min-width:54px}
+.te.touch .m-ret .ret-step .inp{width:76px;height:46px;font-size:var(--fs-xl);font-weight:700}
+.te.touch .m-ret .ret-seg button{padding:10px 16px;font-size:var(--fs-md)}
+.te.touch .m-ret .ret-meta .inp{height:44px;font-size:var(--fs-lg)}
+.te.touch .m-ret .ret-foot{margin-top:10px!important}
+.te.touch .m-ret .ret-foot .btn{height:46px;font-size:var(--fs-md);padding:0 20px}
+.te.touch .m-ret .ret-dk2{display:none}
+/* клавиатура открыта, вводится количество — остаются поиск, список и итог с кнопками */
+.te.touch .m-ret.kb-list .ret-dest,.te.touch .m-ret.kb-list .ret-meta,.te.touch .m-ret.kb .ret-restored{display:none}
+.te.touch .m-ret.kb .modal-h,.te.touch .m-ret.kb .ret-find{margin-bottom:6px}
+}
+/* планшет стоя (узкий): колонки «В объекте / Уже возвр. / Доступно» — строкой под названием, названию — место */
+@media(min-width:701px) and (max-width:1100px){
+.te.touch .m-ret .ret-t .ret-dk,.te.touch .m-ret .ret-t thead th.ret-dk{display:none}
+.te.touch .m-ret .ret-ph{display:inline}
+.te.touch .m-ret .ret-t td.ret-name{min-width:0}
+}
 /* возврат на компьютере — во весь экран: список товаров занимает всю высоту между поиском и кнопками внизу */
 @media(min-width:701px){
 .modal-bg:has(.m-ret){padding:0;overflow:hidden}
@@ -9745,6 +9780,8 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
     .sort((x, y) => ((famAvail.has(y.r.fam)) - (famAvail.has(x.r.fam))) || x.idx - y.idx);
   const hiddenCnt = anyAvail && !showAll ? view.filter(({ r }) => r.avail === 0 && r.ret === 0).length : 0;
   const shown = hiddenCnt ? view.filter(({ r }) => r.avail > 0 || r.ret > 0) : view;
+  // поиск скрыл строки, где уже введено количество — подсказка, чтобы они не «потерялись»
+  const offSearch = qWords.length ? rows.filter((r) => r.ret > 0).length - view.filter(({ r }) => r.ret > 0).length : 0;
   const extrasOn = extras.filter((e) => e.qty > 0);
   const totalSum = rows.reduce((a, r) => a + r.ret * (r.item.price || 0), 0) + extrasOn.reduce((a, e) => a + e.qty * e.price, 0);
   const totalCnt = rows.filter((r) => r.ret > 0).length + extrasOn.length;
@@ -9800,6 +9837,30 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
     if (ok) dropDraft();
     setBusy(false);
   };
+  // планшет/телефон: экранная клавиатура. Окно подстраивается под видимую часть экрана (visualViewport),
+  // кнопки «Оформить» остаются над клавиатурой, поле количества — по центру списка; пока клавиатура открыта
+  // и вводится количество, блоки «Куда вернуть» и «Причина / дата» прячутся — списку больше места.
+  const [kb, setKb] = useState(false);
+  useEffect(() => {
+    const vv = window.visualViewport, root = document.documentElement;
+    let coarse = false;
+    try { coarse = window.matchMedia("(pointer: coarse)").matches; } catch (e) {}
+    if (!vv || !coarse) return;
+    const upd = () => {
+      const open = vv.height < window.innerHeight * 0.82;
+      root.style.setProperty("--ret-vh", Math.round(vv.height) + "px");
+      root.style.setProperty("--ret-vt", Math.round(vv.offsetTop) + "px");
+      setKb(open);
+      if (open) {
+        const a = document.activeElement;
+        if (a && a.closest && a.closest(".ret-box")) setTimeout(() => { try { (a.closest("tr") || a).scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} }, 60);
+      }
+    };
+    upd();
+    vv.addEventListener("resize", upd); vv.addEventListener("scroll", upd);
+    return () => { vv.removeEventListener("resize", upd); vv.removeEventListener("scroll", upd); root.style.removeProperty("--ret-vh"); root.style.removeProperty("--ret-vt"); };
+  }, []);
+  const [inList, setInList] = useState(false);
   // ✕, щелчок по фону или Esc: если что-то уже введено — сначала спросить, чтобы не потерять набранный возврат
   const asking = useRef(false);
   const tryClose = async () => {
@@ -9817,15 +9878,15 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
     onClose();
   };
   return (
-    <Modal title="Возврат товара" onClose={tryClose} w={780} cls="m-ret">
+    <Modal title="Возврат товара" onClose={tryClose} w={780} cls={"m-ret" + (kb ? " kb" : "") + (kb && inList ? " kb-list" : "")}>
       {showRestored && <div className="row sm ret-restored"><span style={{ marginRight: "auto" }}>↺ Восстановлен незаконченный возврат{draft && draft.at ? " от " + new Date(draft.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""} — проверьте количества и оформите</span>
         <button type="button" className="btn xs" onClick={clearAll}>Очистить</button></div>}
       <div className="ret-find"><input className="inp" type="search" data-esc="1" data-phone-nofocus="1" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.preventDefault(); setQ(""); } }} placeholder="🔎 Найти товар: в объекте или в базе товаров" />
-        {q && <button className="btn xs" onClick={() => setQ("")}>✕</button>}</div>
+        {q && <button type="button" className="btn xs ret-clr" title="Очистить поиск" onClick={() => setQ("")}>✕</button>}</div>
       {!anyAvail && rows.length > 0 && <div className="sm" style={{ color: "var(--warn)", margin: "0 0 10px" }}>Товар ещё не отгружен клиенту — вернуть нечего. Сначала «Отгрузить товар».</div>}
-      <div className="ret-box">
+      <div className="ret-box" onFocus={() => setInList(true)} onBlur={() => setInList(false)}>
         <table className="t ret-t">
-          <thead><tr><th>Товар</th><th style={{textAlign:"right"}}>В объекте</th><th style={{textAlign:"right"}}>Уже возвр.</th><th style={{textAlign:"right"}}>Доступно</th><th style={{width:150}}>Вернуть</th><th style={{textAlign:"right"}}>Сумма</th></tr></thead>
+          <thead><tr><th>Товар</th><th className="ret-dk" style={{textAlign:"right"}}>В объекте</th><th className="ret-dk" style={{textAlign:"right"}}>Уже возвр.</th><th className="ret-dk" style={{textAlign:"right"}}>Доступно</th><th style={{width:150}}>Вернуть</th><th style={{textAlign:"right"}}>Сумма</th></tr></thead>
           <tbody>
             {shown.map(({ r, idx: i }, k) => {
               // одинаковый товар с разными ценами — соседние строки в общей рамке
@@ -9880,12 +9941,17 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
           </tbody>
         </table>
         {hiddenCnt > 0 && <button type="button" className="btn xs ret-more" onClick={() => setShowAll(true)}>показать не отгруженные ({hiddenCnt})</button>}
+        {offSearch > 0 && <button type="button" className="btn xs ret-more ret-off" onClick={() => setQ("")}>Ещё выбрано вне поиска: {offSearch} поз. — показать всё</button>}
       </div>
-      <div className="card sect" style={{ padding: 10, marginBottom: 12 }}>
-        <div className="sm" style={{ fontWeight: 700, marginBottom: 6 }}>Куда вернуть товар?</div>
-        <label className="clk sm" style={{ display: "block" }}><input type="radio" name="retdest" checked={dest === "wh"} onChange={() => setDest("wh")} /> <b>На склад Thermo</b> <span className="mut">— товар остаётся у вас, долг поставщику не меняется (вернуть поставщику можно позже: Склад Thermo → «↩ поставщику»)</span></label>
-        <label className="clk sm" style={{ display: "block", marginTop: 4 }}><input type="radio" name="retdest" checked={dest === "sup"} onChange={() => setDest("sup")} /> <b>Сразу поставщику</b> <span className="mut">— товар уходит поставщику, его долг уменьшится на себестоимость</span></label>
-        {dest === "sup" && noSup > 0 && <div className="xs" style={{ color: "var(--warn)", marginTop: 6 }}>У {noSup} поз. не указан поставщик — они будут оприходованы на склад.</div>}
+      {/* куда вернуть: два больших варианта в одну строку (под пальцем на планшете), пояснение — к выбранному */}
+      <div className="ret-dest">
+        <span className="sm ret-dest-l">Куда вернуть:</span>
+        <div className="seg ret-seg" role="radiogroup" aria-label="Куда вернуть товар">
+          <button type="button" role="radio" aria-checked={dest === "wh"} className={dest === "wh" ? "on" : ""} onClick={() => setDest("wh")}><Ic n="warehouse" /> На склад Thermo</button>
+          <button type="button" role="radio" aria-checked={dest === "sup"} className={dest === "sup" ? "on" : ""} onClick={() => setDest("sup")}><Ic n="truck" /> Сразу поставщику</button>
+        </div>
+        <span className="xs mut ret-dest-h">{dest === "wh" ? "товар остаётся у вас, долг поставщику не меняется (вернуть поставщику можно позже: Склад Thermo → «↩ поставщику»)" : "товар уходит поставщику, его долг уменьшится на себестоимость"}</span>
+        {dest === "sup" && noSup > 0 && <span className="xs ret-dest-w" style={{ color: "var(--warn)" }}>У {noSup} поз. не указан поставщик — они будут оприходованы на склад.</span>}
       </div>
       <div className="grid ret-meta" style={{ gridTemplateColumns: "2fr 1fr 1fr" }}>
         <Fld label="Причина (общая)"><input className="inp" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="брак / не подошло / излишек" /></Fld>
