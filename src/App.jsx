@@ -3,6 +3,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useDeferr
 let XLSX_MOD = null;
 const loadXLSX = async () => XLSX_MOD || (XLSX_MOD = await import("xlsx"));
 import * as dbModule from "./db.js";
+import { setSentryUser } from "./sentry.js";
 import { createPortal } from "react-dom";
 // «сырой» клиент Supabase (db.js экспортирует его рядом с db) — нужен для постраничной загрузки (.range) и массового удаления (.in)
 const sb = dbModule.supabase || null;
@@ -15774,6 +15775,7 @@ function AppInner() {
   const [cloudOk, setCloudOk] = useState(false);
   const [cloudChange, setCloudChange] = useState(false);
   useEffect(() => { if (currentUser) setCloudOk(cloudOkGet(currentUser.id)); }, [currentUser ? currentUser.id : ""]);
+  useEffect(() => { setSentryUser(currentUser); }, [currentUser ? currentUser.id + "|" + currentUser.role : ""]); // Sentry: кто вошёл
   // роль и права вошедшего (Аккаунты → «Роли и права»); role — базовый вид экранов: boss / manager / driver
   const rolesList = useMemo(() => allRoles(data), [data.requests]);
   ROLE_LIST = rolesList;
