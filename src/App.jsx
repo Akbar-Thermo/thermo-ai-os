@@ -3,7 +3,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useDeferr
 let XLSX_MOD = null;
 const loadXLSX = async () => XLSX_MOD || (XLSX_MOD = await import("xlsx"));
 import * as dbModule from "./db.js";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 // «сырой» клиент Supabase (db.js экспортирует его рядом с db) — нужен для постраничной загрузки (.range) и массового удаления (.in)
 const sb = dbModule.supabase || null;
 /* Защита базы (supabase/secure/01_sessions.sql): вход проверяет сервер (te_login), сайт получает токен сессии
@@ -1995,6 +1995,53 @@ table.t th{text-transform:none!important;letter-spacing:0!important}
 .tbar .sec-tabs{margin:0!important}
 .te.touch .tbar{position:static;margin:0 0 14px;padding:0;background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;justify-content:flex-start;overflow-x:auto}
 .te.rail .ph{padding-top:6px}
+/* ---- Apple-движение: пружины, плитка выбранного пункта, окна и меню, переход «вглубь» ---- */
+:root{--spring:cubic-bezier(.32,.72,0,1);--spring-pop:cubic-bezier(.34,1.4,.64,1)}
+.seg.has-thumb{position:relative}
+.seg.has-thumb>button,.seg.has-thumb>.btn{position:relative;z-index:1}
+.seg.has-thumb>button.on,.seg.has-thumb>.btn.on,.seg.has-thumb>button[aria-selected="true"]{background:transparent!important;box-shadow:none!important}
+.seg-thumb{position:absolute;top:0;left:0;z-index:0;border-radius:7px;background:var(--panel);box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04);pointer-events:none;transition:transform .45s var(--spring-pop),width .45s var(--spring-pop),height .3s var(--spring),opacity .15s}
+.te.dark .seg-thumb{background:#636366}
+.te.rail .srail.has-thumb{position:fixed}
+.srail.has-thumb .srail-it{position:relative;z-index:1}
+.te.rail .srail.has-thumb .srail-it.on{background:transparent!important}
+.srail-thumb{position:absolute;top:0;left:0;z-index:0;border-radius:7px;background:rgba(0,0,0,.07);pointer-events:none;transition:transform .42s var(--spring),height .3s var(--spring),width .3s var(--spring),opacity .15s}
+.te.dark .srail-thumb{background:rgba(255,255,255,.10)}
+/* нажатие: быстро «проседает», отпускаешь — пружиной возвращается */
+.btn,.srail-it,.srail-ib,.srail-search,.arc-card,.seg button,.bnav-it{transition:background .18s,color .18s,opacity .18s,box-shadow .2s,transform .5s var(--spring-pop)!important}
+.btn:active:not(:disabled),.srail-it:active,.srail-ib:active,.srail-search:active,.arc-card:active,.bnav-it:active{transform:scale(.96)!important;transition-duration:.08s!important}
+.seg button:active{transform:scale(.95)!important;transition-duration:.08s!important}
+.arc-card:hover{transform:translateY(-2px)}
+/* окна: на компьютере — «вырастают» с пружиной; на телефоне — выезжают снизу, как sheet в iOS */
+@keyframes apPop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+@keyframes apSheet{from{transform:translateY(60vh)}to{transform:none}}
+@keyframes apFade{from{opacity:0}to{opacity:1}}
+@keyframes apMenu{from{opacity:0;transform:scale(.94) translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes apMenuUp{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+@keyframes apToast{from{opacity:0;transform:translate(-50%,24px) scale(.9)}to{opacity:1;transform:translate(-50%,0)}}
+.modal-bg{animation:apFade .25s ease backwards!important}
+.modal{animation:apPop .42s var(--spring-pop) backwards!important}
+@media(max-width:820px){.modal{animation:apSheet .5s var(--spring) backwards!important}}
+.dm-pop{transform-origin:top left;animation:apMenu .26s var(--spring-pop) backwards}
+@media(max-width:640px){.dm-pop{animation:apMenuUp .4s var(--spring) backwards}}
+.toast{animation:apToast .5s var(--spring-pop)!important}
+.chat-win{animation:apPop .42s var(--spring-pop) backwards!important}
+/* карточка объекта: «вглубь» — новая страница въезжает справа, старая уходит чуть влево; «назад» — наоборот */
+.te .body{view-transition-name:te-body}
+::view-transition-old(root),::view-transition-new(root){animation:none}
+@keyframes vtInR{from{transform:translateX(36%);opacity:0}to{transform:none;opacity:1}}
+@keyframes vtOutL{from{transform:none;opacity:1}to{transform:translateX(-12%);opacity:0}}
+@keyframes vtInL{from{transform:translateX(-12%);opacity:0}to{transform:none;opacity:1}}
+@keyframes vtOutR{from{transform:none;opacity:1}to{transform:translateX(36%);opacity:0}}
+html.vt-fwd::view-transition-new(te-body){animation:vtInR .45s var(--spring) both}
+html.vt-fwd::view-transition-old(te-body){animation:vtOutL .3s var(--spring) both}
+html.vt-back::view-transition-new(te-body){animation:vtInL .4s var(--spring) both}
+html.vt-back::view-transition-old(te-body){animation:vtOutR .32s var(--spring) both}
+@media(prefers-reduced-motion:reduce){
+  .seg-thumb,.srail-thumb{transition:none!important}
+  .modal,.modal-bg,.dm-pop,.toast,.chat-win{animation:none!important}
+  .btn,.srail-it,.srail-ib,.srail-search,.arc-card,.seg button,.bnav-it{transition:none!important;transform:none!important}
+}
 .te.touch .hdr .hdr-sec,.te.hdr-off.fine.side .hdr .hdr-sec,.te.fine .tab-grp,.tg-h,.obj-grp,.roles-grp td,.cmdk-grp,.wh-det-h,.ret-t tr.ret-xh td{text-transform:none!important;letter-spacing:0!important}
 `;
 
@@ -2282,6 +2329,43 @@ function installTouchTrap() {
     document.removeEventListener("touchend", tend, { capture: true });
     document.removeEventListener("touchcancel", tend, { capture: true });
   };
+}
+// Apple-движение (декабрь 2026): выбранный пункт segmented control и боковой панели — «плитка», которая плавно
+// переезжает к новому пункту с лёгкой пружиной (как в iOS / macOS). Один наблюдатель на всё приложение: следит за сменой
+// класса «on» и ставит плитку под выбранный пункт. Разметку React не трогает — плитка лишь добавляется первым элементом.
+const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
+function installMotion() {
+  let raf = 0;
+  const place = (box, sel, cls) => {
+    let th = box.querySelector(":scope > ." + cls);
+    if (!th) { th = document.createElement("i"); th.className = cls; th.setAttribute("aria-hidden", "true"); box.insertBefore(th, box.firstChild); box.classList.add("has-thumb"); }
+    const on = box.querySelector(sel);
+    if (!on || !on.offsetWidth) { th.style.opacity = "0"; th.dataset.ready = ""; return; }
+    const tf = "translate(" + on.offsetLeft + "px," + on.offsetTop + "px)";
+    if (!th.dataset.ready) { th.style.transition = "none"; }
+    th.style.width = on.offsetWidth + "px"; th.style.height = on.offsetHeight + "px"; th.style.transform = tf; th.style.opacity = "1";
+    if (!th.dataset.ready) { void th.offsetWidth; th.style.transition = ""; th.dataset.ready = "1"; }
+  };
+  const run = () => {
+    raf = 0;
+    document.querySelectorAll(".te .seg").forEach((b) => place(b, ":scope > button.on, :scope > .btn.on, :scope > button[aria-selected=\"true\"]", "seg-thumb"));
+    document.querySelectorAll(".te.rail .srail").forEach((b) => place(b, ".srail-it.on", "srail-thumb"));
+  };
+  const kick = () => { if (!raf) raf = requestAnimationFrame(run); };
+  const mo = new MutationObserver(kick);
+  mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "aria-selected"] });
+  window.addEventListener("resize", kick);
+  kick();
+  return () => { mo.disconnect(); window.removeEventListener("resize", kick); if (raf) cancelAnimationFrame(raf); };
+}
+// переход «вглубь» и «назад» (карточка объекта): страница въезжает справа / уезжает вправо, как навигация в iOS.
+// View Transitions браузера; где их нет или включено «Уменьшить движение» — как раньше, без анимации
+function navTransition(fwd, update) {
+  if (!document.startViewTransition || reducedMotion()) { update(); return; }
+  const h = document.documentElement;
+  h.classList.toggle("vt-fwd", !!fwd); h.classList.toggle("vt-back", !fwd);
+  try { document.startViewTransition(() => flushSync(update)).finished.finally(() => h.classList.remove("vt-fwd", "vt-back")); }
+  catch (e) { update(); }
 }
 function installWheelTrap() {
   const h = (e) => {
@@ -16399,6 +16483,7 @@ function AppInner() {
   // колёсико мыши в открытом окне (окна, заметки, калькулятор, выпадающие списки) крутит только это окно:
   // дошли до края списка или курсор на неподвижной части окна — страница за окном не прокручивается
   useEffect(() => installWheelTrap(), []);
+  useEffect(() => installMotion(), []);
   useEffect(() => installTouchTrap(), []); // то же для пальца — телефон, планшет
   // телефон: кнопка «Назад» не выходит сразу. Открыто меню / окно / заметки / калькулятор — закрывает их;
   // иначе спрашивает «Выйти из программы?». Лишняя запись истории ставится после касания экрана
@@ -16573,6 +16658,8 @@ function AppInner() {
   const curSec = secOf(tab), curSub = secTabs(curSec);
   // открыть объект по ссылке (дашборд, поиск, мастера…): закрытый — в «Архиве», остальные — в «Объектах»
   const openObj = (id) => { const o = (data.objects || []).find((x) => x.id === id); setOpenId(id); setTab(isArchived(o) && roleTabs.includes("archive") ? "archive" : "objects"); };
+  // карточка объекта открывается «вглубь» и закрывается «назад» с переходом, как в iOS
+  const setOpenIdNav = useCallback((id) => navTransition(!!id, () => setOpenId(id)), []);
   useEffect(() => { if (currentUser) { setTab(roleTabs[0]); setOpenId(null); } setHeatOpen(false); setHeatMounted(false); }, [currentUser ? currentUser.id + ":" + currentUser.role : ""]);
   // права роли изменили — открытый раздел стал недоступен: переходим в первый доступный
   useEffect(() => { if (currentUser && roleTabs.length && !roleTabs.includes(tab)) setTab(roleTabs[0]); }, [roleTabs.join(","), tab]);
@@ -16769,8 +16856,8 @@ function AppInner() {
         {keysHelp && <KeysHelp tabs={allTabs} onClose={() => setKeysHelp(false)} />}
         {bnavCfg && <BnavCfg tabs={allTabs} value={bnavOwn} onClose={() => setBnavCfg(false)} onSave={(v) => { setBnavOwn(v); try { localStorage.setItem("te:bnav", JSON.stringify(v)); } catch (e) {} setBnavCfg(false); }} />}
         {cloudChange && <CloudChange user={currentUser} toast={toast} onClose={() => setCloudChange(false)} />}
-        {tab === "objects" && <ObjectsTab data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenId} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
-        {tab === "archive" && <ObjectsTab archive data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenId} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
+        {tab === "objects" && <ObjectsTab data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
+        {tab === "archive" && <ObjectsTab archive data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
         {tab === "request" && <RequestTabs data={pWorld} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} openObject={openObj} />}
         {tab === "products" && <ProductsTab data={pWorld} allProducts={data.products} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} />}
         {tab === "suppliers" && <SuppliersTab data={{ ...pWorld, products: perechOnly ? pWorld.products : data.products }} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} fin={!!acc.perms.fin} />}
