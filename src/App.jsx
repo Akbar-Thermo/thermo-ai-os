@@ -290,7 +290,7 @@ function accessOf(u, roles, uperms) {
   const tabs = perechOnly ? tabs4.filter((t) => PERECH_ONLY_TABS.includes(t)) : tabs4;
   const tabsA = r.acct && !full ? tabs.filter((t) => ACCT_TABS.includes(t) || t === "usta") : tabs;
   const tabsB = tabsA.length ? tabsA : perechOnly ? ["objects"] : tabsA;
-  // «Архив» — у всех, кому открыты «Объекты» (сразу после них)
+  // «Архив» — у всех, кому открыты «Объекты» (вкладка в разделе «Объекты», сразу после списка)
   const tabsZ = tabsB.includes("objects") && !tabsB.includes("archive") ? tabsB.flatMap((t) => (t === "objects" ? ["objects", "archive"] : [t])) : tabsB;
   return { id: r.id, label: r.label, base: r.base, tabs: tabsZ, perms, boss: r.base === "boss" || full, perechOnly, acct: !!r.acct && !full };
 }
@@ -1794,6 +1794,23 @@ table.t tr:hover td{background:var(--hover)}
 .obj-mscroll{gap:2px!important;padding:0 2px!important;margin-bottom:-1px!important}
 .obj-m,.te.dark .obj-m{min-height:0!important;padding:8px 16px 9px!important;gap:0!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--txt)!important}
 .obj-m:hover{background:var(--hover)!important}
+.arc-sec{margin-bottom:18px}
+.arc-h{display:flex;align-items:baseline;gap:8px;margin:4px 2px 8px}
+.arc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.arc-card{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;min-width:0;padding:12px 12px 10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:pointer;transition:background .12s,border-color .12s}
+.arc-card:hover{background:var(--panel2);border-color:var(--line2)}
+.arc-card:active{transform:translateY(1px)}
+.arc-card:focus-visible{border-color:var(--mut)}
+.arc-top{display:flex;align-items:flex-start;gap:8px;margin-bottom:2px}
+.arc-ic{color:var(--mut);flex:none;display:inline-flex;padding-top:1px}
+.arc-name{font-weight:700;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.arc-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.arc-sub:last-of-type{margin-bottom:8px}
+.arc-bot{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
+.arc-st{display:inline-flex;align-items:center;gap:5px;color:var(--mut)}
+.arc-st i{width:7px;height:7px;border-radius:50%;flex:none}
+.arc-dt{margin-left:auto}
+.phone .arc-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
 .obj-m-av{display:none!important}
 .obj-m-t{gap:2px!important}
 .obj-m-n{font-size:var(--fs-sm)!important;font-weight:600!important;color:var(--mut)}
@@ -7729,7 +7746,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
           <div className="obj-lr-mb"><MasterBar items={mItems} value={mF} onPick={setMF} /></div>
         </div>
       </div>
-      {!shown.length ? <div className="card mut" style={{ textAlign: "center", padding: 30 }}>{objects.length ? <>Ничего не найдено{(q || mF || sF || pF) && <> · <button type="button" className="btn xs" onClick={() => { setQ(""); setMF(""); setSF(""); setPF(""); }}>Показать все</button></>}</> : archive ? "В архиве пока пусто — закрытый объект («Закрыть» в его карточке) попадает сюда" : "Объектов пока нет — создайте через «Новая заявка»"}</div> : (
+      {!shown.length ? <div className="card mut" style={{ textAlign: "center", padding: 30 }}>{objects.length ? <>Ничего не найдено{(q || mF || sF || pF) && <> · <button type="button" className="btn xs" onClick={() => { setQ(""); setMF(""); setSF(""); setPF(""); }}>Показать все</button></>}</> : archive ? "В архиве пока пусто — закрытый объект («Закрыть» в его карточке) попадает сюда" : "Объектов пока нет — создайте через «Новая заявка»"}</div> : archive ? <ArchiveGrid rows={sortedRows} lim={lim} setLim={setLim} open={setOpenId} masterName={masterName} /> : (
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         <table className="t objt">
           <thead><tr>
@@ -7777,6 +7794,46 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
           </div>
         </Modal>
       ); })()}
+    </div>
+  );
+}
+
+// «Архив» как галерея / Google Диск: объекты — карточки-папки, сгруппированы по месяцам (по последнему действию), новые сверху
+const MONTHS_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+function ArchiveGrid({ rows, lim, setLim, open, masterName }) {
+  const list = [...rows].sort((a, b) => b.upd.localeCompare(a.upd));
+  const shown = list.slice(0, lim);
+  const groups = [];
+  shown.forEach((r) => {
+    const k = r.upd.slice(0, 7);
+    let g = groups[groups.length - 1];
+    if (!g || g.k !== k) { g = { k, rows: [] }; groups.push(g); }
+    g.rows.push(r);
+  });
+  const total = {}; list.forEach((r) => { const k = r.upd.slice(0, 7); total[k] = (total[k] || 0) + 1; });
+  const mLabel = (k) => { const [y, m] = k.split("-"); return m ? MONTHS_RU[Number(m) - 1] + " " + y : "Без даты"; };
+  return (
+    <div className="arc">
+      {groups.map((g) => (
+        <section key={g.k} className="arc-sec">
+          <div className="arc-h"><b>{mLabel(g.k)}</b> <span className="mut sm">{total[g.k]} {plural(total[g.k], "объект", "объекта", "объектов")}</span></div>
+          <div className="arc-grid">
+            {g.rows.map(({ o, f, upd, debt }) => (
+              <button type="button" key={o.id} className="arc-card" title={"Открыть: " + o.name} onClick={() => open(o.id)}>
+                <div className="arc-top"><span className="arc-ic"><Ic n="folder" s={20} /></span><span className="arc-name">{o.name}</span></div>
+                <div className="arc-sub xs mut">{[o.client, o.address].filter(Boolean).join(" · ") || "—"}</div>
+                <div className="arc-sub xs mut">{o.master || masterName[o.master_id] || "без мастера"}</div>
+                <div className="arc-bot">
+                  <span className="sm mono">{fmt(f.saleNet)}</span>
+                  {debt > 0.004 ? <span className="xs arc-st"><i style={{ background: "var(--bad)" }} />долг {fmt(debt)}</span> : <span className="xs arc-st"><i style={{ background: "var(--ok)" }} />оплачено</span>}
+                  <span className="xs mut mono arc-dt">{dt(upd.slice(0, 10))}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+      {list.length > lim && <div style={{ padding: 10, textAlign: "center" }}><button type="button" className="btn" onClick={() => setLim(lim + 300)}>Показать ещё ({list.length - lim})</button></div>}
     </div>
   );
 }
@@ -16317,8 +16374,7 @@ function AppInner() {
   // Права по-прежнему на каждую вкладку (GRANT_TABS): в разделе видны только разрешённые, раздел без них скрыт.
   const SECTIONS = [
     { id: "dash", ru: "Дашборд", uz: "Boshqaruv", tabs: ["dash", "report"] },
-    { id: "objects", ru: "Объекты", uz: "Ob'ektlar", tabs: ["objects", "request", "usta"] },
-    { id: "archive", tabs: ["archive"] },
+    { id: "objects", ru: "Объекты", uz: "Ob'ektlar", tabs: ["objects", "archive", "request", "usta"] },
     { id: "delivery", tabs: ["delivery"] },
     { id: "heat", tabs: ["heat"] },
     { id: "products", ru: "Товары и склад", uz: "Tovarlar va ombor", tabs: ["products", "wh"] },
@@ -16333,7 +16389,7 @@ function AppInner() {
   const secTabs = (x) => x.tabs.filter((t) => roleTabs.includes(t));
   const TAB_GROUPS = [
     { ru: "", uz: "", tabs: ["dash"] },
-    { ru: "Продажи", uz: "Sotuv", tabs: ["objects", "archive", "delivery", "heat"] },
+    { ru: "Продажи", uz: "Sotuv", tabs: ["objects", "delivery", "heat"] },
     { ru: "Склад и закупки", uz: "Ombor va xarid", tabs: ["products", "suppliers"] },
     { ru: "Мастера и деньги", uz: "Ustalar va pul", tabs: ["masters", "finance"] },
     { ru: "Управление", uz: "Boshqaruv", tabs: ["settings"] },
