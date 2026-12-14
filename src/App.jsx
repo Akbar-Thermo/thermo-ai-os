@@ -2026,6 +2026,15 @@ table.t th{text-transform:none!important;letter-spacing:0!important}
 @media(max-width:640px){.dm-pop{animation:apMenuUp .4s var(--spring) backwards}}
 .toast{animation:apToast .5s var(--spring-pop)!important}
 .chat-win{animation:apPop .42s var(--spring-pop) backwards!important}
+/* списки: новая строка/карточка мягко появляется; загрузка — «скелет» с бегущим бликом */
+@keyframes apIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+.flip-new{animation:apIn .4s cubic-bezier(.32,.72,0,1) backwards}
+.skel{display:flex;flex-direction:column;gap:14px;padding:14px 4px}
+.skel-row{display:flex;gap:14px;align-items:center}
+.skel-row i{display:block;height:12px;border-radius:6px;background:linear-gradient(90deg,var(--fill2) 0%,var(--fill) 40%,var(--fill2) 80%);background-size:300% 100%;animation:apShim 1.4s ease-in-out infinite}
+.skel-row i:first-child{height:14px}
+@keyframes apShim{from{background-position:100% 0}to{background-position:-50% 0}}
+@media(prefers-reduced-motion:reduce){.flip-new,.skel-row i{animation:none!important}}
 /* карточка объекта: «вглубь» — новая страница въезжает справа, старая уходит чуть влево; «назад» — наоборот */
 .te .body{view-transition-name:te-body}
 ::view-transition-old(root),::view-transition-new(root){animation:none}
@@ -2366,6 +2375,66 @@ function navTransition(fwd, update) {
   h.classList.toggle("vt-fwd", !!fwd); h.classList.toggle("vt-back", !fwd);
   try { document.startViewTransition(() => flushSync(update)).finished.finally(() => h.classList.remove("vt-fwd", "vt-back")); }
   catch (e) { update(); }
+}
+
+// Apple-движение для цифр: при появлении и при изменении число «досчитывается» до нового значения (≈0,6 с, плавно
+// замедляясь). Текст рисует сам компонент — React-разметку снаружи не трогаем. «Уменьшить движение» — сразу итог.
+function AnimNum({ v, f = fmt }) {
+  const to = Number(v) || 0;
+  const [cur, setCur] = useState(() => (reducedMotion() ? to : 0));
+  const last = useRef(reducedMotion() ? to : 0);
+  useEffect(() => {
+    const from = last.current;
+    if (from === to || reducedMotion()) { last.current = to; setCur(to); return undefined; }
+    let raf = 0, t0 = 0;
+    const whole = Number.isInteger(to) && Number.isInteger(from);
+    const step = (t) => {
+      if (!t0) t0 = t;
+      const k = Math.min(1, (t - t0) / 650), e = 1 - Math.pow(1 - k, 3);
+      const x = from + (to - from) * e;
+      last.current = k < 1 ? x : to;
+      setCur(k < 1 ? (whole ? Math.round(x) : Math.round(x * 100) / 100) : to);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [to]);
+  return <>{f(cur)}</>;
+}
+// Apple-движение для списков (FLIP): строка/карточка, которая сменила место (фильтр, сортировка, удаление соседа),
+// плавно «переезжает» на новое место; новая — мягко появляется. Элементы помечаются атрибутом data-flip="ключ".
+function useFlip(ref, dep) {
+  const prev = useRef(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const els = [...box.querySelectorAll("[data-flip]")];
+    const now = new Map();
+    const b0 = box.getBoundingClientRect(); // места — относительно самого списка: прокрутка страницы не в счёт
+    els.forEach((el) => { const r = el.getBoundingClientRect(); now.set(el.getAttribute("data-flip"), { el, x: r.left - b0.left, y: r.top - b0.top }); });
+    const old = prev.current;
+    prev.current = new Map([...now].map(([k, o]) => [k, { x: o.x, y: o.y }]));
+    if (!old || reducedMotion() || now.size > 400) return;
+    let moved = 0;
+    now.forEach((o, k) => {
+      const p = old.get(k);
+      if (!p) { if (old.size) { o.el.classList.remove("flip-new"); void o.el.offsetWidth; o.el.classList.add("flip-new"); } return; }
+      const dx = p.x - o.x, dy = p.y - o.y;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      if (Math.abs(dy) > window.innerHeight * 1.5) return; // далеко — не тянем через весь экран
+      moved++;
+      o.el.style.transition = "none"; o.el.style.transform = "translate(" + dx + "px," + dy + "px)";
+    });
+    if (!moved) return;
+    requestAnimationFrame(() => now.forEach((o) => { if (o.el.style.transform) { o.el.style.transition = "transform .45s cubic-bezier(.32,.72,0,1)"; o.el.style.transform = ""; } }));
+    const t = setTimeout(() => now.forEach((o) => { o.el.style.transition = ""; }), 520);
+    return () => clearTimeout(t);
+  }, [dep]);
+}
+// загрузка — серые «блоки» по форме будущего содержимого с бегущим бликом (как в iOS), вместо «Загрузка…»
+function FlipBody({ dep, as: Tag = "tbody", children, ...rest }) { const ref = useRef(null); useFlip(ref, dep); return <Tag ref={ref} {...rest}>{children}</Tag>; }
+function Skel({ rows = 4 }) {
+  return <div className="skel" aria-label="Загрузка" role="status">{Array.from({ length: rows }, (_, i) => <div key={i} className="skel-row"><i style={{ width: 38 + ((i * 17) % 30) + "%" }} /><i style={{ width: 18 + ((i * 11) % 14) + "%" }} /></div>)}</div>;
 }
 function installWheelTrap() {
   const h = (e) => {
@@ -5445,10 +5514,10 @@ function AktSverkaModal({ s, objects, ops, whMoves, products, onClose, toast, re
         ? <div className="row" style={{ marginBottom: 10 }}><h3 style={{ marginRight: "auto" }}>Акт-сверка</h3><button className="btn xs" onClick={exportAkt}><Ic n="download" /> Акт сверки Excel</button></div>
         : <div className="row" style={{ justifyContent: "flex-end", marginTop: -6, marginBottom: 10 }}><button className="btn xs" onClick={exportAkt}><Ic n="download" /> Excel</button></div>}
       <div className="kpis" style={{ marginBottom: 16 }}>
-        <div className="kpi"><div className="l">Получено товаров</div><div className="v">{fmt(totalReceived)}</div></div>
-        <div className="kpi"><div className="l">Возвраты</div><div className="v" style={{ color: "var(--warn)" }}>{fmt(totalReturns)}</div></div>
-        <div className="kpi"><div className="l">Оплачено</div><div className="v" style={{ color: "var(--ok)" }}>{fmt(totalPaid)}</div></div>
-        <div className="kpi"><div className="l">{balance < 0 ? "Аванс (переплата)" : "Долг"}</div><div className="v" style={{ color: balColor(balance) }}>{signedMoney(balance)}</div></div>
+        <div className="kpi"><div className="l">Получено товаров</div><div className="v"><AnimNum v={totalReceived} f={fmt} /></div></div>
+        <div className="kpi"><div className="l">Возвраты</div><div className="v" style={{ color: "var(--warn)" }}><AnimNum v={totalReturns} f={fmt} /></div></div>
+        <div className="kpi"><div className="l">Оплачено</div><div className="v" style={{ color: "var(--ok)" }}><AnimNum v={totalPaid} f={fmt} /></div></div>
+        <div className="kpi"><div className="l">{balance < 0 ? "Аванс (переплата)" : "Долг"}</div><div className="v" style={{ color: balColor(balance) }}><AnimNum v={balance} f={signedMoney} /></div></div>
       </div>
       <details open>
         <summary className="sm" style={{ cursor: "pointer", fontWeight: 700, marginBottom: 8 }}>
@@ -5642,8 +5711,8 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
         return (
           <div className="kpis sect sup-kpis">
             <div className="kpi"><div className="l">Долг поставщикам</div><div className="v" style={{ color: debt > 0 ? "var(--bad)" : "var(--mut)" }}>{fmt(debt)}</div>{old > 0 && <div className="xs" style={{ color: "var(--bad)", marginTop: 4 }}>старше {SUP_DEBT_DAYS} дней: {old} поставщ.</div>}</div>
-            <div className="kpi"><div className="l">Закуплено в этом месяце</div><div className="v">{fmt(mp)}</div></div>
-            <div className="kpi"><div className="l">Оплачено в этом месяце</div><div className="v" style={{ color: "var(--ok)" }}>{fmt(mpaid)}</div></div>
+            <div className="kpi"><div className="l">Закуплено в этом месяце</div><div className="v"><AnimNum v={mp} f={fmt} /></div></div>
+            <div className="kpi"><div className="l">Оплачено в этом месяце</div><div className="v" style={{ color: "var(--ok)" }}><AnimNum v={mpaid} f={fmt} /></div></div>
             <div className="kpi clk" title={top ? "Открыть" : ""} onClick={() => top && setOpenId(top.s.id)}><div className="l">Самый большой долг</div><div className="v" style={{ color: top ? "var(--bad)" : "var(--mut)" }}>{top ? fmt(top.st.balance) : "—"}</div>{top && <div className="xs mut" style={{ marginTop: 4 }}>{top.s.name}{top.di.days != null ? " · " + (top.di.days > SUP_DEBT_DAYS ? SUP_DEBT_DAYS + "+" : top.di.days) + " дн." : ""}</div>}</div>
           </div>
         );
@@ -5768,10 +5837,10 @@ function SupplierPayModal({ s, objects, ops, whMoves, onClose, onSave, onEditPay
   return (
     <Modal title={"Оплата поставщику — " + s.name} onClose={onClose} w={660}>
       <div className="kpis sect" style={{ gridTemplateColumns: "repeat(4,1fr)" }}>
-        <div className="kpi"><div className="l">Закупки</div><div className="v">{fmt(st.purchases)}</div></div>
-        <div className="kpi"><div className="l">Возвраты</div><div className="v">{fmt(st.returns)}</div></div>
-        <div className="kpi"><div className="l">Оплачено</div><div className="v" style={{ color: "var(--ok)" }}>{fmt(st.paid)}</div></div>
-        <div className="kpi"><div className="l">{st.balance < 0 ? "Аванс (переплата)" : "Текущий долг"}</div><div className="v" style={{ color: balColor(st.balance) }}>{signedMoney(st.balance)}</div></div>
+        <div className="kpi"><div className="l">Закупки</div><div className="v"><AnimNum v={st.purchases} f={fmt} /></div></div>
+        <div className="kpi"><div className="l">Возвраты</div><div className="v"><AnimNum v={st.returns} f={fmt} /></div></div>
+        <div className="kpi"><div className="l">Оплачено</div><div className="v" style={{ color: "var(--ok)" }}><AnimNum v={st.paid} f={fmt} /></div></div>
+        <div className="kpi"><div className="l">{st.balance < 0 ? "Аванс (переплата)" : "Текущий долг"}</div><div className="v" style={{ color: balColor(st.balance) }}><AnimNum v={st.balance} f={signedMoney} /></div></div>
       </div>
       <div className="grid" style={{ gridTemplateColumns: "1fr 1fr 1fr" }}>
         <PayFields p={pay} setP={setPay} methods={OUT_METHODS} usdLabel={payUsdLabel("supplier_payment")} />
@@ -5961,7 +6030,7 @@ function UstaListsTab({ data, toast, userName, canDel, onCount, goRequest }) {
         <div className="xs mut" style={{ marginTop: 6 }}>Мастер вводит имя и телефон один раз. Если телефон есть в разделе «Мастера», список сразу привязывается к нему. Личную ссылку (без ввода имени, списки приходят от его аккаунта) можно создать в карточке мастера.</div>
       </div>
       {err && <div className="card sect" style={{ borderColor: "var(--bad)", color: "var(--bad)", padding: 10 }}>Не удалось загрузить списки: {err}</div>}
-      {rows === null && <div className="mut sm" style={{ padding: 20 }}>Загрузка…</div>}
+      {rows === null && <Skel rows={5} />}
       {rows && !list.length && !err && <div className="card mut" style={{ textAlign: "center", padding: 26 }}>{flt === "new" ? "Новых списков нет" : "Списков нет"}</div>}
       {list.map((x) => {
         const m = masterOf(x), unk = (x.lines || []).filter((l) => !l.known).length, isOpen = open === x.id;
@@ -7792,7 +7861,7 @@ function PerechPanel({ obj, data, reload, toast, onPay }) {
     setBusy(false); await reload(); if (!r.error) toast("Цены в сумах зафиксированы: " + pc.unfixedItems + " поз.");
   };
   const doRecalc = async () => { setBusy(true); const n = await perechRecalc(obj, ops, "вручную"); setBusy(false); await reload(); toast(n ? "Оплаты в $ пересчитаны по курсам поставок: " + n : "Пересчитывать нечего"); };
-  const KP = ({ l, v, col, sub }) => <div className="kpi"><div className="l">{l}</div><div className="v" style={{ color: col }}>{sumFmt(v)}</div>{sub && <div className="xs mut kpi-sub">{sub}</div>}</div>;
+  const KP = ({ l, v, col, sub }) => <div className="kpi"><div className="l">{l}</div><div className="v" style={{ color: col }}><AnimNum v={v} f={sumFmt} /></div>{sub && <div className="xs mut kpi-sub">{sub}</div>}</div>;
   return (
     <div className="card sect perech" style={{ borderColor: "color-mix(in srgb, var(--acc) 40%, var(--line))" }}>
       <div className="row" style={{ gap: 8, marginBottom: 10 }}>
@@ -7941,6 +8010,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   const nDebt = base.filter((r) => r.debt > 0.004), nCi = fin ? base.filter((r) => r.ci0 + r.ci1 + r.ci2 > 0).length : 0;
   const sumDebt = nDebt.reduce((a, r) => a + r.debt, 0);
   const sortedRows = base.filter(pOk).sort((a, b) => cmp(a, b) * sort.d || b.upd.localeCompare(a.upd));
+  const flipKey = sortedRows.slice(0, lim).map((r) => r.o.id).join(",");
   const shown = sortedRows.map((r) => r.o);
   // мастера — с числом объектов (с учётом поиска) и долгом клиентов по их объектам; больше объектов — левее
   const mAgg = new Map();
@@ -7995,12 +8065,12 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
             <SortTh k="name">Объект</SortTh><SortTh k="client">Клиент</SortTh><SortTh k="master">Мастер · менеджер</SortTh><SortTh k="status" w={130}>Статус</SortTh>
             <SortTh k="sum" num w={110}>Сумма</SortTh><SortTh k="debt" num w={120}>Долг клиента</SortTh><SortTh k="upd" w={110}>Изменён</SortTh><th style={{ width: 76 }}></th>
           </tr></thead>
-          <tbody>
+          <FlipBody dep={flipKey}>
             {sortedRows.slice(0, lim).map(({ o, f, upd, debt, pc, lastPay, ci0, ci1, ci2 }) => {
               const payAge = lastPay ? Math.max(0, Math.round((Date.now() - new Date(lastPay + "T12:00:00").getTime()) / 864e5)) : null;
               const st = stById(o.status);
               return (
-                <tr key={o.id} className="clk" onClick={() => setOpenId(o.id)}>
+                <tr key={o.id} data-flip={o.id} className="clk" onClick={() => setOpenId(o.id)}>
                   <td className="objt-name"><div className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "flex-start" }}>
                     <span onClick={(e) => e.stopPropagation()} style={{ paddingTop: 2 }} title="Пометка для себя — видна только вам на этом устройстве"><MarkDot value={objMarks[o.id] || ""} onClick={() => toggleObjMark(o.id)} /></span>
                     <div style={{ minWidth: 0 }}><div style={{ fontWeight: 700 }}>{o.name}{fin && ci0 > 0 && <span className="ci-tag none" title="Позиций без себестоимости">нет себест.: {ci0}</span>}{fin && ci1 > 0 && <span className="ci-tag over" title="Позиций с себестоимостью выше цены продажи">&gt; цены: {ci1}</span>}{fin && ci2 > 0 && <span className="ci-tag nosup" title="Позиций без поставщика">нет пост.: {ci2}</span>}</div>{o.address && <div className="xs mut">{o.address}</div>}</div>
@@ -8019,7 +8089,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
                 </tr>
               );
             })}
-          </tbody>
+          </FlipBody>
         </table>
         {sortedRows.length > lim && <div style={{ padding: 10, textAlign: "center" }}><button type="button" className="btn" onClick={() => setLim(lim + 300)}>Показать ещё ({sortedRows.length - lim})</button></div>}
       </div>
@@ -8045,6 +8115,8 @@ const MONTHS_RU = ["Январь", "Февраль", "Март", "Апрель",
 function ArchiveGrid({ rows, lim, setLim, open, masterName }) {
   const list = [...rows].sort((a, b) => b.upd.localeCompare(a.upd));
   const shown = list.slice(0, lim);
+  const boxRef = useRef(null);
+  useFlip(boxRef, shown.map((r) => r.o.id).join(","));
   const groups = [];
   shown.forEach((r) => {
     const k = r.upd.slice(0, 7);
@@ -8055,13 +8127,13 @@ function ArchiveGrid({ rows, lim, setLim, open, masterName }) {
   const total = {}; list.forEach((r) => { const k = r.upd.slice(0, 7); total[k] = (total[k] || 0) + 1; });
   const mLabel = (k) => { const [y, m] = k.split("-"); return m ? MONTHS_RU[Number(m) - 1] + " " + y : "Без даты"; };
   return (
-    <div className="arc">
+    <div className="arc" ref={boxRef}>
       {groups.map((g) => (
         <section key={g.k} className="arc-sec">
           <div className="arc-h"><b>{mLabel(g.k)}</b> <span className="mut sm">{total[g.k]} {plural(total[g.k], "объект", "объекта", "объектов")}</span></div>
           <div className="arc-grid">
             {g.rows.map(({ o, f, upd, debt }) => (
-              <button type="button" key={o.id} className="arc-card" title={"Открыть: " + o.name} onClick={() => open(o.id)}>
+              <button type="button" key={o.id} data-flip={o.id} className="arc-card" title={"Открыть: " + o.name} onClick={() => open(o.id)}>
                 <div className="arc-top"><span className="arc-ic"><Ic n="folder" s={20} /></span><span className="arc-name">{o.name}</span></div>
                 <div className="arc-sub xs mut">{[o.client, o.address].filter(Boolean).join(" · ") || "—"}</div>
                 <div className="arc-sub xs mut">{o.master || masterName[o.master_id] || "без мастера"}</div>
@@ -8805,7 +8877,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
     return [...out.values()];
   };
   const cqP = costMode ? prodSync().length : 0;
-  const KPI = ({ l, v, c, sub }) => <div className="kpi"><div className="l">{l}</div><div className="v" style={{ color: c }}>{fmt(v)}</div>{sub && <div className="xs mut kpi-sub">{sub}</div>}</div>;
+  const KPI = ({ l, v, c, sub }) => <div className="kpi"><div className="l">{l}</div><div className="v" style={{ color: c }}><AnimNum v={v} f={fmt} /></div>{sub && <div className="xs mut kpi-sub">{sub}</div>}</div>;
   // возвраты товара — не в «Финансовых операциях», а отдельным блоком «Возвраты» в материалах объекта (как поставка)
   const shownOps = opsNewestFirst(ops.filter((o) => o.type !== "return" && !MASTER_ONLY_OPS.includes(o.type) && (fin || MANAGER_OP_TYPES.includes(o.type))));
   const retOps = opsNewestFirst(ops.filter((o) => o.type === "return")).reverse();
@@ -10527,7 +10599,7 @@ function MasterDetail({ m, data, reload, toast, back, openObject, edit, setEdit,
   const payOps = finance_ops.filter((x) => x.master_id === m.id && ["bonus", "bonus_payment"].includes(x.type));
   const [sF, setSF] = useState(""); // фильтр по статусу объектов мастера
   const rowsShown = st.rows.filter((r) => !sF || stKey(r.o) === sF);
-  const KPI = ({ l, v, c }) => <div className="kpi"><div className="l">{l}</div><div className="v" style={{ color: c }}>{fmt(v)}</div></div>;
+  const KPI = ({ l, v, c }) => <div className="kpi"><div className="l">{l}</div><div className="v" style={{ color: c }}><AnimNum v={v} f={fmt} /></div></div>;
   return (
     <div>
       <div className="row sect ph ph-obj">
@@ -10899,7 +10971,7 @@ function HeatCalcTab({ lang, userName, fill = false }) {
   // язык программы и имя менеджера передаются в калькулятор
   const doc = useMemo(() => (html ? html.replace("<!--HOST-->", () => "<style>html,body{overscroll-behavior:contain}</style><script>window.__ISITISH_HOST=" + JSON.stringify({ lang: lang === "uz" ? "uz" : "ru", user: userName || "", company: "Thermo Engineering" }).replace(/</g, "\\u003c") + "</script>") : ""), [html, lang, userName]);
   if (err) return <div className="card sect" style={{ color: "var(--warn)" }}>Не удалось загрузить расчёт отопления: {err}</div>;
-  if (!html) return <div className="card sect mut">Загрузка…</div>;
+  if (!html) return <div className="card sect"><Skel rows={6} /></div>;
   // движения мыши внутри окна калькулятора передаются программе: панель меню у края экрана открывается и закрывается как обычно
   const onLoad = () => {
     const fr = ref.current, w = fr && fr.contentWindow;
@@ -11501,7 +11573,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   };
   const totalCost = stock.reduce((a, w) => a + w.qty * (w.cost || 0), 0);
   const totalSale = stock.reduce((a, w) => a + w.qty * (w.price || 0), 0);
-  const KPI = ({ l, v, c }) => <div className="kpi"><div className="l">{l}</div><div className="v" style={{ color: c }}>{fmt(v)}</div></div>;
+  const KPI = ({ l, v, c }) => <div className="kpi"><div className="l">{l}</div><div className="v" style={{ color: c }}><AnimNum v={v} f={fmt} /></div></div>;
   const saveRow = async (patch) => {
     const r = await db.from("warehouse").update({ qty: patch.qty, cost: patch.cost, price: patch.price }).eq("id", editRow.id);
     if (r.error) return;
@@ -11611,7 +11683,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
         {edit && <button className="btn pri" disabled={edBusy || !editPlan.n} onClick={saveEdit}>{edBusy ? "Сохранение…" : "Сохранить" + (editPlan.n ? " (" + editPlan.n + ")" : "")}</button>}
       </div>
       <div className="kpis sect wh-kpis">
-        <div className="kpi"><div className="l"><Ic n="package" /> Позиций на складе</div><div className="v">{fmt(stock.length)}</div><div className="xs mut">{fmt(stock.reduce((a, w) => a + w.qty, 0))} ед. · приходов: {whGroups.filter((g) => !g.none).length}</div></div>
+        <div className="kpi"><div className="l"><Ic n="package" /> Позиций на складе</div><div className="v"><AnimNum v={stock.length} f={fmt} /></div><div className="xs mut">{fmt(stock.reduce((a, w) => a + w.qty, 0))} ед. · приходов: {whGroups.filter((g) => !g.none).length}</div></div>
         {!readOnly && <div className="kpi"><div className="l"><Ic n="cash" /> Склад по закупу</div><div className="v">{fmt(totalCost)} $</div><div className="xs mut">по продаже {fmt(totalSale)} $</div></div>}
         {!readOnly && <div className="kpi"><div className="l">Возможная прибыль</div><div className="v" style={{ color: "var(--ok)" }}>{fmt(totalSale - totalCost)} $</div><div className="xs mut">{totalSale > 0 ? Math.round(((totalSale - totalCost) / totalSale) * 100) + "% от продажи" : "—"}</div></div>}
         <button type="button" className={"kpi wh-oldkpi" + (oldCnt ? " warn" : "") + (ciF === "old" ? " on" : "")} disabled={!oldCnt && ciF !== "old"} onClick={() => setCiF(ciF === "old" ? "" : "old")} title={oldCnt ? "Показать только то, что лежит давно — продать в первую очередь" : ""}>
@@ -12574,7 +12646,7 @@ function DashTile({ label, value, prev, good = "up", suffix = "", hero, note, co
     <div className="kpi" style={hero ? { gridColumn: "span 2" } : null}>
       <div className="l">{label}</div>
       <div className="v" style={hero ? { fontFamily: "var(--sans)", fontSize: 34, fontWeight: 800, lineHeight: 1.15 } : null}>
-        {fmt(value)}{suffix}
+        <AnimNum v={value} />{suffix}
       </div>
       {delta && (
         <div className="xs" style={{ marginTop: 4 }}>
@@ -13294,9 +13366,9 @@ function FinanceTab({ data, reload, toast, boss = false }) {
       </div>
       {finView === "inc" && <>
         <div className="kpis sect">
-          <div className="kpi"><div className="l">Всего приходов{(from || to) ? " за период" : ""}</div><div className="v" style={{ color: "var(--ok)" }}>{fmt(totalInc)}</div></div>
+          <div className="kpi"><div className="l">Всего приходов{(from || to) ? " за период" : ""}</div><div className="v" style={{ color: "var(--ok)" }}><AnimNum v={totalInc} f={fmt} /></div></div>
           <div className="kpi"><div className="l">Приходы − расходы компании</div><div className="v" style={{ color: totalInc - totalExp >= 0 ? "var(--ok)" : "var(--bad)" }}>{(totalInc - totalExp < 0 ? "−" : "") + fmt(Math.abs(totalInc - totalExp))}</div></div>
-          {Object.keys(byIncCat).filter((c) => byIncCat[c]).sort((x, y) => byIncCat[y] - byIncCat[x]).map((c) => <div key={c} className="kpi"><div className="l">{c}</div><div className="v">{fmt(byIncCat[c])}</div></div>)}
+          {Object.keys(byIncCat).filter((c) => byIncCat[c]).sort((x, y) => byIncCat[y] - byIncCat[x]).map((c) => <div key={c} className="kpi"><div className="l">{c}</div><div className="v"><AnimNum v={byIncCat[c]} f={fmt} /></div></div>)}
         </div>
         <div className="card sect" style={{ padding: 0, overflow: "auto" }}>
           <table className="t inc-t">
@@ -13324,10 +13396,10 @@ function FinanceTab({ data, reload, toast, boss = false }) {
       </>}
       {finView === "exp" && <>
       <div className="kpis sect">
-        <div className="kpi"><div className="l">Всего расходов{(from || to) ? " за период" : ""}</div><div className="v" style={{ color: "var(--bad)" }}>{fmt(totalExp)}</div></div>
+        <div className="kpi"><div className="l">Всего расходов{(from || to) ? " за период" : ""}</div><div className="v" style={{ color: "var(--bad)" }}><AnimNum v={totalExp} f={fmt} /></div></div>
         {/* статьи расходов — от самой большой к самой маленькой */}
         {Object.keys(byCat).filter((c) => byCat[c]).sort((x, y) => byCat[y] - byCat[x]).map((c) => (
-          <div key={c} className="kpi"><div className="l">{c}</div><div className="v">{fmt(byCat[c])}</div></div>
+          <div key={c} className="kpi"><div className="l">{c}</div><div className="v"><AnimNum v={byCat[c]} f={fmt} /></div></div>
         ))}
       </div>
       <div className="card sect" style={{ padding: 0, overflow: "auto" }}>
@@ -13494,8 +13566,8 @@ function VozvratSection({ objects, finance_ops, suppliers, whMoves }) {
       <h3 style={{ marginBottom: 12 }}>Возвраты товаров</h3>
       <div className="kpis" style={{ marginBottom: 14 }}>
         <div className="kpi"><div className="l">Всего возвратов</div><div className="v">{returns.length}</div></div>
-        <div className="kpi"><div className="l">От клиентов (сумма продажи)</div><div className="v" style={{ color: "var(--warn)" }}>{fmt(totalSale)}</div></div>
-        <div className="kpi"><div className="l">Поставщикам (себест., −долг)</div><div className="v">{fmt(totalCost)}</div></div>
+        <div className="kpi"><div className="l">От клиентов (сумма продажи)</div><div className="v" style={{ color: "var(--warn)" }}><AnimNum v={totalSale} f={fmt} /></div></div>
+        <div className="kpi"><div className="l">Поставщикам (себест., −долг)</div><div className="v"><AnimNum v={totalCost} f={fmt} /></div></div>
       </div>
       <div className="split">
         <div>
