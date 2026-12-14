@@ -15654,22 +15654,24 @@ function Calculator({ onClose }) {
 /* ============ ЗАСТАВКА ПРИ ЗАГРУЗКЕ ============
    Чёрный занавес опускается сверху, белые буквы «TE» проявляются из размытия, под ними прорисовывается красная линия;
    когда база загрузилась — занавес уезжает вверх (то же движение в обратную сторону). Без текста. */
+// заставка при входе — как загрузка Mac: чёрный экран, знак спокойно проявляется, под ним тонкая полоса загрузки
+// (серая дорожка, белая заливка). Уход — заставка растворяется, а программа под ней «наплывает» из лёгкой
+// размытости и масштаба (как переход с экрана входа на рабочий стол macOS / запуск приложения в iOS)
 const INTRO_CSS = `
 .intro{position:fixed;inset:0;z-index:10000;background:#000;display:flex;align-items:center;justify-content:center;flex-direction:column}
-.intro.out{animation:introLift .55s cubic-bezier(.76,0,.24,1) both}
-.intro-mark{width:170px;height:170px;animation:introMark .6s cubic-bezier(.16,1,.3,1) .02s both}
-.intro-mark .t{animation:introT .5s cubic-bezier(.16,1,.3,1) .08s both}
-.intro-mark .e{animation:introE .5s cubic-bezier(.16,1,.3,1) .18s both}
-.intro-line{width:120px;height:3px;margin-top:22px;background:#ff1f30;transform-origin:center;animation:introLine .45s cubic-bezier(.65,0,.35,1) .4s both}
-.intro.out .intro-mark,.intro.out .intro-line{opacity:0;transition:opacity .35s ease}
-.intro.still .intro-mark,.intro.still .intro-mark .t,.intro.still .intro-mark .e,.intro.still .intro-line{animation:none}
-@keyframes introDrop{from{transform:translateY(-100%)}to{transform:none}}
-@keyframes introLift{from{transform:none}to{transform:translateY(-100%)}}
-@keyframes introMark{from{opacity:0;transform:scale(1.12);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
-@keyframes introT{from{transform:translateY(-26px);opacity:0}to{transform:none;opacity:1}}
-@keyframes introE{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
-@keyframes introLine{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-@media(prefers-reduced-motion:reduce){.intro,.intro.out,.intro-mark,.intro-mark .t,.intro-mark .e,.intro-line{animation-duration:.01s;animation-delay:0s}}
+.intro.out{animation:introLift .6s cubic-bezier(.32,.72,0,1) both;pointer-events:none}
+.intro-mark{width:110px;height:110px;animation:introMark 1s cubic-bezier(.22,1,.36,1) .05s both}
+.intro-bar{width:150px;height:4px;margin-top:56px;border-radius:2px;background:rgba(255,255,255,.22);overflow:hidden;animation:introFade .5s ease .35s both}
+.intro-bar i{display:block;height:100%;width:100%;border-radius:2px;background:#fff;transform-origin:left;transform:scaleX(.08);animation:introLoad 2.4s cubic-bezier(.2,.6,.3,1) .45s both}
+.intro.out .intro-bar i{animation:none;transform:scaleX(1);transition:transform .25s ease-out}
+.intro.still .intro-mark,.intro.still .intro-bar,.intro.still .intro-bar i{animation:none}
+@keyframes introLift{0%{opacity:1}100%{opacity:0;transform:scale(1.04)}}
+@keyframes introMark{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes introFade{from{opacity:0}to{opacity:1}}
+@keyframes introLoad{from{transform:scaleX(.08)}to{transform:scaleX(.82)}}
+@keyframes appEnter{from{transform:scale(1.035);filter:blur(8px)}to{transform:none;filter:none}}
+html.app-enter .te{animation:appEnter .75s cubic-bezier(.32,.72,0,1) both;transform-origin:50% 40%}
+@media(prefers-reduced-motion:reduce){.intro,.intro.out,.intro-mark,.intro-bar,.intro-bar i{animation-duration:.01s;animation-delay:0s}html.app-enter .te{animation:none}}
 `;
 function Intro({ out = false, onDone }) {
   // телефон: знак уже нарисован в index.html — без повторной анимации (не мигает)
@@ -15684,6 +15686,13 @@ function Intro({ out = false, onDone }) {
     h.style.overflow = "hidden"; b.style.overflow = "hidden";
     return () => { h.style.overflow = prev[0]; b.style.overflow = prev[1]; };
   }, []);
+  // заставка уходит — программа под ней «наплывает» (класс на <html> снимается после анимации)
+  useEffect(() => {
+    if (!out || still) return undefined;
+    const h = document.documentElement; h.classList.add("app-enter");
+    setTimeout(() => h.classList.remove("app-enter"), 900); // не отменяем при закрытии заставки: «наплыв» доигрывает до конца
+    return undefined;
+  }, [out]);
   return (
     <div className={"intro" + (out ? " out" : "") + (still ? " still" : "")} aria-hidden="true" onAnimationEnd={(e) => { if (out && e.target === e.currentTarget && e.animationName === "introLift" && onDone) onDone(); }}>
       <style>{INTRO_CSS}</style>
@@ -15693,7 +15702,7 @@ function Intro({ out = false, onDone }) {
           <path className="e" d="M145 85H263L244 115H175V154H262L244 181H145Z" fill="#fff" />
         </g>
       </svg>
-      <div className="intro-line" />
+      <div className="intro-bar"><i /></div>
     </div>
   );
 }
