@@ -1838,6 +1838,130 @@ select.inp:active:not(:disabled){transform:translateY(1px)}
 .step,.bdg,.perm-chip,.npanel-cnt,.chat-day span,.seg,.seg button,.seg .btn,.st-filter,.st-filter button,.hdr-side,.hdr-side button,.tab,.obj-lr .btn,.btn.xs{border-radius:var(--r-md)!important}
 .btn.pay-btn,.te.dark .btn.pay-btn{background:#2f855a!important;border-color:#2f855a!important;color:#fff!important}
 .btn.pay-btn:hover,.te.dark .btn.pay-btn:hover{background:#276749!important;border-color:#276749!important}
+
+/* ================= Дизайн 4 (декабрь 2026): Apple — macOS на компьютере, iOS на телефоне =================
+   Решение руководителя: «полностью как Apple» — системный синий, шрифт SF (на Windows — Inter), мягкие крупные углы,
+   segmented control как в iOS, «стекло» у шапки, меню и нижней панели, тонкие линии-«волоски», без жёстких рамок.
+   Заменяет прежние правила «приглушённый синий / углы 6px / без таблеток». Прокрутка и разметка не меняются. */
+:root{
+  --sans:-apple-system,BlinkMacSystemFont,'SF Pro Text','SF Pro Display','Inter','Segoe UI',system-ui,sans-serif;
+  --bg:#f2f2f7; --panel:#ffffff; --panel2:#f7f7fa; --line:#e5e5ea; --line2:#d1d1d6;
+  --txt:#1d1d1f; --mut:#6e6e73; --hover:rgba(120,120,128,.08);
+  --fill:rgba(120,120,128,.12); --fill2:rgba(120,120,128,.08); --fill3:rgba(118,118,128,.12);
+  --acc:#007aff; --acc2:#0062cc; --acc-tint:rgba(0,122,255,.10); --acc-ring:rgba(0,122,255,.30);
+  --ok:#248a3d; --warn:#b25000; --bad:#d70015;
+  --t-neutral:#8e8e93; --t-ok:#34c759; --t-warn:#ff9500; --t-bad:#ff3b30; --t-info:#007aff; --t-violet:#af52de; --t-strong:#1d1d1f;
+  --hdr-bg:#ffffff; --hdr-txt:#1d1d1f; --hdr-mut:#6e6e73; --hdr-line:rgba(0,0,0,.09); --hdr-panel2:rgba(120,120,128,.12);
+  --glass:rgba(250,250,252,.72);
+  --shadow:0 0 0 .5px rgba(0,0,0,.04),0 1px 3px rgba(0,0,0,.06);
+  --shadow-xs:0 .5px 1px rgba(0,0,0,.08);
+  --shadow-pop:0 0 0 .5px rgba(0,0,0,.08),0 10px 30px rgba(0,0,0,.12),0 30px 80px -20px rgba(0,0,0,.25);
+  --r-xs:5px; --r-sm:7px; --r-md:8px; --r-lg:12px; --r-xl:14px; --r-pill:999px;
+  --ease:cubic-bezier(.25,.1,.25,1); --ease-out:cubic-bezier(.22,1,.36,1); --dur:.18s;
+  --h-btn:34px;
+}
+.te.dark{
+  --bg:#1c1c1e; --panel:#2c2c2e; --panel2:#323234; --line:#3a3a3c; --line2:#48484a;
+  --txt:#f5f5f7; --mut:#98989d; --hover:rgba(120,120,128,.16);
+  --fill:rgba(120,120,128,.24); --fill2:rgba(120,120,128,.16); --fill3:rgba(118,118,128,.24);
+  --acc:#0a84ff; --acc2:#409cff; --acc-tint:rgba(10,132,255,.18); --acc-ring:rgba(10,132,255,.40);
+  --ok:#30d158; --warn:#ff9f0a; --bad:#ff453a;
+  --t-neutral:#98989d; --t-ok:#30d158; --t-warn:#ff9f0a; --t-bad:#ff453a; --t-info:#0a84ff; --t-violet:#bf5af2; --t-strong:#f5f5f7;
+  --hdr-bg:#1c1c1e; --hdr-txt:#f5f5f7; --hdr-mut:#98989d; --hdr-line:rgba(255,255,255,.10); --hdr-panel2:rgba(120,120,128,.24);
+  --glass:rgba(30,30,32,.72);
+  --shadow:0 0 0 .5px rgba(255,255,255,.06),0 1px 3px rgba(0,0,0,.4);
+  --shadow-xs:0 .5px 1px rgba(0,0,0,.4);
+  --shadow-pop:0 0 0 .5px rgba(255,255,255,.10),0 30px 80px -20px rgba(0,0,0,.8);
+}
+.te{font-family:var(--sans);letter-spacing:-.01em;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+.te input,.te select,.te textarea,.te button{font-family:var(--sans)}
+/* заголовки — как Large Title / Title в macOS и iOS */
+.te h2{font-size:26px;font-weight:700;letter-spacing:-.022em;line-height:1.15}
+.te h3{letter-spacing:-.015em}
+.te.phone h2{font-size:28px}
+/* «стекло»: шапка, меню слева, нижняя панель, выпадающие меню */
+.hdr{background:var(--glass)!important;-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-bottom:.5px solid var(--hdr-line)!important}
+.te.rail .srail{background:var(--glass)!important;-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-right:.5px solid var(--hdr-line)!important}
+.srail-it{border-radius:var(--r-sm)!important;color:var(--txt)!important;font-weight:500!important}
+.srail-it svg{color:var(--acc)}
+.srail-it:hover{background:var(--hover)!important}
+.srail-it.on{background:var(--fill)!important;color:var(--txt)!important;font-weight:600!important}
+.tab{border-radius:var(--r-sm)!important;font-weight:500}
+.tab.on,.tab.on:hover{background:var(--fill)!important;color:var(--txt)!important;font-weight:600}
+.tab.on .ic{color:var(--acc)}
+.tab.on::after,.tab.on::before{display:none!important}
+/* карточки — белые «острова» на сером фоне, без жёсткой рамки */
+.card,.kpi{border-radius:var(--r-lg)!important;border-color:transparent!important;box-shadow:var(--shadow)!important}
+.te.dark .card,.te.dark .kpi{border-color:transparent!important}
+.kpi .v{letter-spacing:-.02em}
+.arc-card{border-radius:var(--r-lg)!important;border-color:transparent!important;box-shadow:var(--shadow)}
+.arc-card:hover{background:var(--panel)!important;box-shadow:0 0 0 .5px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.08)}
+.arc-ic{color:var(--acc)!important}
+/* кнопки: главная — системный синий; обычная — серая «заливка» без рамки (как bezel в macOS / tinted в iOS) */
+.btn{border-radius:var(--r-md)!important;border:0!important;background:var(--fill)!important;color:var(--txt)!important;font-weight:500!important;box-shadow:none!important;padding:7px 14px;transition:background var(--dur),opacity var(--dur),transform .1s}
+.btn:hover{background:rgba(120,120,128,.18)!important}
+.te.dark .btn:hover{background:rgba(120,120,128,.32)!important}
+.btn:active:not(:disabled){transform:scale(.98)!important;opacity:.85}
+.btn.xs{border-radius:var(--r-sm)!important;padding:4px 10px}
+.btn.pri,.btn.pri:hover,.te.dark .btn.pri,.te.dark .btn.pri:hover{background:var(--acc)!important;color:#fff!important;font-weight:600!important}
+.btn.pri:hover{filter:brightness(1.06)}
+.btn.dng,.btn.dng:hover{color:var(--bad)!important}
+.btn.pay-btn,.te.dark .btn.pay-btn,.btn.pay-btn:hover,.te.dark .btn.pay-btn:hover{background:#28a745!important;color:#fff!important;border:0!important;font-weight:600!important}
+.btn.objf-debt{color:var(--bad)!important}.btn.objf-debt.on{background:var(--bad)!important;color:#fff!important}
+.btn.objf-ci{color:var(--warn)!important}.btn.objf-ci.on{background:var(--warn)!important;color:#fff!important}
+.btn:focus-visible,.tab:focus-visible,.srail-it:focus-visible,.cfm-box .btn:focus{outline:none!important;box-shadow:0 0 0 3px var(--acc-ring)!important}
+.hdr .btn{background:transparent!important}
+.hdr .btn:hover{background:var(--fill)!important}
+.hdr .btn.pri{background:var(--acc)!important;color:#fff!important}
+/* поля: белые, тонкая рамка; в фокусе — синее кольцо Apple */
+.inp,select.inp,textarea.inp,.te .inp{border-radius:var(--r-md)!important;border:1px solid var(--line2)!important;background:var(--panel)!important;transition:border-color var(--dur),box-shadow var(--dur)}
+.te.dark .inp,.te.dark select.inp,.te.dark textarea.inp{background:rgba(255,255,255,.06)!important;border-color:var(--line2)!important}
+.inp:focus,.te .inp:focus,select.inp:focus,textarea.inp:focus,.te .obj-q .inp:focus{border-color:var(--acc)!important;box-shadow:0 0 0 3px var(--acc-ring)!important}
+/* поиск — серое поле без рамки, как в iOS / Finder */
+.te .obj-q .inp{background:var(--fill3)!important;border-color:transparent!important;border-radius:10px!important}
+.te .obj-q .inp:focus{background:var(--panel)!important}
+/* segmented control (iOS / macOS): серая дорожка, выбранный — белая «плитка» с мягкой тенью */
+.seg,.st-filter,.sec-tabs{background:var(--fill3)!important;border:0!important;border-radius:9px!important;padding:2px!important;gap:0!important}
+.seg button,.seg .btn,.st-filter button,.sec-tabs button{background:transparent!important;border-radius:7px!important;color:var(--txt)!important;font-weight:500!important;padding:5px 12px!important;box-shadow:none!important}
+.seg button:hover,.st-filter button:hover{background:transparent!important;opacity:.75}
+.seg button.on,.st-filter button.on,.sec-tabs button.on,.sec-tabs button[aria-selected="true"]{background:var(--panel)!important;font-weight:600!important;box-shadow:0 3px 8px rgba(0,0,0,.12),0 3px 1px rgba(0,0,0,.04)!important;opacity:1}
+.te.dark .seg button.on,.te.dark .st-filter button.on,.te.dark .sec-tabs button.on{background:#636366!important}
+.sec-tabs button .ic{color:var(--acc)}
+/* метки и счётчики — «капсулы», как в Apple */
+.bdg{border-radius:999px!important;background:var(--fill2)!important;border:0!important;font-weight:500!important;padding:2px 10px 2px 8px!important}
+.tab-n,.chat-badge,.npanel-cnt{border-radius:999px!important}
+.tab-n{background:#ff3b30!important;color:#fff!important}
+/* таблицы — как списки Finder: тихая шапка, «волосяные» линии, мягкое выделение строки */
+table.t th{background:transparent!important;color:var(--mut)!important;font-weight:600!important;font-size:12px!important;border-bottom:.5px solid var(--line2)!important;letter-spacing:0}
+table.t td{border-bottom:.5px solid var(--line)!important}
+table.t tr:hover td{background:var(--hover)!important}
+table.t tr.kb-act td{background:var(--acc-tint)!important}
+/* окна — как sheet в macOS / iOS */
+.modal-bg{background:rgba(0,0,0,.28)!important;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.modal{border-radius:var(--r-xl)!important;border:0!important;box-shadow:var(--shadow-pop)!important}
+@media(max-width:820px){.modal.cfm-box{border-radius:14px 14px 0 0!important}}
+/* выпадающие меню — как меню macOS: стекло, пункт под курсором — синий */
+.dm-pop,.obj-pick-pop{background:var(--glass)!important;-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border:.5px solid var(--hdr-line)!important;border-radius:10px!important;box-shadow:var(--shadow-pop)!important;padding:5px!important}
+.dm-it{border-radius:5px!important;padding:6px 10px!important}
+.dm-it:hover,.dm-it:focus-visible{background:var(--acc)!important;color:#fff!important}
+.dm-it.dng:hover,.dm-it.dng:focus-visible{background:var(--bad)!important;color:#fff!important}
+/* телефон: нижняя панель — tab bar iOS (стекло, без полоски сверху у выбранного) */
+.bnav{background:var(--glass)!important;-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-top:.5px solid var(--hdr-line)!important;box-shadow:none!important}
+.bnav-it{font-weight:500!important;font-size:10px!important;color:#8e8e93!important}
+.bnav-it.on{color:var(--acc)!important}
+.bnav-it.on::before{display:none!important}
+.bnav-it:active{background:transparent!important;opacity:.6}
+/* фильтр мастеров: выбранный — синим */
+.obj-m.on,.te.dark .obj-m.on{border-bottom-color:var(--acc)!important}
+/* переключатели и галочки — системный синий */
+.te input[type=checkbox],.te input[type=radio],.te input[type=range]{accent-color:var(--acc)}
+.te ::selection{background:rgba(0,122,255,.22)}
+/* заголовок страницы — Large Title прямо на сером фоне (без белой полосы); подписи без КАПСА, как в Apple */
+.ph,.ph:has(+ .kpis){background:transparent!important;box-shadow:none!important;clip-path:none!important}
+.ph::before{text-transform:none!important;letter-spacing:0!important;font-size:13px!important;font-weight:500!important}
+.ph-obj .ph-back{text-transform:none!important;letter-spacing:-.01em!important;font-size:15px!important;font-weight:400!important}
+table.t th{text-transform:none!important;letter-spacing:0!important}
+.te.touch .hdr .hdr-sec,.te.hdr-off.fine.side .hdr .hdr-sec,.te.fine .tab-grp,.tg-h,.obj-grp,.roles-grp td,.cmdk-grp,.wh-det-h,.ret-t tr.ret-xh td{text-transform:none!important;letter-spacing:0!important}
 `;
 
 /* ============ DATA LAYER = Supabase (db из ./db.js) ============ */
@@ -15857,7 +15981,7 @@ function AppInner() {
   // (иначе полоса «Бэкап…» появляется через секунду и сдвигает всю страницу вниз) — не дольше ~1,5 с
   const beforeShow = async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const fonts = (async () => { try { if (document.fonts && document.fonts.load) await Promise.all(["400 14px Onest", "600 14px Onest", "700 14px Onest", "800 14px Onest"].map((f) => document.fonts.load(f))); } catch (e) {} })();
+    const fonts = (async () => { try { if (document.fonts && document.fonts.load) await Promise.all(["400 14px Inter", "500 14px Inter", "600 14px Inter", "700 14px Inter"].map((f) => document.fonts.load(f))); } catch (e) {} })();
     const bak = CURRENT_USER ? lastBackupInfo().then((x) => setAbLast(x)).catch(() => {}) : Promise.resolve();
     await Promise.race([Promise.all([fonts, bak]), wait(1500)]);
   };
