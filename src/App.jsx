@@ -131,6 +131,8 @@ const OBJ_GROUPS = [
   { key: "old", label: "Старые статусы" },
 ];
 const isLive = (o) => !!o && !IDLE_STATUSES.includes(o.status || "draft");
+// «Архив» (декабрь 2026): закрытые объекты (статус closed) — только в разделе «Архив», в «Объектах» их нет
+const isArchived = (o) => !!o && o.status === "closed";
 // оплаты клиента учитываются там же, где и всё остальное: «В процессе» / «Оплачено» (и старые «Закрыто/…»)
 const payLive = (o) => isLive(o);
 const OP_TYPES = [
@@ -230,7 +232,7 @@ async function cloudSet(uid, hash) {
   const r = row ? await db.from("requests").update({ lines }).eq("id", row.id) : await db.from("requests").insert({ mode: CLOUD_MODE, source: "config", lines });
   return !r.error;
 }
-const TAB_NAMES = { report: "Отчёт", notes: "Заметки", usta: "От мастеров", heat: "Расчёт отопления", dash: "Дашборд", request: "Новая заявка", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", delivery: "Доставка", admin: "Аккаунты", bots: "Боты" };
+const TAB_NAMES = { archive: "Архив", report: "Отчёт", notes: "Заметки", usta: "От мастеров", heat: "Расчёт отопления", dash: "Дашборд", request: "Новая заявка", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", delivery: "Доставка", admin: "Аккаунты", bots: "Боты" };
 const GRANT_TABS = ["dash", "report", "request", "objects", "products", "wh", "suppliers", "masters", "finance", "log", "delivery", "heat"];
 const PERMS = [
   { id: "fin", label: "Себестоимость, прибыль, все финансовые операции" },
@@ -287,7 +289,10 @@ function accessOf(u, roles, uperms) {
   const perechOnly = !(r.base === "boss" || full) && !!perms.perechOnly;
   const tabs = perechOnly ? tabs4.filter((t) => PERECH_ONLY_TABS.includes(t)) : tabs4;
   const tabsA = r.acct && !full ? tabs.filter((t) => ACCT_TABS.includes(t) || t === "usta") : tabs;
-  return { id: r.id, label: r.label, base: r.base, tabs: tabsA.length ? tabsA : perechOnly ? ["objects"] : tabsA, perms, boss: r.base === "boss" || full, perechOnly, acct: !!r.acct && !full };
+  const tabsB = tabsA.length ? tabsA : perechOnly ? ["objects"] : tabsA;
+  // «Архив» — у всех, кому открыты «Объекты» (сразу после них)
+  const tabsZ = tabsB.includes("objects") && !tabsB.includes("archive") ? tabsB.flatMap((t) => (t === "objects" ? ["objects", "archive"] : [t])) : tabsB;
+  return { id: r.id, label: r.label, base: r.base, tabs: tabsZ, perms, boss: r.base === "boss" || full, perechOnly, acct: !!r.acct && !full };
 }
 let ROLE_LIST = ROLES; // для подписей ролей вне компонентов (журнал)
 const roleLabel = (r) => (ROLE_LIST.find((x) => x.id === r) || ROLES.find((x) => x.id === r) || {}).label || "—";
@@ -2285,7 +2290,7 @@ const OLD_STATUSES = [
   { id: "review", label: "На проверке (старый статус)", c: "var(--t-neutral)" },
   { id: "waiting", label: "В ожидании (старый статус)", c: "var(--t-neutral)" },
   { id: "partial", label: "Частично оплачено (старый статус)", c: "var(--t-neutral)" },
-  { id: "closed", label: "Закрыто (старый статус)", c: "var(--t-neutral)" },
+  { id: "closed", label: "Закрыто (архив)", c: "var(--t-neutral)" }, // «Закрыть» в карточке: объект уходит в раздел «Архив», деньги и долги учитываются как раньше
   { id: "cancelled", label: "Отменено (старый статус)", c: "var(--t-bad)" },
   { id: "shipped", label: "Отгружено (старый статус)", c: "var(--t-neutral)" },
   { id: "settled", label: "Рассчитано (старый статус)", c: "var(--t-neutral)" },
@@ -3075,7 +3080,7 @@ function NoAutofillGuard() {
 // бейдж: старые яркие hex-цвета переводятся в спокойные тона темы (читаются и в светлой, и в тёмной теме)
 const BADGE_TONE = { "#fff": "--t-strong", "#ffffff": "--t-strong", "#9a9a9a": "--t-neutral", "#d6d6d6": "--t-neutral", "#ffb020": "--t-warn", "#ff707b": "--t-bad", "#ff4d5e": "--t-bad", "#3ddc7d": "--t-ok", "#4db8ff": "--t-info" };
 /* Иконки — один набор (контурные, в стиле Lucide), вместо эмодзи. <Ic n="truck" /> — размер по тексту (1.1em) или s={20} */
-const IC = {"gear": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "bot": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>", "chevL": "<path d=\"m15 18-6-6 6-6\"/>", "chevR": "<path d=\"m9 18 6-6-6-6\"/>", "truck": "<path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/>", "sheet": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h2\"/><path d=\"M14 13h2\"/><path d=\"M8 17h2\"/><path d=\"M14 17h2\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/>", "upload": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"17 8 12 3 7 8\"/><line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\"/>", "down": "<path d=\"M12 5v14\"/><path d=\"m19 12-7 7-7-7\"/>", "up": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/><path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\"/><path d=\"M7 3v4a1 1 0 0 0 1 1h7\"/>", "note": "<path d=\"M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z\"/><path d=\"M15 3v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h8\"/><path d=\"M8 17h5\"/>", "calc": "<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\"/><line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\"/><path d=\"M16 10h.01\"/><path d=\"M12 10h.01\"/><path d=\"M8 10h.01\"/><path d=\"M12 14h.01\"/><path d=\"M8 14h.01\"/><path d=\"M12 18h.01\"/><path d=\"M8 18h.01\"/>", "warehouse": "<path d=\"M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z\"/><path d=\"M6 18h12\"/><path d=\"M6 14h12\"/><rect width=\"12\" height=\"12\" x=\"6\" y=\"10\"/>", "search": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "pin": "<path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "eyeoff": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49\"/><path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\"/><path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\"/><path d=\"m2 2 20 20\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "cash": "<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/>", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/>", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>", "moon": "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/>", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\"/><path d=\"M12 22V12\"/><path d=\"m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7\"/><path d=\"m7.5 4.27 9 5.15\"/>", "wrench": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>", "link": "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>", "clipboard": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/>", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>", "eraser": "<path d=\"m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21\"/><path d=\"M22 21H7\"/><path d=\"m5 11 9 9\"/>", "hourglass": "<path d=\"M5 22h14\"/><path d=\"M5 2h14\"/><path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\"/><path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\"/>", "undo": "<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>", "menu": "<line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\"/><line x1=\"4\" x2=\"20\" y1=\"6\" y2=\"6\"/><line x1=\"4\" x2=\"20\" y1=\"18\" y2=\"18\"/>", "chat": "<path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>", "dash": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/>", "plusSq": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M8 12h8\"/><path d=\"M12 8v8\"/>", "inbox": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>", "factory": "<path d=\"M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/><path d=\"M17 18h1\"/><path d=\"M12 18h1\"/><path d=\"M7 18h1\"/>", "flame": "<path d=\"M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z\"/>", "swap": "<path d=\"m16 3 4 4-4 4\"/><path d=\"M20 7H4\"/><path d=\"m8 21-4-4 4-4\"/><path d=\"M4 17h16\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>"};
+const IC = {"archive": "<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\"/><path d=\"M10 12h4\"/>", "gear": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "bot": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>", "chevL": "<path d=\"m15 18-6-6 6-6\"/>", "chevR": "<path d=\"m9 18 6-6-6-6\"/>", "truck": "<path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/>", "sheet": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h2\"/><path d=\"M14 13h2\"/><path d=\"M8 17h2\"/><path d=\"M14 17h2\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/>", "upload": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"17 8 12 3 7 8\"/><line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\"/>", "down": "<path d=\"M12 5v14\"/><path d=\"m19 12-7 7-7-7\"/>", "up": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/><path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\"/><path d=\"M7 3v4a1 1 0 0 0 1 1h7\"/>", "note": "<path d=\"M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z\"/><path d=\"M15 3v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h8\"/><path d=\"M8 17h5\"/>", "calc": "<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\"/><line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\"/><path d=\"M16 10h.01\"/><path d=\"M12 10h.01\"/><path d=\"M8 10h.01\"/><path d=\"M12 14h.01\"/><path d=\"M8 14h.01\"/><path d=\"M12 18h.01\"/><path d=\"M8 18h.01\"/>", "warehouse": "<path d=\"M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z\"/><path d=\"M6 18h12\"/><path d=\"M6 14h12\"/><rect width=\"12\" height=\"12\" x=\"6\" y=\"10\"/>", "search": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "pin": "<path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "eyeoff": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49\"/><path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\"/><path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\"/><path d=\"m2 2 20 20\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "cash": "<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/>", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/>", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>", "moon": "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/>", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\"/><path d=\"M12 22V12\"/><path d=\"m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7\"/><path d=\"m7.5 4.27 9 5.15\"/>", "wrench": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>", "link": "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>", "clipboard": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/>", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>", "eraser": "<path d=\"m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21\"/><path d=\"M22 21H7\"/><path d=\"m5 11 9 9\"/>", "hourglass": "<path d=\"M5 22h14\"/><path d=\"M5 2h14\"/><path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\"/><path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\"/>", "undo": "<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>", "menu": "<line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\"/><line x1=\"4\" x2=\"20\" y1=\"6\" y2=\"6\"/><line x1=\"4\" x2=\"20\" y1=\"18\" y2=\"18\"/>", "chat": "<path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>", "dash": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/>", "plusSq": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M8 12h8\"/><path d=\"M12 8v8\"/>", "inbox": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>", "factory": "<path d=\"M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/><path d=\"M17 18h1\"/><path d=\"M12 18h1\"/><path d=\"M7 18h1\"/>", "flame": "<path d=\"M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z\"/>", "swap": "<path d=\"m16 3 4 4-4 4\"/><path d=\"M20 7H4\"/><path d=\"m8 21-4-4 4-4\"/><path d=\"M4 17h16\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>"};
 const Ic = ({ n, s, style, title, className = "" }) => <svg className={"ic " + className} width={s || "1.1em"} height={s || "1.1em"} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden={title ? undefined : "true"} role={title ? "img" : undefined} style={style} dangerouslySetInnerHTML={{ __html: (title ? "<title>" + title + "</title>" : "") + (IC[n] || "") }} />;
 const Badge = ({ c, children }) => {
   const col = String(c || "").startsWith("var(") ? c : BADGE_TONE[String(c || "").toLowerCase()] ? "var(" + BADGE_TONE[String(c).toLowerCase()] + ")" : c;
@@ -7594,10 +7599,10 @@ function PerechPanel({ obj, data, reload, toast, onPay }) {
   );
 }
 
-function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = true, perech = true, pmode = false, setPmode = null, debtsXl = false }) {
+function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = true, perech = true, pmode = false, setPmode = null, debtsXl = false, archive = false }) {
   const [objMarks, toggleObjMark, clearObjMarks] = useObjMarks();
   const { finance_ops, suppliers } = data;
-  const objects = useMemo(() => (data.objects || []).filter((o) => isPerech(o) === pmode), [data.objects, pmode]);
+  const objects = useMemo(() => (data.objects || []).filter((o) => isPerech(o) === pmode && isArchived(o) === archive), [data.objects, pmode, archive]);
   const [delObj, setDelObj] = useState(null);
   const [delBusy, setDelBusy] = useState(false);
   const [editO, setEditO] = useState(null);
@@ -7623,7 +7628,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
     await reload(); toast("Объект удалён");
     return true;
   };
-  useHotActions(() => (obj ? [] : [{ label: "+ Новая заявка", keys: "Alt+N", code: "KeyN", run: goRequest }]));
+  useHotActions(() => (obj || archive ? [] : [{ label: "+ Новая заявка", keys: "Alt+N", code: "KeyN", run: goRequest }]));
   // фильтр по статусу (вместо прежнего вида «По статусам»)
   const [sF, setSF] = useState("");
   const [sort, setSort] = useState(() => { try { const x = JSON.parse(localStorage.getItem("te:objsort") || "null"); return x && x.k ? x : { k: "upd", d: -1 }; } catch (e) { return { k: "upd", d: -1 }; } });
@@ -7632,7 +7637,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   // единственный фильтр — по мастеру (лента сверху)
   const [mF, setMF] = useState("");
   const [pF, setPF] = useState(""); // быстрый фильтр: "debt" — должники, "cost" — проблемы с себестоимостью
-  useEffect(() => { setLim(150); setMF(""); }, [pmode]);
+  useEffect(() => { setLim(150); setMF(""); setSF(""); }, [pmode, archive]);
   useEffect(() => { setLim(150); }, [q, mF, sF, sort.k, sort.d]);
   // по каждому объекту — один раз: суммы, долг, дата последнего действия и текст для поиска
   const masterName = useMemo(() => { const m = {}; (data.masters || []).forEach((x) => { m[x.id] = x.name; }); return m; }, [data.masters]);
@@ -7655,7 +7660,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
     (o.items || []).forEach((i) => { const t = costIssue(i); if (t === "none") ci0++; else if (t === "over") ci1++; if (noSup(i)) ci2++; });
     return { o, f, upd, hay: hay + (pc ? " перечисление perechisleniye " + String(((o.perech || {}).client || {}).inn || "") : ""), debt, mk, mn, pc, lastPay, ci0, ci1, ci2 };
   }), [objects, finance_ops, masterName]);
-  if (obj) return <ObjectDetail obj={obj} data={objWorld(data, obj)} reload={reload} toast={toast} fin={fin} perech={perech} back={() => setOpenId(null)} />;
+  if (obj) return <ObjectDetail obj={obj} data={objWorld(data, obj)} reload={reload} toast={toast} fin={fin} perech={perech} back={() => setOpenId(null)} backLabel={archive ? "Архив" : "Объекты"} />;
   // поиск: каждое слово где угодно (название, клиент, телефон, адрес, мастер, менеджер, статус); латиница = кириллица; телефон — по цифрам
   const toks = q.trim().toLowerCase().replace(/ё/g, "е").split(/\s+/).filter(Boolean);
   const hit = (r) => toks.every((t) => r.hay.includes(t) || r.hay.includes(translit(t)) || (/\d/.test(t) && r.hay.includes(t.replace(/\D/g, ""))));
@@ -7690,15 +7695,16 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   return (
     <div>
       <div className="row sect ph">
-        <h2 style={{ marginRight: "auto" }}>{pmode ? "Объекты — перечисление" : "Объекты"} <span className="mut sm">({shown.length !== objects.length ? shown.length + " из " + objects.length : objects.length})</span></h2>
+        <h2 style={{ marginRight: "auto" }}>{(archive ? "Архив" : "Объекты") + (pmode ? " — перечисление" : "")} <span className="mut sm">({shown.length !== objects.length ? shown.length + " из " + objects.length : objects.length})</span></h2>
         {setPmode && <PerechToggle on={pmode} set={setPmode} />}
         {debtsXl && <button className="btn obj-debts-x" title="Excel: лист на каждого мастера (сначала объекты с долгом, ниже оплаченные) — себестоимость, продажа, оплачено, остаток долга, прибыль; в начале — сводка по мастерам. С учётом выбранного мастера и фильтров" onClick={() => {
           const it = mItems.find((x) => x.key === mF);
           const r = downloadMasterDebts(sortedRows, mF ? (it && it.name) || "—" : "", pmode);
           toast(r === "xlsx" ? "Excel с долгами скачан" : r === "csv" ? "Excel заблокирован — скачан CSV" : "Скачивание заблокировано браузером");
         }}><Ic n="download" /> Excel: долги</button>}
-        <button className="btn pri" onClick={goRequest}>+ Новая заявка</button>
+        {!archive && <button className="btn pri" onClick={goRequest}>+ Новая заявка</button>}
       </div>
+      {archive && <p className="sm mut sect">Закрытые объекты. Их оплаты, долги и прибыль по-прежнему учитываются в отчётах. Вернуть объект в работу — в его карточке «Вернуть из архива».</p>}
       <div className="lr-bar obj-lr">
         {/* 1-я строка: поиск и статусы; 2-я: мастера, справа — «Должники» и «Проверить» */}
         <div className="obj-lr-row">
@@ -7711,7 +7717,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
           {q && <button type="button" className="obj-q-x" title="Очистить" onClick={() => setQ("")}>✕</button>}
         </div>
       </div>
-          <StatusFilter list={found.filter(mOk).map((r) => r.o)} value={sF} onPick={setSF} />
+          {!archive && <StatusFilter list={found.filter(mOk).map((r) => r.o)} value={sF} onPick={setSF} />}
         </div>
         <div className="obj-lr-row obj-lr-m">
           {/* «Проверить» — слева и всегда на месте (при 0 — неактивна), чтобы мастера не прыгали */}
@@ -7723,7 +7729,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
           <div className="obj-lr-mb"><MasterBar items={mItems} value={mF} onPick={setMF} /></div>
         </div>
       </div>
-      {!shown.length ? <div className="card mut" style={{ textAlign: "center", padding: 30 }}>{objects.length ? <>Ничего не найдено{(q || mF || sF || pF) && <> · <button type="button" className="btn xs" onClick={() => { setQ(""); setMF(""); setSF(""); setPF(""); }}>Показать все</button></>}</> : "Объектов пока нет — создайте через «Новая заявка»"}</div> : (
+      {!shown.length ? <div className="card mut" style={{ textAlign: "center", padding: 30 }}>{objects.length ? <>Ничего не найдено{(q || mF || sF || pF) && <> · <button type="button" className="btn xs" onClick={() => { setQ(""); setMF(""); setSF(""); setPF(""); }}>Показать все</button></>}</> : archive ? "В архиве пока пусто — закрытый объект («Закрыть» в его карточке) попадает сюда" : "Объектов пока нет — создайте через «Новая заявка»"}</div> : (
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         <table className="t objt">
           <thead><tr>
@@ -7846,7 +7852,7 @@ function ObjectEditModal({ obj, data, reload, toast, onClose }) {
   );
 }
 
-function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = false }) {
+function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объекты", fin = true, perech = false }) {
   const { finance_ops, suppliers, products, masters } = data;
   const wh = useMemo(() => whAvailIndex(data.warehouse, products, suppliers, data.objects, data.wh_moves), [data.warehouse, products, suppliers, data.objects, data.wh_moves]);
   const f = calcObject(obj, finance_ops);
@@ -7938,6 +7944,26 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
       toast(will ? "Статус «" + stById(s).label + "» — можно отгружать; учитываются склад, долг клиента и поставщикам, оплаты и прибыль" + (note ? ". " + note : "") : "Статус «" + stById(s).label + "» — только для информации: объект не влияет на долги, склад и отчёты" + (note ? ". " + note : ""));
     }
     await reload();
+  };
+  // «Закрыть» (в «Архив») и «Вернуть из архива». Деньги, долги и склад не меняются — объект только уходит из списка «Объекты»
+  const [arcBusy, setArcBusy] = useState(false);
+  const setArchived = async (close) => {
+    if (close) {
+      const unship = (obj.items || []).filter((i) => !isShipped(i)).length;
+      const warn = [f.clientDebt > 0.004 ? "долг клиента " + fmt2(f.clientDebt) : "", unship ? "не отгружено позиций: " + unship : ""].filter(Boolean);
+      const go = await askConfirm({ title: "Закрыть объект", text: "Объект «" + obj.name + "» уйдёт в раздел «Архив»." + (warn.length ? " ⚠ Внимание: " + warn.join(", ") + " — долг по-прежнему будет учитываться." : "") + " Вернуть можно в любой момент.", ok: "Закрыть, в архив" });
+      if (!go) return;
+    }
+    const to = close ? "closed" : fullyPaid(obj, finance_ops) ? "paid" : "payment";
+    setArcBusy(true);
+    const r = await db.from("objects").update({ status: to }).eq("id", obj.id);
+    setArcBusy(false);
+    if (!r.error) {
+      await logAction(close ? "Объект закрыт (в архив)" : "Объект возвращён из архива", "object:" + obj.name, "было: " + stById(obj.status).label + ", стало: " + stById(to).label);
+      toast(close ? "Объект закрыт — он в разделе «Архив»" : "Объект возвращён в «Объекты» со статусом «" + stById(to).label + "»");
+    }
+    await reload();
+    if (!r.error) back();
   };
   const setField = async (patch, what) => {
     const r = await db.from("objects").update(patch).eq("id", obj.id);
@@ -8528,7 +8554,7 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
         </div>
       </div>
       <div ref={phRef} className="row sect ph ph-obj">
-        <button className="btn ph-back" onClick={back}>← Объекты</button>
+        <button className="btn ph-back" onClick={back}>← {backLabel}</button>
         <div style={{ marginRight: "auto" }}>
           <h2>{obj.name} <Badge c={stById(obj.status).c}>{stById(obj.status).label.replace(" (старый статус)", "")}</Badge></h2>
           <div className="sm mut">
@@ -8543,9 +8569,11 @@ function ObjectDetail({ obj, data, reload, toast, back, fin = true, perech = fal
           </div>
         </div>
         {/* статус: поле по ширине выбранного слова (не по самому длинному пункту списка) */}
-        <select className="inp obj-st-sel" title="Статус объекта" style={{ width: (String(stById(obj.status).label.replace(" (старый статус)", "")).length * (isPhone() ? 9.8 : 8.2) + 46) + "px" }} value={obj.status} onChange={(e) => setStatus(e.target.value)}>
+        {isArchived(obj) ? <button className="btn" disabled={arcBusy} title="Вернуть объект в раздел «Объекты»" onClick={() => setArchived(false)}><Ic n="undo" /> Вернуть из архива</button>
+        : ["payment", "paid"].includes(obj.status) && <button className="btn" disabled={arcBusy} title="Объект завершён — убрать в раздел «Архив». Деньги и долги учитываются как раньше" onClick={() => setArchived(true)}><Ic n="archive" /> Закрыть</button>}
+        {!isArchived(obj) && <select className="inp obj-st-sel" title="Статус объекта" style={{ width: (String(stById(obj.status).label.replace(" (старый статус)", "")).length * (isPhone() ? 9.8 : 8.2) + 46) + "px" }} value={obj.status} onChange={(e) => setStatus(e.target.value)}>
           {statusOptions(obj.status).map((s) => { const off = s.id === "paid" && obj.status !== "paid" && !fullyPaid(obj, finance_ops); return <option key={s.id} value={s.id} disabled={off}>{s.label}{off ? " — после оплаты 100%" : ""}</option>; })}
-        </select>
+        </select>}
         {/* все выгрузки — в одном меню «Документы», всегда в этом порядке */}
         <DropMenu label="Документы" icon="file" title="Excel клиенту, лист доставки, себестоимость, акт сверки" items={[
           { label: "Excel клиенту", icon: "download", run: openClient, title: isPerech(obj) ? "Перечисление: в сумах (с НДС, по курсам поставок) или в $ — выбор при скачивании" : "В $" },
@@ -16282,14 +16310,15 @@ function AppInner() {
     tick(); const t = setInterval(tick, 60000);
     return () => { alive = false; clearInterval(t); };
   }, [hasUsta]);
-  const TAB_LABELS_RU = { report: "Отчёт", usta: "От мастеров", heat: "Расчёт отопления", delivery: "Доставка", request: "Новая заявка", dash: "Дашборд", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", bots: "Боты", admin: "Аккаунты" , notes: "Заметки" };
-  const TAB_LABELS_UZ = { report: "Hisobot", usta: "Ustalardan", heat: "Isitish hisobi", delivery: "Yetkazish", request: "Yangi ariza", dash: "Boshqaruv", objects: "Ob'ektlar", products: "Tovarlar", wh: "Ombor Thermo", suppliers: "Ta'minotchilar", masters: "Ustalar", finance: "Moliya", log: "Jurnal", bots: "Botlar", admin: "Hisoblar" , notes: "Eslatmalar" };
+  const TAB_LABELS_RU = { archive: "Архив", report: "Отчёт", usta: "От мастеров", heat: "Расчёт отопления", delivery: "Доставка", request: "Новая заявка", dash: "Дашборд", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", bots: "Боты", admin: "Аккаунты" , notes: "Заметки" };
+  const TAB_LABELS_UZ = { archive: "Arxiv", report: "Hisobot", usta: "Ustalardan", heat: "Isitish hisobi", delivery: "Yetkazish", request: "Yangi ariza", dash: "Boshqaruv", objects: "Ob'ektlar", products: "Tovarlar", wh: "Ombor Thermo", suppliers: "Ta'minotchilar", masters: "Ustalar", finance: "Moliya", log: "Jurnal", bots: "Botlar", admin: "Hisoblar" , notes: "Eslatmalar" };
   const TAB_LABELS = lang === "uz" ? TAB_LABELS_UZ : TAB_LABELS_RU;
   // меню: пункты-разделы; у раздела из нескольких вкладок — полоска вкладок вверху страницы (ноябрь 2026).
   // Права по-прежнему на каждую вкладку (GRANT_TABS): в разделе видны только разрешённые, раздел без них скрыт.
   const SECTIONS = [
     { id: "dash", ru: "Дашборд", uz: "Boshqaruv", tabs: ["dash", "report"] },
     { id: "objects", ru: "Объекты", uz: "Ob'ektlar", tabs: ["objects", "request", "usta"] },
+    { id: "archive", tabs: ["archive"] },
     { id: "delivery", tabs: ["delivery"] },
     { id: "heat", tabs: ["heat"] },
     { id: "products", ru: "Товары и склад", uz: "Tovarlar va ombor", tabs: ["products", "wh"] },
@@ -16304,12 +16333,12 @@ function AppInner() {
   const secTabs = (x) => x.tabs.filter((t) => roleTabs.includes(t));
   const TAB_GROUPS = [
     { ru: "", uz: "", tabs: ["dash"] },
-    { ru: "Продажи", uz: "Sotuv", tabs: ["objects", "delivery", "heat"] },
+    { ru: "Продажи", uz: "Sotuv", tabs: ["objects", "archive", "delivery", "heat"] },
     { ru: "Склад и закупки", uz: "Ombor va xarid", tabs: ["products", "suppliers"] },
     { ru: "Мастера и деньги", uz: "Ustalar va pul", tabs: ["masters", "finance"] },
     { ru: "Управление", uz: "Boshqaruv", tabs: ["settings"] },
   ];
-  const TAB_IC = { settings: "gear", report: "clipboard", dash: "dash", request: "plusSq", usta: "inbox", objects: "folder", delivery: "truck", heat: "flame", products: "package", wh: "warehouse", suppliers: "factory", masters: "wrench", finance: "cash", log: "history", bots: "bot", admin: "users" };
+  const TAB_IC = { archive: "archive", settings: "gear", report: "clipboard", dash: "dash", request: "plusSq", usta: "inbox", objects: "folder", delivery: "truck", heat: "flame", products: "package", wh: "warehouse", suppliers: "factory", masters: "wrench", finance: "cash", log: "history", bots: "bot", admin: "users" };
   const known = new Set(SECTIONS.flatMap((x) => x.tabs));
   // «Расчёт отопления» при других разделах — не пункт меню, а кнопка в шапке («Инструменты»), открывает окно
   const secLabel = (x) => (lang === "uz" ? x.uz : x.ru) || TAB_LABELS[x.tabs[0]] || TAB_NAMES[x.tabs[0]] || x.id;
@@ -16324,6 +16353,8 @@ function AppInner() {
   useEffect(() => { lastSub.current[secOf(tab).id] = tab; }, [tab]);
   const secTarget = (sid) => { const x = secOf(sid), ts = secTabs(x), l = lastSub.current[x.id]; return ts.includes(l) ? l : ts[0] || sid; };
   const curSec = secOf(tab), curSub = secTabs(curSec);
+  // открыть объект по ссылке (дашборд, поиск, мастера…): закрытый — в «Архиве», остальные — в «Объектах»
+  const openObj = (id) => { const o = (data.objects || []).find((x) => x.id === id); setOpenId(id); setTab(isArchived(o) && roleTabs.includes("archive") ? "archive" : "objects"); };
   useEffect(() => { if (currentUser) { setTab(roleTabs[0]); setOpenId(null); } setHeatOpen(false); setHeatMounted(false); }, [currentUser ? currentUser.id + ":" + currentUser.role : ""]);
   // права роли изменили — открытый раздел стал недоступен: переходим в первый доступный
   useEffect(() => { if (currentUser && roleTabs.length && !roleTabs.includes(tab)) setTab(roleTabs[0]); }, [roleTabs.join(","), tab]);
@@ -16333,18 +16364,18 @@ function AppInner() {
   const [keysHelp, setKeysHelp] = useState(false);
   const [bnavOwn, setBnavOwn] = useState(() => { try { const a = JSON.parse(localStorage.getItem("te:bnav") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } });
   const [bnavCfg, setBnavCfg] = useState(false);
-  useEffect(() => { if (tab === "objects" && openId) recentPush(openId); }, [tab, openId]);
+  useEffect(() => { if ((tab === "objects" || tab === "archive") && openId) recentPush(openId); }, [tab, openId]);
   // открыли любой раздел (меню, Alt+цифра, ссылка на объект…) — окно расчёта закрывается, раздел виден
   useEffect(() => { setHeatOpen(false); }, [tab, tabNonce, openId]);
   const goTab = (id0) => {
     if (id0 === "heat" && heatWin) { toggleHeat(true); setMobileMenuOpen(false); return; } // окно, а не раздел
     const id = roleTabs.includes(id0) ? id0 : secTarget(id0); // пункт-раздел («Настройки» и т.п.) → его вкладка
-    if (tab === id) { setOpenId(null); setTabNonce((n) => n + 1); } setTab(id); if (id !== "objects") setOpenId(null); setMobileMenuOpen(false); };
+    if (tab === id) { setOpenId(null); setTabNonce((n) => n + 1); } setTab(id); if (id !== "objects" && id !== "archive") setOpenId(null); setMobileMenuOpen(false); };
   // пункт меню (сверху или слева): повторное нажатие на открытый раздел — назад к списку (из карточки объекта, мастера и т.п.)
   const openSec = (t) => {
     const to = curSec.id === t.id ? tab : secTarget(t.id);
     if (tab === to) { setOpenId(null); setTabNonce((n) => n + 1); }
-    setTab(to); if (to !== "objects") setOpenId(null); setMobileMenuOpen(false); if (!finePtr) setHdrPeek(false);
+    setTab(to); if (to !== "objects" && to !== "archive") setOpenId(null); setMobileMenuOpen(false); if (!finePtr) setHdrPeek(false);
   };
   const secTitle = (g, t) => (g.title ? g.title + " · " : "") + (t.sub.length > 1 ? t.sub.map((x) => SUB_LABELS[x] || TAB_LABELS[x] || TAB_NAMES[x]).join(", ") + " · " : "") + "Alt+" + (allTabs.indexOf(t) === 9 ? 0 : allTabs.indexOf(t) + 1);
   const kbRef = useRef({});
@@ -16417,7 +16448,7 @@ function AppInner() {
             setHdrPeek(false);
             const t = curSec.id === id ? tab : secTarget(id);
             if (tab === t) { setOpenId(null); setTabNonce((n) => n + 1); window.scrollTo({ top: 0, behavior: "smooth" }); }
-            setTab(t); if (t !== "objects") setOpenId(null);
+            setTab(t); if (t !== "objects" && t !== "archive") setOpenId(null);
           }}><Ic n={TAB_IC[id] || "dash"} s={20} /><span>{(allTabs.find((t) => t.id === id) || {}).label || id}</span>{secOf(id).tabs.includes("usta") && ustaNew > 0 && <span className="tab-n">{ustaNew}</span>}</button>)}
           <button type="button" className={"bnav-it" + (hdrPeek ? " on" : "")} onClick={() => setHdrPeek((v) => !v)}><Ic n="menu" s={20} /><span>{lang === "uz" ? "Menyu" : "Меню"}</span>{team.unread.total > 0 && <span className="chat-badge bnav-badge">{team.unread.total}</span>}</button>
         </nav>;
@@ -16502,19 +16533,20 @@ function AppInner() {
           </button>)}
         </div>}
         {tab === "dash" && <Dashboard data={data} />}
-        {palette && <CommandPalette tabs={realTabs} objects={role === "designer" ? [] : (perechOnly ? pWorld.objects : data.objects) || []} onTab={goTab} onObject={(id) => { setTab("objects"); setOpenId(id); }} onClose={() => setPalette(false)} />}
+        {palette && <CommandPalette tabs={realTabs} objects={role === "designer" ? [] : (perechOnly ? pWorld.objects : data.objects) || []} onTab={goTab} onObject={openObj} onClose={() => setPalette(false)} />}
         {keysHelp && <KeysHelp tabs={allTabs} onClose={() => setKeysHelp(false)} />}
         {bnavCfg && <BnavCfg tabs={allTabs} value={bnavOwn} onClose={() => setBnavCfg(false)} onSave={(v) => { setBnavOwn(v); try { localStorage.setItem("te:bnav", JSON.stringify(v)); } catch (e) {} setBnavCfg(false); }} />}
         {cloudChange && <CloudChange user={currentUser} toast={toast} onClose={() => setCloudChange(false)} />}
         {tab === "objects" && <ObjectsTab data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenId} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
-        {tab === "request" && <RequestTabs data={pWorld} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} openObject={(id) => { setOpenId(id); setTab("objects"); }} />}
+        {tab === "archive" && <ObjectsTab archive data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenId} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
+        {tab === "request" && <RequestTabs data={pWorld} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} openObject={openObj} />}
         {tab === "products" && <ProductsTab data={pWorld} allProducts={data.products} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} />}
         {tab === "suppliers" && <SuppliersTab data={{ ...pWorld, products: perechOnly ? pWorld.products : data.products }} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} fin={!!acc.perms.fin} />}
-        {tab === "masters" && <MastersTab data={data} reload={reload} toast={toast} fin={true} canDel={!!acc.perms.del} openObject={(id) => { setOpenId(id); setTab("objects"); }} />}
-        {tab === "wh" && <WarehouseTab data={cashWorld} reload={reload} toast={toast} readOnly={role === "driver"} openObject={(id) => { if (role === "driver") { setTab("delivery"); setOpenId(id); } else { setOpenId(id); setTab("objects"); } }} />}
+        {tab === "masters" && <MastersTab data={data} reload={reload} toast={toast} fin={true} canDel={!!acc.perms.del} openObject={openObj} />}
+        {tab === "wh" && <WarehouseTab data={cashWorld} reload={reload} toast={toast} readOnly={role === "driver"} openObject={(id) => { if (role === "driver") { setTab("delivery"); setOpenId(id); } else openObj(id); }} />}
         {tab === "delivery" && <DeliveryTab data={data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenId} />}
         {tab === "log" && <LogTab data={data} reload={reload} toast={toast} onBackup={acc.perms.backup ? () => setBackupOpen(true) : null} onReport={roleTabs.includes("report") ? () => goTab("report") : null} />}
-        {tab === "report" && <ReportTab data={data} money={!!acc.perms.fin} toast={toast} onObject={roleTabs.includes("objects") ? (id) => { setOpenId(id); setTab("objects"); } : null} />}
+        {tab === "report" && <ReportTab data={data} money={!!acc.perms.fin} toast={toast} onObject={roleTabs.includes("objects") ? openObj : null} />}
         {tab === "bots" && <BotsTab data={data} reload={reload} toast={toast} isBoss={!!acc.boss} goTab={goTab} />}
         {tab === "admin" && <AdminTab data={data} reload={reload} toast={toast} currentUser={currentUser} isBoss={!!acc.boss} seen={team.seen} onChat={openChat} />}
         {tab === "usta" && <UstaListsTab data={data} toast={toast} userName={currentUser.name || currentUser.username} canDel={!!acc.perms.del} onCount={setUstaNew} goRequest={() => { setOpenId(null); setTab("request"); }} />}
