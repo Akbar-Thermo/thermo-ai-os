@@ -2026,6 +2026,47 @@ table.t th{text-transform:none!important;letter-spacing:0!important}
 @media(max-width:640px){.dm-pop{animation:apMenuUp .4s var(--spring) backwards}}
 .toast{animation:apToast .5s var(--spring-pop)!important}
 .chat-win{animation:apPop .42s var(--spring-pop) backwards!important}
+/* нигде нет КАПСА — подписи обычным регистром, как у Apple */
+.te *,.te *::before{text-transform:none!important}
+.pay-card .pay-t,.ph + .kpis .kpi .l,.ph .xl-group::before,.obj-grp,.wh-det-h,.tg-h,.roles-grp td,.ret-t tr.ret-xh td,.cmdk-grp{letter-spacing:0!important}
+.pay-card .pay-t{font-size:13px!important;font-weight:600!important}
+.obj-iq{flex:1 1 200px!important;min-width:140px!important}
+/* ---- Mail / Finder: «список + карточка» на широком экране ---- */
+.mail{display:grid;grid-template-columns:320px minmax(0,1fr);gap:22px;align-items:start}
+.mail-list{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain;background:var(--panel);border-radius:12px;box-shadow:var(--shadow);padding:8px;scrollbar-width:thin}
+.tbar ~ .mail .mail-list,.body:has(.tbar) .mail-list{top:66px;max-height:calc(100vh - 78px)}
+.mail-q{display:flex;align-items:center;gap:6px;padding:0 8px;margin:2px 2px 6px;border-radius:8px;background:var(--fill3);color:var(--mut)}
+.mail-q .inp{border:0!important;background:transparent!important;box-shadow:none!important;padding:7px 0!important}
+.mail-n{padding:2px 10px 6px}
+.mail-it{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:3px;width:100%;padding:9px 10px;border-radius:8px;cursor:pointer}
+.mail-it+.mail-it{box-shadow:0 -.5px 0 var(--line)}
+.mail-it:hover{background:var(--hover)}
+.mail-it.on,.mail-it.on+.mail-it{box-shadow:none}
+.mail-it.on{background:var(--acc);color:#fff}
+.mail-t{display:flex;gap:8px;align-items:baseline;min-width:0}
+.mail-t b{flex:1;min-width:0;font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mail-v{font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--mut)}
+.mail-v.debt{color:var(--bad);font-weight:600}
+.mail-s{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mail-s i{flex:none;width:7px;height:7px;border-radius:50%}
+.mail-it.on .mail-v,.mail-it.on .mail-s,.mail-it.on .mail-v.debt{color:rgba(255,255,255,.85)}
+.mail-det{min-width:0}
+.mail-det .osb-wrap{display:none}
+/* «Объекты»: просторные строки, действия появляются при наведении (как в Finder) */
+table.objt td{padding-top:13px!important;padding-bottom:13px!important}
+.objt-sub{margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
+.te.fine table.objt .objt-act>div{opacity:0;transition:opacity .15s}
+.te.fine table.objt tr:hover .objt-act>div,.te.fine table.objt tr:focus-within .objt-act>div{opacity:1}
+/* установленное приложение (окно без браузера): полоса заголовка окна — над боковой панелью и toolbar, её можно тянуть */
+@media (display-mode: window-controls-overlay){
+  .te.rail .srail{padding-top:calc(env(titlebar-area-height,0px) + 6px)!important}
+  .te.rail .srail::before{content:"";position:absolute;top:0;left:0;right:0;height:env(titlebar-area-height,0px);-webkit-app-region:drag;app-region:drag}
+  .te.rail .body{padding-top:calc(env(titlebar-area-height,0px) + 22px)!important}
+  .te.rail::after{content:"";position:fixed;top:0;left:var(--sb-w);right:0;height:env(titlebar-area-height,0px);z-index:25;-webkit-app-region:drag;app-region:drag}
+  .te.rail .tbar{margin-top:calc(-22px - env(titlebar-area-height,0px));padding-top:calc(env(titlebar-area-height,0px) + 6px);padding-right:calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw) + 28px);-webkit-app-region:drag;app-region:drag}
+  .te.rail .tbar .seg,.te.rail .srail-top,.te.rail .srail button{-webkit-app-region:no-drag;app-region:no-drag}
+}
+.srail-inst{color:var(--acc)!important}
 /* списки: новая строка/карточка мягко появляется; загрузка — «скелет» с бегущим бликом */
 @keyframes apIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
 .flip-new{animation:apIn .4s cubic-bezier(.32,.72,0,1) backwards}
@@ -2432,6 +2473,8 @@ function useFlip(ref, dep) {
   }, [dep]);
 }
 // загрузка — серые «блоки» по форме будущего содержимого с бегущим бликом (как в iOS), вместо «Загрузка…»
+// двухпанельный вид «список + карточка» — только на широком экране компьютера
+const splitView = () => typeof window !== "undefined" && window.innerWidth >= 1280 && !!(window.matchMedia && window.matchMedia("(pointer: fine)").matches);
 function FlipBody({ dep, as: Tag = "tbody", children, ...rest }) { const ref = useRef(null); useFlip(ref, dep); return <Tag ref={ref} {...rest}>{children}</Tag>; }
 function Skel({ rows = 4 }) {
   return <div className="skel" aria-label="Загрузка" role="status">{Array.from({ length: rows }, (_, i) => <div key={i} className="skel-row"><i style={{ width: 38 + ((i * 17) % 30) + "%" }} /><i style={{ width: 18 + ((i * 11) % 14) + "%" }} /></div>)}</div>;
@@ -7988,7 +8031,6 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
     (o.items || []).forEach((i) => { const t = costIssue(i); if (t === "none") ci0++; else if (t === "over") ci1++; if (noSup(i)) ci2++; });
     return { o, f, upd, hay: hay + (pc ? " перечисление perechisleniye " + String(((o.perech || {}).client || {}).inn || "") : ""), debt, mk, mn, pc, lastPay, ci0, ci1, ci2 };
   }), [objects, finance_ops, masterName]);
-  if (obj) return <ObjectDetail obj={obj} data={objWorld(data, obj)} reload={reload} toast={toast} fin={fin} perech={perech} back={() => setOpenId(null)} backLabel={archive ? "Архив" : "Объекты"} />;
   // поиск: каждое слово где угодно (название, клиент, телефон, адрес, мастер, менеджер, статус); латиница = кириллица; телефон — по цифрам
   const toks = q.trim().toLowerCase().replace(/ё/g, "е").split(/\s+/).filter(Boolean);
   const hit = (r) => toks.every((t) => r.hay.includes(t) || r.hay.includes(translit(t)) || (/\d/.test(t) && r.hay.includes(t.replace(/\D/g, ""))));
@@ -8011,6 +8053,27 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   const sumDebt = nDebt.reduce((a, r) => a + r.debt, 0);
   const sortedRows = base.filter(pOk).sort((a, b) => cmp(a, b) * sort.d || b.upd.localeCompare(a.upd));
   const flipKey = sortedRows.slice(0, lim).map((r) => r.o.id).join(",");
+  if (obj) {
+    const det = <ObjectDetail obj={obj} data={objWorld(data, obj)} reload={reload} toast={toast} fin={fin} perech={perech} back={() => setOpenId(null)} backLabel={archive ? "Архив" : "Объекты"} />;
+    // широкий экран — как Mail / Finder: слева список (тот же поиск и фильтры), справа карточка выбранного объекта
+    if (!splitView()) return det;
+    const side = sortedRows.some((r) => r.o.id === obj.id) ? sortedRows : [rowsAll.find((r) => r.o.id === obj.id), ...sortedRows].filter(Boolean);
+    return (
+      <div className="mail">
+        <aside className="mail-list" data-wheel-trap="1">
+          <div className="mail-q"><Ic n="search" s={14} /><input className="inp" placeholder="Поиск" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <div className="mail-n xs mut">{(archive ? "Архив" : "Объекты") + " · " + side.length}</div>
+          {side.slice(0, Math.max(lim, 150)).map(({ o, f, debt }) => (
+            <button type="button" key={o.id} className={"mail-it" + (o.id === obj.id ? " on" : "")} onClick={() => setOpenId(o.id)}>
+              <span className="mail-t"><b>{o.name}</b><span className={"mail-v" + (debt > 0.004 ? " debt" : "")}>{debt > 0.004 ? fmt(debt) : fmt(f.saleNet)}</span></span>
+              <span className="mail-s"><i style={{ background: stById(o.status).c }} />{[o.client, o.master || masterName[o.master_id]].filter(Boolean).join(" · ") || "—"}</span>
+            </button>
+          ))}
+        </aside>
+        <div className="mail-det">{det}</div>
+      </div>
+    );
+  }
   const shown = sortedRows.map((r) => r.o);
   // мастера — с числом объектов (с учётом поиска) и долгом клиентов по их объектам; больше объектов — левее
   const mAgg = new Map();
@@ -8062,8 +8125,8 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         <table className="t objt">
           <thead><tr>
-            <SortTh k="name">Объект</SortTh><SortTh k="client">Клиент</SortTh><SortTh k="master">Мастер · менеджер</SortTh><SortTh k="status" w={130}>Статус</SortTh>
-            <SortTh k="sum" num w={110}>Сумма</SortTh><SortTh k="debt" num w={120}>Долг клиента</SortTh><SortTh k="upd" w={110}>Изменён</SortTh><th style={{ width: 76 }}></th>
+            <SortTh k="name">Объект</SortTh><SortTh k="master">Мастер</SortTh><SortTh k="status" w={130}>Статус</SortTh>
+            <SortTh k="sum" num w={110}>Сумма</SortTh><SortTh k="debt" num w={120}>Долг</SortTh><th style={{ width: 76 }}></th>
           </tr></thead>
           <FlipBody dep={flipKey}>
             {sortedRows.slice(0, lim).map(({ o, f, upd, debt, pc, lastPay, ci0, ci1, ci2 }) => {
@@ -8073,15 +8136,13 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
                 <tr key={o.id} data-flip={o.id} className="clk" onClick={() => setOpenId(o.id)}>
                   <td className="objt-name"><div className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "flex-start" }}>
                     <span onClick={(e) => e.stopPropagation()} style={{ paddingTop: 2 }} title="Пометка для себя — видна только вам на этом устройстве"><MarkDot value={objMarks[o.id] || ""} onClick={() => toggleObjMark(o.id)} /></span>
-                    <div style={{ minWidth: 0 }}><div style={{ fontWeight: 700 }}>{o.name}{fin && ci0 > 0 && <span className="ci-tag none" title="Позиций без себестоимости">нет себест.: {ci0}</span>}{fin && ci1 > 0 && <span className="ci-tag over" title="Позиций с себестоимостью выше цены продажи">&gt; цены: {ci1}</span>}{fin && ci2 > 0 && <span className="ci-tag nosup" title="Позиций без поставщика">нет пост.: {ci2}</span>}</div>{o.address && <div className="xs mut">{o.address}</div>}</div>
+                    <div style={{ minWidth: 0 }}><div style={{ fontWeight: 700 }}>{o.name}{fin && ci0 > 0 && <span className="ci-tag none" title="Позиций без себестоимости">нет себест.: {ci0}</span>}{fin && ci1 > 0 && <span className="ci-tag over" title="Позиций с себестоимостью выше цены продажи">&gt; цены: {ci1}</span>}{fin && ci2 > 0 && <span className="ci-tag nosup" title="Позиций без поставщика">нет пост.: {ci2}</span>}</div>{(o.client || o.phone || o.address) && <div className="xs mut objt-sub">{[o.client, o.phone, o.address].filter(Boolean).join(" · ")}</div>}</div>
                   </div></td>
-                  <td className="objt-cl"><div>{o.client || "—"}</div>{o.phone && <div className="xs mut mono">{o.phone}</div>}</td>
-                  <td className="objt-ms sm">{o.master || masterName[o.master_id] || <span className="mut">—</span>}{o.manager && <div className="xs mut">{o.manager}</div>}</td>
+                  <td className="objt-ms sm">{o.master || masterName[o.master_id] || <span className="mut">—</span>}</td>
                   <td className="objt-st"><Badge c={st.c}>{st.label.replace(" (старый статус)", "")}</Badge></td>
                   <td className="num objt-sum">{fmt(f.saleNet)}</td>
                   <td className="num objt-debt" style={{ fontWeight: 700, color: debt > 0.004 ? "var(--bad)" : debt < -0.004 ? "var(--ok)" : "var(--mut)" }} title={debt < -0.004 ? "переплата клиента" : ""}>{debt > 0.004 ? fmt(debt) : debt < -0.004 ? "+" + fmt(-debt) : "—"}{pc && isLive(o) && Math.abs(pc.debt) > 0.004 && <div className="xs" style={{ fontWeight: 600 }}>{pc.debt > 0 ? sumFmt(pc.debt) + " сум" : "аванс " + sumFmt(-pc.debt) + " сум"}</div>}
                     {debt > 0.004 && lastPay && <div className="xs objt-lastpay" style={{ fontWeight: 500, color: payAge > 30 ? "var(--warn)" : "var(--mut)" }} title={"Последняя оплата клиента: " + dt(lastPay)}>опл. {dt(lastPay)} · {payAge} дн.</div>}</td>
-                  <td className="xs mut mono objt-upd">{dt(upd.slice(0, 10))}</td>
                   <td className="objt-act" onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 4, flexWrap: "nowrap", justifyContent: "flex-end" }}>
                     <button className="btn xs" title="Изменить объект" aria-label="Изменить" onClick={() => setEditO(o)}><Ic n="pencil" /></button>
                     {canDelete(o) ? <button className="btn xs dng" title="Удалить объект" onClick={() => setDelObj(o)}>✕</button> : null}
@@ -8959,13 +9020,13 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
           <div className="sm" style={{ color: "var(--warn)" }}>⚠ По объекту уже записано оплат на {fmt2(f.paidIgnored)} — они начнут учитываться после статуса «В процессе».</div>
         </div>
       )}
-      <div className="kpis sect">
+      {canPay === null && <div className="kpis sect">
         <KPI l={f.clientExp > 0.004 ? "Сумма для клиента (нетто)" : "Сумма товара (нетто)"} v={f.saleNet} sub={f.retSale > 0.004 || Math.abs(f.discount) > 0.004 || f.clientExp > 0.004 ? "выдано товара " + fmt2(f.sale) + (f.retSale > 0.004 ? " − возвраты " + fmt2(f.retSale) : "") + (Math.abs(f.discount) > 0.004 ? " − скидка " + fmt2(f.discount) : "") + (f.clientExp > 0.004 ? " + доп. расходы клиенту " + fmt2(f.clientExp) : "") : null} />
         <KPI l="Оплачено клиентом" v={f.paidClient} />
         {isLive(obj)
           ? <KPI l={f.clientDebt < 0 ? "Переплата клиента" : "Долг клиента"} v={Math.abs(f.clientDebt)} c={f.clientDebt > 0 ? "var(--bad)" : f.clientDebt < 0 ? "var(--txt)" : "var(--mut)"} />
           : <KPI l="Долг клиента — не учитывается" v={Math.max(0, f.clientDebt)} c="var(--mut)" />}
-      </div>
+      </div>}
       {canPay !== null && (() => {
         const tot = Math.max(0, f.saleNet), paid = f.paidClient, left = f.clientDebt, pct = tot > 0.004 ? Math.max(0, Math.min(100, (paid / tot) * 100)) : paid > 0 ? 100 : 0;
         return (
@@ -9003,10 +9064,13 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         {fin && !costMode && (() => { const its = (obj.items || []).filter((i) => costIssue(i) || noSup(i)); return its.length ? <button className="btn xs ci-ackall" title="Все метки просмотрены — убрать их (вернутся, если поменяется себестоимость, цена или поставщик)" onClick={() => setAckItems(its)}>✓ Все проверены</button> : null; })()}
         {costMode ? <span className="sm" style={{ fontWeight: 700, color: "var(--acc)" }}><Ic n="pencil" /> Себестоимость подряд</span> : <>
           {isLive(obj) && (obj.items || []).some((i) => !i.from_warehouse) && <button className="btn" style={unshippedCnt ? { borderColor: "var(--warn)", color: "var(--warn)", fontWeight: 700 } : undefined} onClick={() => setShipForm(true)}><Ic n="truck" /> Отгрузить товар{unshippedCnt ? " (" + unshippedCnt + ")" : " ✓"}</button>}
-          <button className="btn" onClick={() => setAddItems(true)}>+ Список вручную{draftCnt.m ? " · черновик " + draftCnt.m : ""}</button>
           <button className="btn pri" onClick={() => setAddItems("newbatch")}><Ic n="package" /> Новая поставка{draftCnt.nb ? " · черновик " + draftCnt.nb : ""}</button>
-          <button className="btn" onClick={() => setImpItems(true)}><Ic n="sheet" /> Импорт Excel</button>
-          {canReturn && <button className="btn" onClick={() => setOpForm({ type: "return" })}>+ Возврат товара</button>}
+          {/* редкие действия — в меню «⋯», как в приложениях Apple */}
+          <DropMenu title="Ещё: список вручную, импорт Excel, возврат товара" items={[
+            { label: "Список вручную" + (draftCnt.m ? " · черновик " + draftCnt.m : ""), icon: "plusSq", run: () => setAddItems(true) },
+            { label: "Импорт Excel", icon: "sheet", run: () => setImpItems(true) },
+            { label: "Возврат товара", icon: "undo", run: () => setOpForm({ type: "return" }), hidden: !canReturn, sep: true },
+          ]} />
         </>}
       </div>
       <div className="card sect" style={{ padding: 0, overflow: "auto" }}>
@@ -9021,7 +9085,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
                 {batchHead ? (
                   <tr className="clk batch-head" onClick={() => toggleBatch(b.no)}>
                     <td colSpan={costMode ? 6 : 7} style={{ background: "var(--acc-tint)", fontWeight: 800, fontSize: 12, letterSpacing: ".5px", userSelect: "none" }}>
-                      {closedBatches[b.no] ? "▸" : "▾"} <Ic n="truck" /> ПОСТАВКА №{b.no} · <input type="date" className="inp batch-date" title="Дата накладной — нажмите, чтобы изменить" value={String(b.date || "").slice(0, 10)}
+                      {closedBatches[b.no] ? "▸" : "▾"} <Ic n="truck" /> Поставка №{b.no} · <input type="date" className="inp batch-date" title="Дата накладной — нажмите, чтобы изменить" value={String(b.date || "").slice(0, 10)}
                         onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setBatchDate(b.no, e.target.value)} /> · позиций: {b.items.length} · на сумму {fmt(b.items.reduce((a, i) => a + i.qty * i.price, 0))}
                       {b.items.some((i) => lateAdded.has(i.id)) && <span className="late-sum" style={{ color: "var(--warn)" }}> · добавлено позже: {b.items.filter((i) => lateAdded.has(i.id)).length} поз. на {fmt2(b.items.filter((i) => lateAdded.has(i.id)).reduce((a, i) => a + (Number(i.qty) || 0) * (Number(i.price) || 0), 0))}</span>}
                       {fin && !costMode && (() => { const n0 = b.items.filter((i) => costIssue(i) === "none").length, n1 = b.items.filter((i) => costIssue(i) === "over").length; const n2 = b.items.filter(noSup).length; return <>{n0 > 0 && <span className="ci-tag none">нет себест.: {n0}</span>}{n1 > 0 && <span className="ci-tag over">себест. &gt; цены: {n1}</span>}{n2 > 0 && <span className="ci-tag nosup">нет поставщика: {n2}</span>}</>; })()}
@@ -9118,11 +9182,12 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
       )}
       <div className="row sect">
         <h3 style={{ marginRight: "auto" }}>Финансовые операции</h3>
-        {OP_TYPES.filter((t) => (fin ? OBJECT_OP_TYPES : MANAGER_OP_TYPES).includes(t.id) && t.id !== "client_payment" && t.id !== "return").map((t) => <React.Fragment key={t.id}>
-          <button className="btn xs" onClick={() => (t.id === "client_payment" && pObj ? setPerechPay(true) : setOpForm({ type: t.id }))}>+ {t.id === "client_payment" && pObj ? "Банковский платёж" : t.label}</button>
-          {t.id === "discount" && (obj.items || []).length > 0 && <button className="btn xs" onClick={() => setPctForm(true)} title="Цена продажи = себестоимость ÷ (1 − %)">+ Прибыль от себестоимости</button>}
-        </React.Fragment>)}
         {(obj.items || []).length > 0 && !costMode && <button className="btn xs cq-start" onClick={() => startCost()} title="Себестоимость всех позиций — в таблице одна за другой: ввели, Enter — следующая (Alt+S)"><Ic n="pencil" /> Себестоимость подряд</button>}
+        {/* все виды операций — в одном меню «+ Операция» вместо ряда кнопок */}
+        <DropMenu label="Операция" icon="plusSq" title="Добавить финансовую операцию по объекту" items={OP_TYPES.filter((t) => (fin ? OBJECT_OP_TYPES : MANAGER_OP_TYPES).includes(t.id) && t.id !== "client_payment" && t.id !== "return").flatMap((t) => [
+          { label: t.id === "client_payment" && pObj ? "Банковский платёж" : t.label, run: () => (t.id === "client_payment" && pObj ? setPerechPay(true) : setOpForm({ type: t.id })) },
+          ...(t.id === "discount" && (obj.items || []).length > 0 ? [{ label: "Прибыль от себестоимости", title: "Цена продажи = себестоимость ÷ (1 − %)", run: () => setPctForm(true) }] : []),
+        ])} />
       </div>
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         <table className="t">
@@ -9383,7 +9448,7 @@ function ShipModal({ obj, batches, fin, supName, onClose, onShip, onUnship }) {
                   <React.Fragment key={b.no}>
                     <tr className="clk" onClick={() => { const n = new Set(sel); list.forEach((i) => (all ? n.delete(i.id) : n.add(i.id))); setSel(n); }}>
                       <td style={{ background: "var(--acc-tint)" }}><input type="checkbox" readOnly checked={all} /></td>
-                      <td colSpan={fin ? 4 : 3} style={{ background: "var(--acc-tint)", fontWeight: 800, fontSize: 12 }}>ПОСТАВКА №{b.no} · {dt(b.date)} · позиций: {list.length}</td>
+                      <td colSpan={fin ? 4 : 3} style={{ background: "var(--acc-tint)", fontWeight: 800, fontSize: 12 }}>Поставка №{b.no} · {dt(b.date)} · позиций: {list.length}</td>
                     </tr>
                     {list.map((i) => (
                       <tr key={i.id} className="clk" onClick={() => toggle(i.id)}>
@@ -11048,7 +11113,7 @@ function DeliveryTab({ data, reload, toast, openId, setOpenId }) {
           b.items.forEach((i) => { const k = i.from_warehouse ? "Склад Thermo" : supName(i.supplier_id); (g[k] = g[k] || []).push(i); });
           return (
             <div key={b.no} className="card sect" style={{ padding: 0, overflow: "auto" }}>
-              <div style={{ padding: "10px 12px", fontWeight: 800, background: "var(--acc-tint)" }}><Ic n="truck" /> ПОСТАВКА №{b.no} · {dt(b.date)}</div>
+              <div style={{ padding: "10px 12px", fontWeight: 800, background: "var(--acc-tint)" }}><Ic n="truck" /> Поставка №{b.no} · {dt(b.date)}</div>
               <table className="t">
                 <thead><tr><th>Товар</th><th style={{ textAlign: "right" }}>Кол-во</th><th>Ед.</th><th>Откуда</th><th>Статус</th></tr></thead>
                 <tbody>{Object.entries(g).map(([src, items]) => items.map((i) => (
@@ -16740,7 +16805,18 @@ function AppInner() {
   // открыть объект по ссылке (дашборд, поиск, мастера…): закрытый — в «Архиве», остальные — в «Объектах»
   const openObj = (id) => { const o = (data.objects || []).find((x) => x.id === id); setOpenId(id); setTab(isArchived(o) && roleTabs.includes("archive") ? "archive" : "objects"); };
   // карточка объекта открывается «вглубь» и закрывается «назад» с переходом, как в iOS
-  const setOpenIdNav = useCallback((id) => navTransition(!!id, () => setOpenId(id)), []);
+  const openIdRef = useRef(openId); openIdRef.current = openId;
+  // в двухпанельном виде (список + карточка) переход между объектами — без «въезда» страницы: список остаётся на месте
+  const setOpenIdNav = useCallback((id) => (id && openIdRef.current && splitView() ? setOpenId(id) : navTransition(!!id, () => setOpenId(id))), []);
+  // «Установить как приложение»: своё окно без вкладок и адресной строки, значок в Dock / на панели задач
+  const [instEvt, setInstEvt] = useState(null);
+  useEffect(() => {
+    const h = (e) => { e.preventDefault(); setInstEvt(e); };
+    const done = () => setInstEvt(null);
+    window.addEventListener("beforeinstallprompt", h); window.addEventListener("appinstalled", done);
+    return () => { window.removeEventListener("beforeinstallprompt", h); window.removeEventListener("appinstalled", done); };
+  }, []);
+  const installApp = async () => { if (!instEvt) return; instEvt.prompt(); try { await instEvt.userChoice; } catch (e) {} setInstEvt(null); };
   useEffect(() => { if (currentUser) { setTab(roleTabs[0]); setOpenId(null); } setHeatOpen(false); setHeatMounted(false); }, [currentUser ? currentUser.id + ":" + currentUser.role : ""]);
   // права роли изменили — открытый раздел стал недоступен: переходим в первый доступный
   useEffect(() => { if (currentUser && roleTabs.length && !roleTabs.includes(tab)) setTab(roleTabs[0]); }, [roleTabs.join(","), tab]);
@@ -16864,6 +16940,7 @@ function AppInner() {
             <Ic n={TAB_IC[t.id] || "dash"} s={18} /><span className="srail-lbl">{t.label}</span>
           </button>)}
         </div>)}
+        {instEvt && <div className="srail-grp"><button type="button" className="srail-it srail-inst" title="Установить ThermoHub как программу: своё окно без вкладок и адресной строки, значок в Dock / на панели задач" onClick={installApp}><Ic n="download" s={18} /><span className="srail-lbl">{lang === "uz" ? "Ilova sifatida o'rnatish" : "Установить как приложение"}</span></button></div>}
         <div className="srail-acc">
           <AccMini cur={currentUser} role={(lang === "uz" && ({ boss: "Rahbar", manager: "Menejer", driver: "Yetkazuvchi", designer: "Loyihachi", accountant: "Buxgalter" })[acc.id] || acc.label)} onAdd={() => addAccount()} />
           <div className="srail-acc-b">
