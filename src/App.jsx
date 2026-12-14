@@ -233,7 +233,7 @@ async function cloudSet(uid, hash) {
   const r = row ? await db.from("requests").update({ lines }).eq("id", row.id) : await db.from("requests").insert({ mode: CLOUD_MODE, source: "config", lines });
   return !r.error;
 }
-const TAB_NAMES = { archive: "Архив", report: "Отчёт", notes: "Заметки", usta: "От мастеров", heat: "Расчёт отопления", dash: "Дашборд", request: "Новая заявка", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", delivery: "Доставка", admin: "Аккаунты", bots: "Боты" };
+const TAB_NAMES = { archive: "Архив", report: "Отчёт", notes: "Заметки", usta: "От мастеров", heat: "Расчёт отопления", dash: "Сводка", request: "Новая заявка", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", delivery: "Доставка", admin: "Аккаунты", bots: "Боты" };
 const GRANT_TABS = ["dash", "report", "request", "objects", "products", "wh", "suppliers", "masters", "finance", "log", "delivery", "heat"];
 const PERMS = [
   { id: "fin", label: "Себестоимость, прибыль, все финансовые операции" },
@@ -16527,32 +16527,34 @@ function AppInner() {
     tick(); const t = setInterval(tick, 60000);
     return () => { alive = false; clearInterval(t); };
   }, [hasUsta]);
-  const TAB_LABELS_RU = { archive: "Архив", report: "Отчёт", usta: "От мастеров", heat: "Расчёт отопления", delivery: "Доставка", request: "Новая заявка", dash: "Дашборд", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", bots: "Боты", admin: "Аккаунты" , notes: "Заметки" };
-  const TAB_LABELS_UZ = { archive: "Arxiv", report: "Hisobot", usta: "Ustalardan", heat: "Isitish hisobi", delivery: "Yetkazish", request: "Yangi ariza", dash: "Boshqaruv", objects: "Ob'ektlar", products: "Tovarlar", wh: "Ombor Thermo", suppliers: "Ta'minotchilar", masters: "Ustalar", finance: "Moliya", log: "Jurnal", bots: "Botlar", admin: "Hisoblar" , notes: "Eslatmalar" };
+  const TAB_LABELS_RU = { archive: "Архив", report: "Отчёт", usta: "От мастеров", heat: "Расчёт отопления", delivery: "Доставка", request: "Новая заявка", dash: "Сводка", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", bots: "Боты", admin: "Аккаунты" , notes: "Заметки" };
+  const TAB_LABELS_UZ = { archive: "Arxiv", report: "Hisobot", usta: "Ustalardan", heat: "Isitish hisobi", delivery: "Yetkazish", request: "Yangi ariza", dash: "Umumiy", objects: "Ob'ektlar", products: "Tovarlar", wh: "Ombor Thermo", suppliers: "Ta'minotchilar", masters: "Ustalar", finance: "Moliya", log: "Jurnal", bots: "Botlar", admin: "Hisoblar" , notes: "Eslatmalar" };
   const TAB_LABELS = lang === "uz" ? TAB_LABELS_UZ : TAB_LABELS_RU;
   // меню: пункты-разделы; у раздела из нескольких вкладок — полоска вкладок вверху страницы (ноябрь 2026).
   // Права по-прежнему на каждую вкладку (GRANT_TABS): в разделе видны только разрешённые, раздел без них скрыт.
   const SECTIONS = [
-    { id: "dash", ru: "Дашборд", uz: "Boshqaruv", tabs: ["dash", "report"] },
+    // названия и группы (декабрь 2026, утвердил руководитель): Обзор · Работа · Склад · Деньги · Система
+    { id: "dash", ru: "Сводка", uz: "Umumiy", tabs: ["dash"] },
+    { id: "report", tabs: ["report"] },
     { id: "objects", ru: "Объекты", uz: "Ob'ektlar", tabs: ["objects", "request", "usta", "archive"] },
     { id: "delivery", tabs: ["delivery"] },
     { id: "heat", tabs: ["heat"] },
-    { id: "products", ru: "Товары и склад", uz: "Tovarlar va ombor", tabs: ["products", "wh"] },
+    { id: "products", ru: "Товары", uz: "Tovarlar", tabs: ["products", "wh"] },
     { id: "suppliers", tabs: ["suppliers"] },
     { id: "masters", tabs: ["masters"] },
     { id: "finance", tabs: ["finance"] },
     { id: "settings", ru: "Настройки", uz: "Sozlamalar", tabs: ["admin", "bots", "log"] },
   ];
   // подписи вкладок внутри раздела (где отличаются от названия раздела)
-  const SUB_LABELS = lang === "uz" ? { dash: "Umumiy" } : { dash: "Сводка" };
+  const SUB_LABELS = lang === "uz" ? { dash: "Umumiy", products: "Katalog" } : { dash: "Сводка", products: "Каталог" };
   const secOf = (t) => SECTIONS.find((x) => x.tabs.includes(t) || x.id === t) || { id: t, tabs: [t] };
   const secTabs = (x) => x.tabs.filter((t) => roleTabs.includes(t));
   const TAB_GROUPS = [
-    { ru: "", uz: "", tabs: ["dash"] },
-    { ru: "Продажи", uz: "Sotuv", tabs: ["objects", "delivery", "heat"] },
-    { ru: "Склад и закупки", uz: "Ombor va xarid", tabs: ["products", "suppliers"] },
-    { ru: "Мастера и деньги", uz: "Ustalar va pul", tabs: ["masters", "finance"] },
-    { ru: "Управление", uz: "Boshqaruv", tabs: ["settings"] },
+    { ru: "Обзор", uz: "Umumiy", tabs: ["dash"] },
+    { ru: "Работа", uz: "Ish", tabs: ["objects", "delivery", "masters", "heat"] },
+    { ru: "Склад", uz: "Ombor", tabs: ["products", "suppliers"] },
+    { ru: "Деньги", uz: "Pul", tabs: ["finance", "report"] },
+    { ru: "Система", uz: "Tizim", tabs: ["settings"] },
   ];
   const TAB_IC = { archive: "archive", settings: "gear", report: "clipboard", dash: "dash", request: "plusSq", usta: "inbox", objects: "folder", delivery: "truck", heat: "flame", products: "package", wh: "warehouse", suppliers: "factory", masters: "wrench", finance: "cash", log: "history", bots: "bot", admin: "users" };
   const known = new Set(SECTIONS.flatMap((x) => x.tabs));
