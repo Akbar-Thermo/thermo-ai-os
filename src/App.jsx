@@ -1962,6 +1962,40 @@ table.t tr.kb-act td{background:var(--acc-tint)!important}
 .ph::before{text-transform:none!important;letter-spacing:0!important;font-size:13px!important;font-weight:500!important}
 .ph-obj .ph-back{text-transform:none!important;letter-spacing:-.01em!important;font-size:15px!important;font-weight:400!important}
 table.t th{text-transform:none!important;letter-spacing:0!important}
+/* ---- Apple-структура (Mail / Finder): постоянная боковая панель 240px с названиями и группами, шапки сверху нет ---- */
+.te.rail{--sb-w:240px;--hdr-h:0px}
+.te.rail .hdr{display:none!important}
+.te.rail .srail{top:0!important;width:var(--sb-w)!important;padding:12px 10px 10px!important;overflow-y:auto!important;overflow-x:hidden;background:rgba(242,242,247,.78)!important;border-right:.5px solid rgba(0,0,0,.1)!important;scrollbar-width:none}
+.te.rail.dark .srail{background:rgba(40,40,42,.78)!important;border-right-color:rgba(255,255,255,.08)!important}
+.te.rail .srail:hover{width:var(--sb-w)!important}
+.te.rail .srail-lbl{opacity:1!important}
+.te.rail .body,.te.rail:has(.srail:hover) .body,.te.rail:has(.srail :focus-visible) .body{margin-left:var(--sb-w)!important}
+.srail-top{display:flex;flex-direction:column;gap:10px;padding:2px 2px 8px}
+.srail-app{display:flex;align-items:center;gap:9px;font-size:15px;letter-spacing:-.01em;color:var(--txt);padding:2px 6px}
+.srail-app .srail-mark{width:24px;height:24px;border-radius:6px;background:var(--brand,#ff1f30);color:#fff;font-size:13px}
+.srail-search{display:flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:0;border-radius:8px;background:var(--fill3);color:var(--mut);font:400 13px var(--sans);cursor:pointer;text-align:left}
+.srail-search span{flex:1}
+.srail-search kbd{font:500 10.5px var(--sans);color:var(--mut);opacity:.8}
+.srail-search:hover{background:rgba(118,118,128,.18)}
+.srail-grp{border-top:0!important;padding:4px 0 8px!important;gap:1px!important}
+.srail-h{font-size:11.5px;font-weight:600;color:var(--mut);padding:6px 10px 3px;letter-spacing:0}
+.te.rail .srail-it{height:30px!important;padding:0 10px!important;gap:9px!important;font-size:13.5px!important;border:0!important}
+.te.rail .srail-it svg{width:17px;height:17px}
+.te.rail .srail-it.on{background:rgba(0,0,0,.07)!important}
+.te.rail.dark .srail-it.on{background:rgba(255,255,255,.10)!important}
+.te.rail .srail-it .tab-n,.te.rail .srail-it .srail-badge{position:static!important;margin-left:auto}
+.srail-acc{display:flex;flex-direction:column;gap:8px;margin-top:6px;padding:10px 6px 2px;border-top:.5px solid rgba(0,0,0,.1)}
+.te.dark .srail-acc{border-top-color:rgba(255,255,255,.08)}
+.srail-acc .acc-mini .acc-drop{top:auto!important;bottom:calc(100% + 6px)!important;left:0;right:0}
+.srail-acc-b{display:flex;gap:6px}
+.srail-ib{height:28px;min-width:34px;padding:0 9px;border:0;border-radius:7px;background:var(--fill);color:var(--txt);font:500 12px var(--sans);cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
+.srail-ib:hover{background:rgba(120,120,128,.2)}
+.srail-ib.out{margin-left:auto;color:var(--bad)}
+/* toolbar содержимого: вкладки раздела — segmented control по центру, на «стекле», прилипает сверху */
+.tbar{position:sticky;top:0;z-index:30;display:flex;justify-content:center;margin:-22px -28px 18px;padding:10px 28px;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-bottom:.5px solid var(--hdr-line)}
+.tbar .sec-tabs{margin:0!important}
+.te.touch .tbar{position:static;margin:0 0 14px;padding:0;background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;justify-content:flex-start;overflow-x:auto}
+.te.rail .ph{padding-top:6px}
 .te.touch .hdr .hdr-sec,.te.hdr-off.fine.side .hdr .hdr-sec,.te.fine .tab-grp,.tg-h,.obj-grp,.roles-grp td,.cmdk-grp,.wh-det-h,.ret-t tr.ret-xh td{text-transform:none!important;letter-spacing:0!important}
 `;
 
@@ -16636,13 +16670,20 @@ function AppInner() {
         </nav>;
       })()}
       {rail && <nav className="srail" aria-label={lang === "uz" ? "Bo'limlar" : "Разделы"}>
+        {/* Apple (Mail / Finder): название программы и поиск — вверху боковой панели; шапки сверху на компьютере нет */}
+        <div className="srail-top">
+          <div className="srail-app"><span className="srail-mark">T</span><b>Thermo</b></div>
+          <button type="button" className="srail-search" title="Поиск по всей программе: объекты, товары, поставщики, мастера, действия (Ctrl+K)" onClick={(e) => { e.currentTarget.blur(); setPalette(true); }}><Ic n="search" s={14} /><span>{lang === "uz" ? "Qidiruv" : "Поиск"}</span><kbd>Ctrl K</kbd></button>
+        </div>
         {menuGroups.filter((g) => !g.tabs.some((t) => t.id === "settings")).map((g, gi) => <div key={gi} className="srail-grp" role="group" aria-label={g.title || undefined}>
+          {g.title && <div className="srail-h">{g.title}</div>}
           {g.tabs.map((t) => <button key={t.id} type="button" className={"srail-it" + (curSec.id === t.id ? " on" : "")} onClick={(e) => { e.currentTarget.blur(); openSec(t); }} title={secTitle(g, t)} aria-current={curSec.id === t.id ? "page" : undefined}>
             <Ic n={TAB_IC[t.id] || "dash"} s={18} /><span className="srail-lbl">{t.label}</span>{t.sub.includes("usta") && ustaNew > 0 && <span className="tab-n">{ustaNew}</span>}
           </button>)}
         </div>)}
         {/* инструменты (раньше — кнопки в шапке): окна поверх раздела */}
         <div className="srail-grp end" role="group" aria-label={lang === "uz" ? "Asboblar" : "Инструменты"}>
+          <div className="srail-h">{lang === "uz" ? "Asboblar" : "Инструменты"}</div>
           {heatWin && <button type="button" className={"srail-it" + (heatOpen ? " on" : "")} title="Расчёт отопления — окно на весь экран" onClick={(e) => { e.currentTarget.blur(); toggleHeat(true); }}><Ic n="flame" s={18} /><span className="srail-lbl">{TAB_LABELS.heat || "Расчёт отопления"}</span></button>}
           <button type="button" className={"srail-it" + (notesOpen ? " on" : "")} title="Заметки: Alt два раза подряд (или левый + правый Alt)" onClick={(e) => { e.currentTarget.blur(); setNotesOpen((v) => !v); }}><Ic n="note" s={18} /><span className="srail-lbl">{lang === "uz" ? "Eslatmalar" : "Заметки"}</span></button>
           <button type="button" className={"srail-it" + (chatOpen ? " on" : "")} title="Чат сотрудников" onClick={(e) => { e.currentTarget.blur(); chatOpen ? setChatOpen(false) : openChat(null); }}><Ic n="chat" s={18} /><span className="srail-lbl">{lang === "uz" ? "Chat" : "Чат"}</span>{team.unread.total > 0 && <span className="chat-badge srail-badge">{team.unread.total}</span>}</button>
@@ -16654,6 +16695,14 @@ function AppInner() {
             <Ic n={TAB_IC[t.id] || "dash"} s={18} /><span className="srail-lbl">{t.label}</span>
           </button>)}
         </div>)}
+        <div className="srail-acc">
+          <AccMini cur={currentUser} role={(lang === "uz" && ({ boss: "Rahbar", manager: "Menejer", driver: "Yetkazuvchi", designer: "Loyihachi", accountant: "Buxgalter" })[acc.id] || acc.label)} onAdd={() => addAccount()} />
+          <div className="srail-acc-b">
+            <button type="button" className="srail-ib" onClick={toggleLang} title={lang === "ru" ? "Весь экран — латиницей (узбекская латиница)" : "Kirill yozuviga qaytish"}><b>{lang === "ru" ? "UZ" : "RU"}</b></button>
+            <button type="button" className="srail-ib" onClick={toggleDark} title={darkMode ? "Светлая тема" : "Тёмная тема"}>{darkMode ? <Ic n="sun" s={15} /> : <Ic n="moon" s={15} />}</button>
+            <button type="button" className="srail-ib out" onClick={doLogout} title={lang === "uz" ? "Chiqish" : "Выйти"}>{lang === "uz" ? "Chiqish" : "Выйти"}</button>
+          </div>
+        </div>
       </nav>}
       <div ref={hdrRef} className={"hdr" + (hdrHidden && finePtr && !hdrOff ? " hide-on-scroll" : "") + (hdrPeek ? " peek" : "")} onMouseLeave={hdrLeave} onMouseEnter={hdrEnter}>
         <div className="logo">THERMO<span>•</span>ENGINEERING</div>
@@ -16709,11 +16758,11 @@ function AppInner() {
             <button className="btn xs" title="Скрыть до завтра" aria-label="Скрыть до завтра" onClick={() => { try { localStorage.setItem("te_ab_hide", localIso(new Date())); } catch (e) {} setAbHide(true); }}>✕</button>
           </span>
         </div>}
-        {curSub.length > 1 && <div className="seg sec-tabs" role="tablist" aria-label={secLabel(curSec)}>
+        {curSub.length > 1 && <div className="tbar"><div className="seg sec-tabs" role="tablist" aria-label={secLabel(curSec)}>
           {curSub.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => goTab(t)}>
             {TAB_IC[t] && <Ic n={TAB_IC[t]} />} {SUB_LABELS[t] || TAB_LABELS[t] || TAB_NAMES[t]}{t === "usta" && ustaNew > 0 && <span className="tab-n">{ustaNew}</span>}
           </button>)}
-        </div>}
+        </div></div>}
         {tab === "dash" && <Dashboard data={data} />}
         {palette && <CommandPalette tabs={realTabs} objects={role === "designer" ? [] : (perechOnly ? pWorld.objects : data.objects) || []} onTab={goTab} onObject={openObj} onClose={() => setPalette(false)} />}
         {keysHelp && <KeysHelp tabs={allTabs} onClose={() => setKeysHelp(false)} />}
