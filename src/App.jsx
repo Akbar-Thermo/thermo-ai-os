@@ -2513,7 +2513,8 @@ const SplitWrap = ({ list, children }) => (splitView() ? <div className="mail">{
 // статьи (расходов/приходов) — три самые большие карточками, остальные — одной «Прочие (N)»: не стена из карточек
 const topCats = (m) => { const a = Object.keys(m).filter((c) => m[c]).sort((x, y) => m[y] - m[x]).map((c) => [c, m[c]]); if (a.length <= 4) return a; const rest = a.slice(3); return [...a.slice(0, 3), ["Прочие (" + rest.length + ")", rest.reduce((t, x) => t + x[1], 0)]]; };
 // двухпанельный вид «список + карточка» — только на широком экране компьютера
-const splitView = () => typeof window !== "undefined" && window.innerWidth >= 1280 && !!(window.matchMedia && window.matchMedia("(pointer: fine)").matches);
+// выключено по просьбе руководителя (декабрь 2026): карточка открывается на всю ширину, без списка слева
+const splitView = () => false;
 function FlipBody({ dep, as: Tag = "tbody", children, ...rest }) { const ref = useRef(null); useFlip(ref, dep); return <Tag ref={ref} {...rest}>{children}</Tag>; }
 function Skel({ rows = 4 }) {
   return <div className="skel" aria-label="Загрузка" role="status">{Array.from({ length: rows }, (_, i) => <div key={i} className="skel-row"><i style={{ width: 38 + ((i * 17) % 30) + "%" }} /><i style={{ width: 18 + ((i * 11) % 14) + "%" }} /></div>)}</div>;
