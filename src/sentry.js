@@ -55,4 +55,6 @@ export function setSentryUser(u) {
   } catch (e) {}
 }
 
+window.__teSentryUser = setSentryUser; // вызывается из App.jsx
+
 export { Sentry };
