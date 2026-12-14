@@ -290,7 +290,7 @@ function accessOf(u, roles, uperms) {
   const tabs = perechOnly ? tabs4.filter((t) => PERECH_ONLY_TABS.includes(t)) : tabs4;
   const tabsA = r.acct && !full ? tabs.filter((t) => ACCT_TABS.includes(t) || t === "usta") : tabs;
   const tabsB = tabsA.length ? tabsA : perechOnly ? ["objects"] : tabsA;
-  // «Архив» — у всех, кому открыты «Объекты» (вкладка в разделе «Объекты», сразу после списка)
+  // «Архив» — у всех, кому открыты «Объекты» (вкладка в разделе «Объекты», самая правая)
   const tabsZ = tabsB.includes("objects") && !tabsB.includes("archive") ? tabsB.flatMap((t) => (t === "objects" ? ["objects", "archive"] : [t])) : tabsB;
   return { id: r.id, label: r.label, base: r.base, tabs: tabsZ, perms, boss: r.base === "boss" || full, perechOnly, acct: !!r.acct && !full };
 }
@@ -16374,7 +16374,7 @@ function AppInner() {
   // Права по-прежнему на каждую вкладку (GRANT_TABS): в разделе видны только разрешённые, раздел без них скрыт.
   const SECTIONS = [
     { id: "dash", ru: "Дашборд", uz: "Boshqaruv", tabs: ["dash", "report"] },
-    { id: "objects", ru: "Объекты", uz: "Ob'ektlar", tabs: ["objects", "archive", "request", "usta"] },
+    { id: "objects", ru: "Объекты", uz: "Ob'ektlar", tabs: ["objects", "request", "usta", "archive"] },
     { id: "delivery", tabs: ["delivery"] },
     { id: "heat", tabs: ["heat"] },
     { id: "products", ru: "Товары и склад", uz: "Tovarlar va ombor", tabs: ["products", "wh"] },
