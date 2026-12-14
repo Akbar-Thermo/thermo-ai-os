@@ -2031,6 +2031,23 @@ table.t th{text-transform:none!important;letter-spacing:0!important}
 .pay-card .pay-t,.ph + .kpis .kpi .l,.ph .xl-group::before,.obj-grp,.wh-det-h,.tg-h,.roles-grp td,.ret-t tr.ret-xh td,.cmdk-grp{letter-spacing:0!important}
 .pay-card .pay-t{font-size:13px!important;font-weight:600!important}
 .obj-iq{flex:1 1 200px!important;min-width:140px!important}
+/* шапка раздела и полоса показателей — на общем сером фоне (без белой полосы во всю ширину), как в Apple */
+.ph + .kpis,.ph + .ph-flt{background:transparent!important;box-shadow:none!important;clip-path:none!important;padding-top:10px!important}
+.ph:has(+ .ph-flt){box-shadow:none!important;clip-path:none!important}
+/* Apple-плотность во всех списках: действия строки (изменить, удалить) — при наведении; названия — с подписью серым */
+.te.fine table.t tr:not(:hover):not(:focus-within) td:last-child :is(.btn.xs.dng,.btn.xs[aria-label="Изменить"],.btn.xs[title^="Изменить"],.btn.xs[title^="Удалить"],.btn.xs[title^="Убрать"]),
+.te.fine table.t tr:not(:hover):not(:focus-within) td.row-act .btn{opacity:0}
+.te.fine table.t td:last-child .btn.xs{transition:opacity .15s,background .18s,transform .5s var(--spring-pop)}
+.prod-n{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.prod-s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:560px}
+table.t td{line-height:1.35}
+/* формы — как в настройках Apple: подпись над полем серым, поля одной высоты, кнопки окна справа внизу */
+.te .fld>label,.te .fld>.l{font-size:12.5px!important;font-weight:500!important;color:var(--mut)!important;letter-spacing:0!important;margin-bottom:5px}
+.te .modal h3,.te .modal .m-title{font-size:17px;font-weight:650;letter-spacing:-.01em}
+.te .modal .inp{min-height:34px}
+.te .kpi .l{font-size:12.5px!important;font-weight:500!important;color:var(--mut)!important}
+.te .kpi .v{font-size:24px;font-weight:650!important}
+.te .kpis{gap:12px!important}
 /* ---- Mail / Finder: «список + карточка» на широком экране ---- */
 .mail{display:grid;grid-template-columns:320px minmax(0,1fr);gap:22px;align-items:start}
 .mail-list{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto;overscroll-behavior:contain;background:var(--panel);border-radius:12px;box-shadow:var(--shadow);padding:8px;scrollbar-width:thin}
@@ -2473,6 +2490,28 @@ function useFlip(ref, dep) {
   }, [dep]);
 }
 // загрузка — серые «блоки» по форме будущего содержимого с бегущим бликом (как в iOS), вместо «Загрузка…»
+// левая колонка Mail: поиск + строки (название, сумма справа, подпись серым с цветной точкой)
+function SplitList({ title, items, curId, onPick, q, setQ }) {
+  const [q0, setQ0] = useState("");
+  const qq = setQ ? q : q0, setQQ = setQ || setQ0;
+  const t = String(qq || "").trim().toLowerCase().replace(/ё/g, "е");
+  const list = t ? items.filter((x) => x.id === curId || String(x.title + " " + (x.sub || "")).toLowerCase().replace(/ё/g, "е").includes(t)) : items;
+  return (
+    <aside className="mail-list" data-wheel-trap="1">
+      <div className="mail-q"><Ic n="search" s={14} /><input className="inp" placeholder="Поиск" value={qq} onChange={(e) => setQQ(e.target.value)} /></div>
+      <div className="mail-n xs mut">{title + " · " + list.length}</div>
+      {list.map((x) => (
+        <button type="button" key={x.id} className={"mail-it" + (x.id === curId ? " on" : "")} onClick={() => onPick(x.id)} style={x.dim ? { opacity: .55 } : undefined}>
+          <span className="mail-t"><b>{x.title}</b><span className={"mail-v" + (x.bad ? " debt" : "")}>{x.value}</span></span>
+          <span className="mail-s">{x.dot && <i style={{ background: x.dot }} />}{x.sub || "—"}</span>
+        </button>
+      ))}
+    </aside>
+  );
+}
+const SplitWrap = ({ list, children }) => (splitView() ? <div className="mail">{list}<div className="mail-det">{children}</div></div> : children);
+// статьи (расходов/приходов) — три самые большие карточками, остальные — одной «Прочие (N)»: не стена из карточек
+const topCats = (m) => { const a = Object.keys(m).filter((c) => m[c]).sort((x, y) => m[y] - m[x]).map((c) => [c, m[c]]); if (a.length <= 4) return a; const rest = a.slice(3); return [...a.slice(0, 3), ["Прочие (" + rest.length + ")", rest.reduce((t, x) => t + x[1], 0)]]; };
 // двухпанельный вид «список + карточка» — только на широком экране компьютера
 const splitView = () => typeof window !== "undefined" && window.innerWidth >= 1280 && !!(window.matchMedia && window.matchMedia("(pointer: fine)").matches);
 function FlipBody({ dep, as: Tag = "tbody", children, ...rest }) { const ref = useRef(null); useFlip(ref, dep); return <Tag ref={ref} {...rest}>{children}</Tag>; }
@@ -4677,14 +4716,12 @@ const ProductRow = memo(function ProductRow({ p, checked, sup, onToggle, onEdit,
   return (
     <tr style={{ height: PROD_ROW_H, opacity: p.status === "archive" ? 0.45 : 1, background: checked ? "var(--acc-tint)" : "none" }}>
       <td><input type="checkbox" checked={checked} onChange={() => onToggle(p.id)} /></td>
-      <td className="mono xs">{p.code}</td>
-      <td className="sm">{p.brand}</td>
+      <td title={p.name}><div className="prod-n">{p.name}</div><div className="xs mut prod-s">{[p.code ? "№ " + p.code : "", p.brand, p.category, p.alt_names].filter(Boolean).join(" · ")}</div></td>
       <td className="sm">{sup}</td>
-      <td title={p.name}><div style={{ fontWeight: 600 }}>{p.name}</div>{(p.category || p.alt_names) && <div className="xs mut">{[p.category, p.alt_names].filter(Boolean).join(" · ")}</div>}</td>
       <td className="sm">{p.unit}</td>
       <td className="num">{fmt2(p.cost)}</td>
       <td className="num">{price}</td>
-      <td><button className="btn xs" onClick={() => onEdit(p)}>ред.</button></td>
+      <td className="row-act"><button className="btn xs" title="Изменить товар" aria-label="Изменить" onClick={() => onEdit(p)}><Ic n="pencil" /></button></td>
     </tr>
   );
 });
@@ -4808,7 +4845,7 @@ function ProductsTab({ data, reload, toast, pmode = false, setPmode = null, allP
       <div className="row sect ph">
         <h2 style={{ marginRight: "auto" }}>{pmode ? "Товары — перечисление" : "База товаров"} <span className="mut sm">({list.length !== products.length ? list.length + " из " + products.length : products.length})</span></h2>
         {setPmode && <PerechToggle on={pmode} set={(v) => { setSel([]); setPmode(v); }} />}
-        <button className="btn" onClick={() => setImp(true)}><Ic n="upload" /> Импорт Excel/CSV</button>
+        <DropMenu title="Ещё" items={[{ label: "Импорт Excel/CSV", icon: "upload", run: () => setImp(true) }]} />
         <button className="btn pri" onClick={() => setEdit({ unit: "шт", status: "active", stock: 0, cost: 0, price: 0, code: String(nextProductCode(products)) })}>+ Товар</button>
       </div>
       <div className="lr-bar">
@@ -4829,22 +4866,22 @@ function ProductsTab({ data, reload, toast, pmode = false, setPmode = null, allP
             <colgroup><col style={{ width: 34 }} /><col /><col style={{ width: 78 }} /><col style={{ width: 78 }} /><col style={{ width: 54 }} /></colgroup>
             <thead><tr><th><input type="checkbox" checked={allSel} onChange={toggleAll} title="Выбрать все отфильтрованные" /></th><th>Наименование</th><th style={{textAlign:"right"}}>Себест.</th><th style={{textAlign:"right"}}>Розн.</th><th></th></tr></thead>
           </> : <>
-          <colgroup><col style={{ width: 36 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /><col style={{ width: 140 }} /><col /><col style={{ width: 70 }} /><col style={{ width: 130 }} /><col style={{ width: 110 }} /><col style={{ width: 78 }} /></colgroup>
-          <thead><tr><th><input type="checkbox" checked={allSel} onChange={toggleAll} title="Выбрать все отфильтрованные" /></th><th>Код</th><th>Бренд</th><th>Поставщик</th><th>Наименование</th><th>Ед.изм</th><th style={{textAlign:"right"}}>Себестоимость</th><th style={{textAlign:"right"}}>Розничная</th><th></th></tr></thead>
+          <colgroup><col style={{ width: 36 }} /><col /><col style={{ width: 160 }} /><col style={{ width: 60 }} /><col style={{ width: 130 }} /><col style={{ width: 110 }} /><col style={{ width: 52 }} /></colgroup>
+          <thead><tr><th><input type="checkbox" checked={allSel} onChange={toggleAll} title="Выбрать все отфильтрованные" /></th><th>Наименование</th><th>Поставщик</th><th>Ед.</th><th style={{textAlign:"right"}}>Себестоимость</th><th style={{textAlign:"right"}}>Розничная</th><th></th></tr></thead>
           </>}
           <tbody>
             {(() => {
               const start = Math.max(0, Math.floor(scrollTop / PROD_ROW_H) - 15);
               const end = Math.min(list.length, Math.ceil((scrollTop + viewH) / PROD_ROW_H) + 15);
               return (<>
-                {start > 0 && <tr style={{ height: start * PROD_ROW_H }}><td colSpan={narrow ? 5 : 9} style={{ padding: 0, border: 0 }} /></tr>}
+                {start > 0 && <tr style={{ height: start * PROD_ROW_H }}><td colSpan={narrow ? 5 : 7} style={{ padding: 0, border: 0 }} /></tr>}
                 {list.slice(start, end).map((p) => (
                   <ProductRow key={p.id} p={p} checked={selSet.has(p.id)} sup={supName(p.supplier_id)} onToggle={toggle} onEdit={setEdit} narrow={narrow} />
                 ))}
-                {end < list.length && <tr style={{ height: (list.length - end) * PROD_ROW_H }}><td colSpan={narrow ? 5 : 9} style={{ padding: 0, border: 0 }} /></tr>}
+                {end < list.length && <tr style={{ height: (list.length - end) * PROD_ROW_H }}><td colSpan={narrow ? 5 : 7} style={{ padding: 0, border: 0 }} /></tr>}
               </>);
             })()}
-            {!list.length && <tr><td colSpan={narrow ? 5 : 9} className="mut" style={{ textAlign: "center", padding: 26 }}>Ничего не найдено</td></tr>}
+            {!list.length && <tr><td colSpan={narrow ? 5 : 7} className="mut" style={{ textAlign: "center", padding: 26 }}>Ничего не найдено</td></tr>}
           </tbody>
         </table>
       </div>
@@ -5725,7 +5762,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
 
   return (
     <div>
-      {cur ? <>
+      {cur ? <SplitWrap list={<SplitList title="Поставщики" curId={cur.id} onPick={setOpenId} items={rows.map(({ s, st }) => ({ id: s.id, title: s.name, value: signedMoney(st.balance), bad: st.balance > 0.004, sub: [s.contact, s.phone].filter(Boolean).join(" · "), dot: st.balance > 0.004 ? "var(--t-bad)" : st.balance < -0.004 ? "var(--t-info)" : "var(--t-ok)", dim: s.status === "inactive" }))} />}>
         <div className="row sect ph ph-obj">
           <button className="btn ph-back" onClick={() => setOpenId(null)}>← Поставщики</button>
           <div style={{ marginRight: "auto" }}>
@@ -5738,7 +5775,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
           <DropMenu label="" cls="more" title="Ещё действия" items={[{ label: "Удалить поставщика", icon: "trash", danger: true, hidden: !fin, run: () => { setDelErr(""); setDel(cur); } }]} />
         </div>
         <AktSverkaModal inline s={cur} objects={objects} ops={finance_ops} whMoves={wh_moves} products={products} toast={toast} reload={reload} canEdit={fin} onClose={() => setOpenId(null)} />
-      </> : <>
+      </SplitWrap> : <>
       <div className="row sect ph">
         <h2 style={{ marginRight: "auto" }}>{pmode ? "Поставщики — перечисление" : "Поставщики"} <span className="mut sm">({suppliers.length})</span></h2>
         {setPmode && <PerechToggle on={pmode} set={(v) => { setOpenId(null); setPmode(v); }} />}
@@ -5781,29 +5818,26 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
       )}
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         <table className="t">
-          <thead><tr><th>Поставщик</th><th>Контакт</th><th style={{textAlign:"right"}}>Закупки</th><th style={{textAlign:"right"}}>Оплачено</th><th style={{textAlign:"right"}}>Возвраты</th><th style={{textAlign:"right"}}>Долг</th><th style={{textAlign:"right"}} title="Сколько дней не оплачена самая старая неоплаченная поставка">Срок долга</th><th style={{textAlign:"right"}}>Товаров</th></tr></thead>
+          <thead><tr><th>Поставщик</th><th style={{textAlign:"right"}}>Закупки</th><th style={{textAlign:"right"}}>Оплачено</th><th style={{textAlign:"right"}}>Долг</th><th style={{textAlign:"right"}} title="Сколько дней не оплачена самая старая неоплаченная поставка">Срок долга</th></tr></thead>
           <tbody>
             {shown.map(({ s, st, di }) => (
               <tr key={s.id} className="clk" title="Открыть: оплата и акт-сверка" onClick={() => setOpenId(s.id)} style={{ opacity: s.status === "inactive" ? 0.55 : 1 }}>
-                <td style={{ fontWeight: 700 }}>{s.name}{s.status === "inactive" && <> <Badge c="#9a9a9a">неактивен</Badge></>}</td>
-                <td className="sm">{s.contact}<div className="xs mut mono">{s.phone}</div></td>
+                <td><div style={{ fontWeight: 600 }}>{s.name}{s.status === "inactive" && <> <Badge c="#9a9a9a">неактивен</Badge></>}</div>{(s.contact || s.phone || prodCnt[s.id]) && <div className="xs mut">{[s.contact, s.phone, prodCnt[s.id] ? "товаров: " + prodCnt[s.id] : ""].filter(Boolean).join(" · ")}</div>}</td>
                 <td className="num">{fmt(st.purchases)}</td>
                 <td className="num" style={{ color: "var(--ok)" }}>{fmt(st.paid)}</td>
-                <td className="num">{fmt(st.returns)}</td>
                 <td className="num" style={{ color: balColor(st.balance), fontWeight: 700 }} title={st.balance < 0 ? "переплата (аванс поставщику)" : ""}>{signedMoney(st.balance)}</td>
                 <td className="num sup-age" title={di.since ? "не оплачено с " + dt(di.since) + " — " + di.days + " дн." : ""} style={di.days != null && di.days > SUP_DEBT_DAYS ? { color: "var(--bad)", fontWeight: 800 } : { color: "var(--mut)" }}>{di.days == null ? "" : di.days > SUP_DEBT_DAYS ? "⚠ " + SUP_DEBT_DAYS + "+ дн." : di.days + " дн."}</td>
-                <td className="num">{prodCnt[s.id] || 0}</td>
+                
               </tr>
             ))}
-            {!shown.length && <tr><td colSpan={8} className="mut" style={{ textAlign: "center", padding: 24 }}>{suppliers.length ? <>Ничего не найдено{bF && <> · <button type="button" className="btn xs" onClick={() => setBF("")}>Показать всех</button></>}</> : "Поставщиков пока нет — добавьте через «+ Поставщик»"}</td></tr>}
+            {!shown.length && <tr><td colSpan={5} className="mut" style={{ textAlign: "center", padding: 24 }}>{suppliers.length ? <>Ничего не найдено{bF && <> · <button type="button" className="btn xs" onClick={() => setBF("")}>Показать всех</button></>}</> : "Поставщиков пока нет — добавьте через «+ Поставщик»"}</td></tr>}
             {shown.length > 1 && (
               <tr style={{ background: "var(--panel2)" }}>
-                <td colSpan={2} style={{ fontWeight: 800 }}>Итого{q || bF ? " (по найденным)" : ""}</td>
+                <td style={{ fontWeight: 800 }}>Итого{q || bF ? " (по найденным)" : ""}</td>
                 <td className="num" style={{ fontWeight: 800 }}>{fmt(tot.purchases)}</td>
                 <td className="num" style={{ fontWeight: 800, color: "var(--ok)" }}>{fmt(tot.paid)}</td>
-                <td className="num" style={{ fontWeight: 800 }}>{fmt(tot.returns)}</td>
                 <td className="num" style={{ fontWeight: 800, color: tot.debt > 0 ? "var(--bad)" : "var(--mut)" }} title="сумма долгов (переплаты не вычитаются)">{fmt(tot.debt)}</td>
-                <td></td><td></td>
+                <td></td>
               </tr>
             )}
           </tbody>
@@ -10518,7 +10552,8 @@ function MastersTab({ data, reload, toast, openObject, fin = true, canDel = fals
   const [openId, setOpenId] = useState(null);
   const [edit, setEdit] = useState(null);
   const m = masters.find((x) => x.id === openId);
-  if (m) return <MasterDetail m={m} data={data} reload={reload} toast={toast} fin={fin} canDel={canDel} back={() => setOpenId(null)} openObject={openObject} edit={edit} setEdit={setEdit} />;
+  if (m) return <SplitWrap list={<SplitList title="Мастера" curId={m.id} onPick={setOpenId} items={masters.map((x) => { const st = masterStats(x, objects, finance_ops); return { id: x.id, title: x.name, value: fin && st.debtToMaster > 0.004 ? fmt(st.debtToMaster) : st.count + " об.", bad: fin && st.debtToMaster > 0.004, sub: [x.specialty, x.phone].filter(Boolean).join(" · "), dim: x.status !== "active" }; })} />}>
+    <MasterDetail m={m} data={data} reload={reload} toast={toast} fin={fin} canDel={canDel} back={() => setOpenId(null)} openObject={openObject} edit={edit} setEdit={setEdit} /></SplitWrap>;
   return (
     <div>
       <div className="row sect ph">
@@ -10527,25 +10562,21 @@ function MastersTab({ data, reload, toast, openObject, fin = true, canDel = fals
       </div>
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         <table className="t">
-          <thead><tr><th>Мастер</th><th>Специализация</th>{fin && <th>% бонуса</th>}<th style={{textAlign:"right"}}>Объектов</th><th style={{textAlign:"right"}}>Сумма товаров</th>{fin && <th style={{textAlign:"right"}}>Вал. прибыль</th>}{fin && <th style={{textAlign:"right"}}>Бонус начислен</th>}{fin && <th style={{textAlign:"right"}}>Выплачено</th>}{fin && <th style={{textAlign:"right"}}>Долг мастеру</th>}</tr></thead>
+          <thead><tr><th>Мастер</th><th style={{textAlign:"right"}}>Объектов</th><th style={{textAlign:"right"}}>Сумма товаров</th>{fin && <th style={{textAlign:"right"}}>Бонус начислен</th>}{fin && <th style={{textAlign:"right"}}>Долг мастеру</th>}</tr></thead>
           <tbody>
             {masters.map((x) => {
               const st = masterStats(x, objects, finance_ops);
               return (
                 <tr key={x.id} className="clk" style={{ opacity: x.status === "active" ? 1 : 0.45 }} onClick={() => setOpenId(x.id)}>
-                  <td style={{ fontWeight: 700 }}>{x.name}<div className="xs mut mono">{x.phone}</div></td>
-                  <td className="sm">{x.specialty}</td>
-                  {fin && <td className="num">{x.bonus_percent || 0}%</td>}
+                  <td><div style={{ fontWeight: 600 }}>{x.name}</div><div className="xs mut">{[x.specialty, x.phone, fin ? "бонус " + (x.bonus_percent || 0) + "%" : ""].filter(Boolean).join(" · ")}</div></td>
                   <td className="num">{st.count}</td>
                   <td className="num">{fmt(st.sale)}</td>
-                  {fin && <td className="num">{fmt(st.gross)}</td>}
                   {fin && <td className="num">{fmt(st.accrued)}</td>}
-                  {fin && <td className="num" style={{ color: "var(--ok)" }}>{fmt(st.paid)}</td>}
                   {fin && <td className="num" style={{ color: st.debtToMaster > 0 ? "var(--warn)" : "var(--mut)", fontWeight: 700 }}>{fmt(st.debtToMaster)}</td>}
                 </tr>
               );
             })}
-            {!masters.length && <tr><td colSpan={fin ? 9 : 4} className="mut" style={{ textAlign: "center", padding: 24 }}>Мастеров нет</td></tr>}
+            {!masters.length && <tr><td colSpan={fin ? 5 : 3} className="mut" style={{ textAlign: "center", padding: 24 }}>Мастеров нет</td></tr>}
           </tbody>
         </table>
       </div>
@@ -13422,18 +13453,18 @@ function FinanceTab({ data, reload, toast, boss = false }) {
       <PayMethodsCard objects={objects} ops={finance_ops} from={from} to={to} />
       <div className="row sect">
         <span className="seg fin-seg" style={{ marginRight: "auto" }}>
-          <button type="button" className={"btn" + (finView === "exp" ? " pri" : "")} onClick={() => setFinView("exp")}>Расходы компании · {fmt(totalExp)}</button>
-          <button type="button" className={"btn" + (finView === "inc" ? " pri" : "")} onClick={() => setFinView("inc")}>Приходы компании · {fmt(totalInc)}</button>
+          <button type="button" className={"btn" + (finView === "exp" ? " on" : "")} onClick={() => setFinView("exp")}>Расходы компании · {fmt(totalExp)}</button>
+          <button type="button" className={"btn" + (finView === "inc" ? " on" : "")} onClick={() => setFinView("inc")}>Приходы компании · {fmt(totalInc)}</button>
         </span>
-        <button className="btn" title="Приход и расход за день — в заметки (Alt+K)" onClick={openKassa}><Ic n="note" /> Касса в заметки</button>
-        <button className="btn" onClick={() => { setFinView("inc"); setIncForm(true); }}>+ Добавить приход</button>
-        <button className="btn pri" onClick={() => { setFinView("exp"); setExpForm(true); }}>+ Добавить расход</button>
+        <DropMenu title="Ещё" items={[{ label: "Касса за день — в заметки (Alt+K)", icon: "note", run: openKassa }]} />
+        <button className="btn" onClick={() => { setFinView("inc"); setIncForm(true); }}>+ Приход</button>
+        <button className="btn pri" onClick={() => { setFinView("exp"); setExpForm(true); }}>+ Расход</button>
       </div>
       {finView === "inc" && <>
         <div className="kpis sect">
           <div className="kpi"><div className="l">Всего приходов{(from || to) ? " за период" : ""}</div><div className="v" style={{ color: "var(--ok)" }}><AnimNum v={totalInc} f={fmt} /></div></div>
           <div className="kpi"><div className="l">Приходы − расходы компании</div><div className="v" style={{ color: totalInc - totalExp >= 0 ? "var(--ok)" : "var(--bad)" }}>{(totalInc - totalExp < 0 ? "−" : "") + fmt(Math.abs(totalInc - totalExp))}</div></div>
-          {Object.keys(byIncCat).filter((c) => byIncCat[c]).sort((x, y) => byIncCat[y] - byIncCat[x]).map((c) => <div key={c} className="kpi"><div className="l">{c}</div><div className="v"><AnimNum v={byIncCat[c]} f={fmt} /></div></div>)}
+          {topCats(byIncCat).map(([c, v]) => <div key={c} className="kpi"><div className="l">{c}</div><div className="v"><AnimNum v={v} f={fmt} /></div></div>)}
         </div>
         <div className="card sect" style={{ padding: 0, overflow: "auto" }}>
           <table className="t inc-t">
@@ -13463,8 +13494,8 @@ function FinanceTab({ data, reload, toast, boss = false }) {
       <div className="kpis sect">
         <div className="kpi"><div className="l">Всего расходов{(from || to) ? " за период" : ""}</div><div className="v" style={{ color: "var(--bad)" }}><AnimNum v={totalExp} f={fmt} /></div></div>
         {/* статьи расходов — от самой большой к самой маленькой */}
-        {Object.keys(byCat).filter((c) => byCat[c]).sort((x, y) => byCat[y] - byCat[x]).map((c) => (
-          <div key={c} className="kpi"><div className="l">{c}</div><div className="v"><AnimNum v={byCat[c]} f={fmt} /></div></div>
+        {topCats(byCat).map(([c, v]) => (
+          <div key={c} className="kpi"><div className="l">{c}</div><div className="v"><AnimNum v={v} f={fmt} /></div></div>
         ))}
       </div>
       <div className="card sect" style={{ padding: 0, overflow: "auto" }}>
