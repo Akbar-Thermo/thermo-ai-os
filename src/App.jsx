@@ -16674,7 +16674,7 @@ function AppInner() {
       {rail && <nav className="srail" aria-label={lang === "uz" ? "Bo'limlar" : "Разделы"}>
         {/* Apple (Mail / Finder): название программы и поиск — вверху боковой панели; шапки сверху на компьютере нет */}
         <div className="srail-top">
-          <div className="srail-app"><span className="srail-mark">T</span><b>Thermo</b></div>
+          <div className="srail-app"><b>Thermo</b></div>
           <button type="button" className="srail-search" title="Поиск по всей программе: объекты, товары, поставщики, мастера, действия (Ctrl+K)" onClick={(e) => { e.currentTarget.blur(); setPalette(true); }}><Ic n="search" s={14} /><span>{lang === "uz" ? "Qidiruv" : "Поиск"}</span><kbd>Ctrl K</kbd></button>
         </div>
         {menuGroups.filter((g) => !g.tabs.some((t) => t.id === "settings")).map((g, gi) => <div key={gi} className="srail-grp" role="group" aria-label={g.title || undefined}>
