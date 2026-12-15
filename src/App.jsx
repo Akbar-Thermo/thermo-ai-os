@@ -6594,8 +6594,12 @@ function RequestWizard({ data, reload, toast, openObject, draftKey = WZ_KEY, onM
     setXlImport(false);
     toast(src + " добавлено строк: " + rows.length + " (найдено в базе: " + rows.filter((r) => r.product_id).length + ")");
   };
+  // новая ручная строка — сверху списка; экран сам переезжает к ней, курсор — в «Название товара»
+  // (раньше при длинном списке строка появлялась вверху за краем экрана и казалось, что кнопка не работает)
+  const newLineId = useRef(null);
   const addManualLine = () => {
-    setLines((prev) => [{ id: uuid(), product_id: null, name: "", size: "", unit: "шт", qty: 1, cost: "", supplier_id: null, manual: true }, ...prev]);
+    const id = uuid(); newLineId.current = id;
+    setLines((prev) => [{ id, product_id: null, name: "", size: "", unit: "шт", qty: 1, cost: "", supplier_id: null, manual: true }, ...prev]);
   };
   // сколько такого товара лежит на Складе Thermo (возвраты) — можно отгрузить оттуда вместо закупки
   // + такой же товар у другого поставщика (whAvailIndex) — чтобы склад расходовался
@@ -6841,6 +6845,7 @@ function RequestWizard({ data, reload, toast, openObject, draftKey = WZ_KEY, onM
 
           <div className="row" style={{ marginBottom: 12, gap: 10 }}>
             <ProductPicker askQty persistKey={draftKey + ":pick"} products={filteredProducts} suppliers={suppliers} whQty={whQty} whSim={wh.sim} whStock={wh.stock} whRes={wh.res} whAge={wh.age} whExact={wh.exact} placeholder="Поиск товара по названию / коду — начните вводить…" onPick={addFromBase} />
+            <button type="button" className="btn" style={{ flex: "none" }} title="Товара нет в базе — добавить строку и вписать название вручную" onClick={addManualLine}>+ Вручную</button>
           </div>
 
           {lines.length === 0 && (
@@ -6887,7 +6892,8 @@ function RequestWizard({ data, reload, toast, openObject, draftKey = WZ_KEY, onM
                         <td className="c-name" style={{ minWidth: 240 }}>
                           {l.manual ? (
                             <>
-                              <input className="inp" placeholder="Название товара" value={l.name} onChange={(e) => setLine(l.id, { name: e.target.value })} />
+                              <input className="inp" placeholder="Название товара" value={l.name} onChange={(e) => setLine(l.id, { name: e.target.value })}
+                                ref={(el) => { if (el && newLineId.current === l.id) { newLineId.current = null; el.focus({ preventScroll: true }); el.scrollIntoView({ block: "center", behavior: "smooth" }); } }} />
                               {supSel}
                               <div className="xs mut" style={{ marginTop: 3 }}>добавлено вручную</div>
                             </>
@@ -9958,7 +9964,9 @@ function AddItemsModal({ perechCat = false, draftKey = "", fin = true, products,
     const m = { ...ex, qty: round2(parseNum(ex.qty) + parseNum(r.qty)), alt: !!(ex.alt || r.alt), ...(r.fromWh ? { fromWh: true } : {}) };
     return [m, ...prev.filter((x) => x !== ex)];
   });
-  const blank = () => addRow({ product_id: null, name: "", size: "", unit: "шт", qty: 1, cost: 0, price: 0, supplier_id: "" });
+  const newRowK = useRef(null), addBoxRef = useRef(null);
+  // пустая строка — сверху; список прокручивается к ней, курсор — в название
+  const blank = () => { const k = uuid(); newRowK.current = k; setRows((prev) => [{ product_id: null, name: "", size: "", unit: "шт", qty: 1, cost: 0, price: 0, supplier_id: "", _k: k }, ...prev]); if (addBoxRef.current) addBoxRef.current.scrollTop = 0; };
   const upd = (i, k, val) => setRows((prev) => prev.map((r, j) => (j === i ? { ...r, [k]: val } : r)));
   const del = (i) => setRows((prev) => prev.filter((_, j) => j !== i));
   const total = rows.reduce((a, r) => a + parseNum(r.qty) * parseNum(r.price), 0);
@@ -10028,13 +10036,13 @@ function AddItemsModal({ perechCat = false, draftKey = "", fin = true, products,
         <input type="date" className="inp" style={{ width: 160 }} value={bDate} max={today()} onChange={(e) => setBDate(e.target.value || today())} />
         {bDate !== today() && <span className="xs" style={{ color: "var(--warn)" }}>задним числом — поставки выстроятся по датам</span>}
       </div>}
-      <div style={{ overflow: "auto", border: "1px solid var(--line)", borderRadius: 8, maxHeight: 360 }}>
+      <div ref={addBoxRef} style={{ overflow: "auto", border: "1px solid var(--line)", borderRadius: 8, maxHeight: 360 }}>
         <table className={"t add-t" + (fin ? " fin" : "")} style={{ minWidth: fin ? 860 : 760 }}>
           <thead><tr><th>Наименование</th><th style={{width:70}}>Ед.</th><th style={{width:80}}>Кол-во</th>{fin && <th style={{width:100}}>Себест.</th>}<th style={{width:110}}>Цена</th><th style={{width:140}}>Поставщик</th><th></th></tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={r._k || i}>
-                <td className="c-name"><DeferInput className="inp" value={r.name} onChange={(e) => upd(i, "name", e.target.value)} />
+                <td className="c-name"><DeferInput className="inp" value={r.name} onChange={(e) => upd(i, "name", e.target.value)} placeholder={r.product_id ? undefined : "Название товара"} autoFocus={!!r._k && newRowK.current === r._k} />
                   {r.product_id && whQty[r.product_id] ? (() => {
                     const pid = r.product_id, exQ = whExact[pid] || 0, sm = whSim[pid], have = round2(exQ + (r.alt && sm ? sm.qty : 0));
                     return <>
