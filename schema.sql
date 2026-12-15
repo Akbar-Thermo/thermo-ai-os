@@ -70,6 +70,7 @@ create table if not exists objects (
   segment     text default 'комфорт',
   status      text default 'draft',
   items       jsonb default '[]'::jsonb,
+  legacy      jsonb,                    -- история из Excel до программы: только просмотр, в расчёты не входит
   created_at  timestamptz default now(),
   updated_at  timestamptz
 );

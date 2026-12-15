@@ -8127,6 +8127,8 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
     const mk = o.master_id ? "id:" + o.master_id : mn ? "nm:" + mn.toLowerCase() : "none";
     let upd = String(o.created_at || "");
     (o.items || []).forEach((i) => { const d = String(i.added_at || i.batch_date || ""); if (d > upd) upd = d; });
+    const lg = legacyParts(o).length ? legacyTotals(o) : null; // история из Excel (только просмотр)
+    if (lg && lg.last > upd) upd = lg.last;
     opsOf(finance_ops, o.id).forEach((x) => { const d = String(x.created_at || x.op_date || ""); if (d > upd) upd = d; });
     const txt = [o.name, o.client, o.phone, o.address, o.master, o.manager, stById(o.status).label].filter(Boolean).join(" ").toLowerCase().replace(/ё/g, "е");
     const hay = txt + " " + translit(txt) + " " + String(o.phone || "").replace(/\D/g, "");
@@ -8137,7 +8139,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
     opsOf(finance_ops, o.id).forEach((x) => { if (x.type === "client_payment" && !x.voided && Number(x.amount) > 0) { const d = String(x.op_date || x.created_at || "").slice(0, 10); if (d > lastPay) lastPay = d; } });
     let ci0 = 0, ci1 = 0, ci2 = 0;
     (o.items || []).forEach((i) => { const t = costIssue(i); if (t === "none") ci0++; else if (t === "over") ci1++; if (noSup(i)) ci2++; });
-    return { o, f, upd, hay: hay + (pc ? " перечисление perechisleniye " + String(((o.perech || {}).client || {}).inn || "") : ""), debt, mk, mn, pc, lastPay, ci0, ci1, ci2 };
+    return { o, f, upd, lg, hay: hay + (pc ? " перечисление perechisleniye " + String(((o.perech || {}).client || {}).inn || "") : ""), debt, mk, mn, pc, lastPay, ci0, ci1, ci2 };
   }), [objects, finance_ops, masterName]);
   // поиск: каждое слово где угодно (название, клиент, телефон, адрес, мастер, менеджер, статус); латиница = кириллица; телефон — по цифрам
   const toks = q.trim().toLowerCase().replace(/ё/g, "е").split(/\s+/).filter(Boolean);
@@ -8280,6 +8282,83 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   );
 }
 
+// «Из Excel» (декабрь 2026): история объекта до программы — накладные, возвраты, скидки и оплаты из старых Excel-файлов.
+// Хранится в objects.legacy (jsonb) и ТОЛЬКО показывается: в долги, кассу, «Отчёт», поставщиков и прибыль не входит.
+// legacy = { parts: [{ file, sheet, client, batches: [{ date, ret, items: [{ name, brand, sup, unit, qty, cost, sum }] }], notes: [{ label, amount, date }] }] }
+const legacyParts = (o) => ((o && o.legacy && Array.isArray(o.legacy.parts)) ? o.legacy.parts : []);
+function legacyTotals(o) {
+  let given = 0, ret = 0, cost = 0, last = "", first = "";
+  legacyParts(o).forEach((p) => {
+    (p.batches || []).forEach((b) => {
+      const s = (b.items || []).reduce((a, i) => a + (Number(i.sum) || 0), 0);
+      const c = (b.items || []).reduce((a, i) => a + (Number(i.cost) || 0), 0);
+      if (b.ret) { ret += s; cost -= c; } else { given += s; cost += c; }
+      const d = String(b.date || ""); if (d && d > last) last = d; if (d && (!first || d < first)) first = d;
+    });
+    (p.notes || []).forEach((n) => { const d = String(n.date || ""); if (d && d > last) last = d; });
+  });
+  return { given: round2(given), ret: round2(ret), net: round2(given - ret), cost: round2(cost), last, first, n: legacyParts(o).length };
+}
+function LegacyBlock({ obj, fin }) {
+  const parts = legacyParts(obj);
+  const [open, setOpen] = useState({});
+  if (!parts.length) return null;
+  const t = legacyTotals(obj);
+  const tog = (k) => setOpen((o) => ({ ...o, [k]: !o[k] }));
+  return (
+    <>
+      <div className="row sect" style={{ marginBottom: 8 }}>
+        <h3 style={{ marginRight: "auto" }}><Ic n="sheet" /> Из Excel — до программы</h3>
+        <span className="xs mut">только просмотр · в долги, кассу и отчёты не входит</span>
+      </div>
+      <div className="card sect" style={{ padding: 0, overflow: "auto" }}>
+        <table className="t" style={{ minWidth: 640 }}>
+          <thead><tr><th>Товар</th><th style={{ width: 80, textAlign: "right" }}>Кол-во</th><th style={{ width: 50 }}>Ед.</th>{fin && <th style={{ textAlign: "right", width: 100 }}>Себест.</th>}<th style={{ textAlign: "right", width: 100 }}>Цена</th><th style={{ textAlign: "right", width: 110 }}>Сумма</th></tr></thead>
+          <tbody>
+            {parts.map((p, pi) => (
+              <React.Fragment key={pi}>
+                {parts.length > 1 && <tr><td colSpan={fin ? 6 : 5} className="xs mut" style={{ fontWeight: 700 }}>{p.file}{p.sheet ? " · лист «" + p.sheet + "»" : ""}</td></tr>}
+                {(p.batches || []).map((b, bi) => {
+                  const k = pi + ":" + bi;
+                  const s = (b.items || []).reduce((a, i) => a + (Number(i.sum) || 0), 0);
+                  return (
+                    <React.Fragment key={k}>
+                      <tr className="clk batch-head" onClick={() => tog(k)}>
+                        <td colSpan={fin ? 6 : 5} style={{ fontWeight: 700, fontSize: 12, userSelect: "none", color: b.ret ? "var(--bad)" : undefined }}>
+                          {open[k] ? "▾" : "▸"} <Ic n={b.ret ? "undo" : "truck"} /> {b.ret ? "Возврат" : "Накладная"} · {b.date ? dt(b.date) : "без даты"} · позиций: {(b.items || []).length} · на сумму {b.ret ? "−" : ""}{fmt2(s)}
+                        </td>
+                      </tr>
+                      {open[k] && (b.items || []).map((i, ii) => (
+                        <tr key={ii}>
+                          <td>{i.name}{(i.brand || i.sup) && <div className="xs mut">{[i.brand, i.sup && i.sup !== i.brand ? i.sup : ""].filter(Boolean).join(" · ")}</div>}</td>
+                          <td className="num mono">{fmt(i.qty)}</td>
+                          <td className="sm mut">{i.unit || "шт"}</td>
+                          {fin && <td className="num mono mut">{i.qty ? fmt2((Number(i.cost) || 0) / i.qty) : "—"}</td>}
+                          <td className="num mono">{i.qty ? fmt2((Number(i.sum) || 0) / i.qty) : "—"}</td>
+                          <td className="num mono">{fmt2(i.sum)}</td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
+                  );
+                })}
+                {(p.notes || []).map((n, ni) => (
+                  <tr key={"n" + ni}>
+                    <td colSpan={fin ? 5 : 4} className="sm" style={{ textAlign: "right" }}>{n.label}</td>
+                    <td className="num mono sm" style={{ fontWeight: 700, color: /оплач/i.test(n.label) ? "var(--ok)" : /скидк/i.test(n.label) ? "var(--warn)" : undefined }}>{fmt2(n.amount)}</td>
+                  </tr>
+                ))}
+              </React.Fragment>
+            ))}
+          </tbody>
+          <tfoot><tr>
+            <td colSpan={fin ? 5 : 4} className="sm" style={{ textAlign: "right", fontWeight: 700 }}>Выдано {fmt2(t.given)}{t.ret > 0 ? " − возвраты " + fmt2(t.ret) + " = " + fmt2(t.net) : ""}{fin && t.cost ? " · себест. " + fmt2(t.cost) : ""}</td>
+            <td></td>
+          </tr></tfoot>
+        </table>
+      </div>
+    </>
+  );
+}
 // «Архив» как галерея / Google Диск: объекты — карточки-папки, сгруппированы по месяцам (по последнему действию), новые сверху
 const MONTHS_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
 function ArchiveGrid({ rows, lim, setLim, open, masterName }) {
@@ -8302,14 +8381,14 @@ function ArchiveGrid({ rows, lim, setLim, open, masterName }) {
         <section key={g.k} className="arc-sec">
           <div className="arc-h"><b>{mLabel(g.k)}</b> <span className="mut sm">{total[g.k]} {plural(total[g.k], "объект", "объекта", "объектов")}</span></div>
           <div className="arc-grid">
-            {g.rows.map(({ o, f, upd, debt }) => (
+            {g.rows.map(({ o, f, upd, debt, lg }) => (
               <button type="button" key={o.id} data-flip={o.id} className="arc-card" title={"Открыть: " + o.name} onClick={() => open(o.id)}>
                 <div className="arc-top"><span className="arc-ic"><Ic n="folder" s={20} /></span><span className="arc-name">{o.name}</span></div>
                 <div className="arc-sub xs mut">{[o.client, o.address].filter(Boolean).join(" · ") || "—"}</div>
                 <div className="arc-sub xs mut">{o.master || masterName[o.master_id] || "без мастера"}</div>
                 <div className="arc-bot">
-                  <span className="sm mono">{fmt(f.saleNet)}</span>
-                  {debt > 0.004 ? <span className="xs arc-st"><i style={{ background: "var(--bad)" }} />долг {fmt(debt)}</span> : <span className="xs arc-st"><i style={{ background: "var(--ok)" }} />оплачено</span>}
+                  <span className="sm mono">{fmt(Math.abs(f.saleNet) < 0.005 && lg && lg.n ? lg.net : f.saleNet)}</span>
+                  {lg && lg.n && Math.abs(f.saleNet) < 0.005 ? <span className="xs arc-st" title="История из Excel — только просмотр"><i style={{ background: "var(--t-neutral)" }} />из Excel</span> : debt > 0.004 ? <span className="xs arc-st"><i style={{ background: "var(--bad)" }} />долг {fmt(debt)}</span> : <span className="xs arc-st"><i style={{ background: "var(--ok)" }} />оплачено</span>}
                   <span className="xs mut mono arc-dt">{dt(upd.slice(0, 10))}</span>
                 </div>
               </button>
@@ -9155,6 +9234,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         ? <PerechPanel obj={obj} data={data} reload={reload} toast={toast} onPay={() => setPerechPay(true)} />
         : <div className="card sect sm" style={{ padding: "10px 14px" }}><Badge c="var(--acc)">Перечисление</Badge> Клиент платит через банк: «Excel клиенту» — в сумах (или в $ — выбор при скачивании). Договор, счета и банковские платежи — у сотрудников с правом «Перечисление».</div>)}
 
+      <LegacyBlock obj={obj} fin={fin} />
       <div className="row sect" style={{ marginBottom: 8 }}>
         <h3>Материалы объекта</h3>
         {!costMode && (obj.items || []).length > 0 && <div className="obj-iq" style={{ marginRight: "auto" }}>
