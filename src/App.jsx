@@ -16972,7 +16972,7 @@ function AppInner() {
             <Ic n={TAB_IC[t.id] || "dash"} s={18} /><span className="srail-lbl">{t.label}</span>
           </button>)}
         </div>)}
-        {instEvt && <div className="srail-grp"><button type="button" className="srail-it srail-inst" title="Установить ThermoHub как программу: своё окно без вкладок и адресной строки, значок в Dock / на панели задач" onClick={installApp}><Ic n="download" s={18} /><span className="srail-lbl">{lang === "uz" ? "Ilova sifatida o'rnatish" : "Установить как приложение"}</span></button></div>}
+        {instEvt && <div className="srail-grp"><button type="button" className="srail-it srail-inst" title="Установить Thermo как программу: своё окно без вкладок и адресной строки, значок в Dock / на панели задач" onClick={installApp}><Ic n="download" s={18} /><span className="srail-lbl">{lang === "uz" ? "Ilova sifatida o'rnatish" : "Установить как приложение"}</span></button></div>}
         <div className="srail-acc">
           <AccMini cur={currentUser} role={(lang === "uz" && ({ boss: "Rahbar", manager: "Menejer", driver: "Yetkazuvchi", designer: "Loyihachi", accountant: "Buxgalter" })[acc.id] || acc.label)} onAdd={() => addAccount()} />
           <div className="srail-acc-b">
