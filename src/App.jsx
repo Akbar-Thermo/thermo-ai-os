@@ -2079,6 +2079,23 @@ body.fw-busy,body.fw-busy *{cursor:default!important}
   .cfm-b .btn.dng{order:-1}
 }
 @media(max-width:600px){.modal .seg{display:flex!important;width:100%;flex-wrap:nowrap!important}.modal .seg>button{flex:1 1 0;min-width:0;white-space:normal!important;line-height:1.2;text-align:center;justify-content:center}}
+/* ---- плавающие окна (Заметки, заметка, Чат, Калькулятор) — как окна macOS: красная кнопка «закрыть» слева,
+   название по центру, шапка без своей подложки; на телефоне — серый кружок с ✕ (как в iOS) ---- */
+.npanel-head,.nwin-head:not(.heatwin .nwin-head),.calc-head,.chat-list .chat-head{display:grid!important;grid-template-columns:1fr auto 1fr!important;align-items:center;gap:8px}
+.npanel-head,.nwin-head:not(.heatwin .nwin-head),.calc-head{background:transparent!important;border-bottom:0!important}
+.npanel-head>b,.nwin-head>b,.calc-head>b,.chat-list .chat-head>b{justify-self:center;font-size:13px!important;font-weight:650!important;color:var(--txt);display:inline-flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.npanel-head>b svg,.calc-head>b svg{color:var(--mut)}
+.npanel-head>:last-child,.nwin-head>:last-child,.calc-head>:last-child,.chat-list .chat-head>:last-child{justify-self:end}
+.mac-x{justify-self:start;width:12px;height:12px;border-radius:50%;padding:0;border:.5px solid rgba(0,0,0,.14);background:#ff5f57;color:transparent;display:inline-flex;align-items:center;justify-content:center;cursor:default;flex:none;position:relative}
+.mac-x::after{content:"";position:absolute;inset:-7px}
+.mac-x svg{stroke-width:3}
+.npanel-head:hover .mac-x,.nwin-head:hover .mac-x,.calc-head:hover .mac-x,.chat-head:hover .mac-x,.mac-x:focus-visible{color:rgba(80,0,0,.7)}
+.mac-x:focus-visible{outline:none;box-shadow:0 0 0 3px var(--acc-ring)}
+.te.dark .mac-x{border-color:rgba(255,255,255,.08)}
+.te.touch .mac-x{width:30px;height:30px;background:var(--fill);border:0;color:var(--mut)}
+.te.touch .mac-x svg{width:13px;height:13px;stroke-width:2.2}
+.te.touch .mac-x::after{inset:-4px}
+.calc-head .calc-ib{justify-self:end}
 /* Apple-плотность во всех списках: действия строки (изменить, удалить) — при наведении; названия — с подписью серым */
 .te.fine table.t tr:not(:hover):not(:focus-within) td:last-child :is(.btn.xs.dng,.btn.xs[aria-label="Изменить"],.btn.xs[title^="Изменить"],.btn.xs[title^="Удалить"],.btn.xs[title^="Убрать"]),
 .te.fine table.t tr:not(:hover):not(:focus-within) td.row-act .btn{opacity:0}
@@ -14208,7 +14225,7 @@ function ChatWin({ team, data, me, start, onClose, toast }) {
   return (
     <div className={"chat-win" + (pane === "conv" ? " conv" : "")} role="dialog" aria-label="Чат">
       <aside className="chat-list">
-        <div className="chat-head"><b>Чат</b><button type="button" className="npanel-x" onClick={onClose} title="Закрыть (Esc)">✕</button></div>
+        <div className="chat-head"><button type="button" className="mac-x" title="Закрыть (Esc)" aria-label="Закрыть" onClick={onClose}><Ic n="xmark" s={8} /></button><b>Чат</b><span /></div>
         <div className="chat-items">
           {item("all", "Общий чат", "в сети: " + onlineCnt, <Ic n="users" s={16} />, null)}
           {people.map((u) => item(u.id, nameOf(u), lastSeenText(team.seen[u.id] && team.seen[u.id].at), mInitials(nameOf(u)), isOnline(team.seen[u.id] && team.seen[u.id].at)))}
@@ -14388,8 +14405,9 @@ function NotesPanel({ data, reload, toast, user, boss = false, onClose }) {
     <div className="npanel" role="dialog" aria-label="Заметки" ref={(el) => { boxRef.current = el; fw.ref.current = el; }} style={fw.style}>
       <div className="npanel-head" onPointerDown={fw.headDown}
         title={wide() ? "Перетащите окно за эту полосу · размер — за уголок справа внизу" : undefined}>
+        <button type="button" className="mac-x" title="Закрыть (Esc, Alt два раза)" aria-label="Закрыть" onClick={onClose}><Ic n="xmark" s={8} /></button>
         <b><Ic n="note" /> Заметки <span className="npanel-cnt">{notes.length}</span></b>
-        <button type="button" className="npanel-x" title="Закрыть (Esc, Alt два раза)" onClick={onClose}>✕</button>
+        <span />
       </div>
       <div className="npanel-comp">
         <textarea ref={taRef} className="npanel-new" value={draft} placeholder="Новая заметка…" onChange={(e) => setDraft(e.target.value)}
@@ -14450,8 +14468,9 @@ function NoteWin({ n, uid, anchor, dirtyRef, onClose, ...rest }) {
     <div className="nwin" role="dialog" aria-label={title} ref={fw.ref} style={fw.style}
       onKeyDown={(e) => { if (e.key === "Escape" && !topModal()) { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
       <div className="nwin-head" onPointerDown={fw.headDown} title="Перетащите окно за эту полосу · размер — за уголок справа внизу">
+        <button type="button" className="mac-x" title="Закрыть (Esc)" aria-label="Закрыть" onClick={onClose}><Ic n="xmark" s={8} /></button>
         <b>{title}</b>
-        <button type="button" className="npanel-x" title="Закрыть (Esc)" onClick={onClose}>✕</button>
+        <span />
       </div>
       <NoteForm n={n} onClose={onClose} dirtyRef={dirtyRef} win {...rest} />
       <FwGrip fw={fw} />
@@ -15785,9 +15804,9 @@ function Calculator({ onClose }) {
       onFocus={() => setFocused(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
       onMouseDown={(e) => { if (!isTyping(e.target)) { e.preventDefault(); boxRef.current.focus({ preventScroll: true }); } }}>
       <div className="calc-head" onPointerDown={fw.headDown} title="Перетащите за эту полосу, чтобы передвинуть. Alt+X — открыть / закрыть. Цифровая клавиатура: цифры, + − * /, Enter = , Backspace, Delete — очистить, Esc — закрыть. √ — клавиша R, % — Shift+5">
+        <button type="button" className="mac-x" title="Закрыть (Esc)" aria-label="Закрыть" onClick={onClose}><Ic n="xmark" s={8} /></button>
         <b><Ic n="calc" /> Калькулятор</b>
         <button type="button" className="calc-ib" title="Скопировать результат" onClick={copy}><Ic n="copy" s={15} /></button>
-        <button type="button" className="calc-ib" title="Закрыть (Esc)" onClick={onClose}>✕</button>
       </div>
       <div className="calc-scr">
         <div className="xs mut calc-sub">{last && expr === String(last.res) ? calcShow(last.expr) + " =" : live != null ? "= " + calcNum(live) : " "}</div>
