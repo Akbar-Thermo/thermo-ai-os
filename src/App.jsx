@@ -14347,7 +14347,7 @@ function NotesPanel({ data, reload, toast, user, boss = false, onClose }) {
     <div className={"npanel-bg" + (free ? " free" : "")} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="npanel" role="dialog" aria-label="Заметки" ref={(el) => { boxRef.current = el; fw.ref.current = el; }} style={fw.style}>
       <div className="npanel-head" onPointerDown={fw.headDown}
-        title={wide() ? "Перетащите окно за эту полосу · размер — за уголок справа внизу · двойной щелчок — снова по центру" : undefined}>
+        title={wide() ? "Перетащите окно за эту полосу · размер — за уголок справа внизу" : undefined}>
         <b><Ic n="note" /> Заметки <span className="npanel-cnt">{notes.length}</span></b>
         <button type="button" className="npanel-x" title="Закрыть (Esc, Alt два раза)" onClick={onClose}>✕</button>
       </div>
