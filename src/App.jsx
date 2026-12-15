@@ -2000,6 +2000,7 @@ table.t th{text-transform:none!important;letter-spacing:0!important}
 .te.rail .nwin.heatwin{left:var(--sb-w)!important;top:0!important}
 /* «Заметки», «Чат»: плавающее окно — поверх боковой панели и верхней панели вкладок, но под окнами-формами */
 .te.rail .nwin:not(.heatwin){z-index:60}
+@media(pointer:fine) and (min-width:821px){.calc-head{cursor:move;user-select:none}}
 .tbar{display:grid!important;grid-template-columns:1fr auto 1fr;align-items:center}
 .tbar .sec-tabs{grid-column:2}
 .tbar-r{grid-column:3;display:flex;justify-content:flex-end}
@@ -15677,6 +15678,8 @@ const calcShow = (e) => String(e).replace(/\*/g, " × ").replace(/\//g, " ÷ ").
 const calcNum = (n) => (n == null ? "" : n.toLocaleString("ru-RU", { maximumFractionDigits: 10 }));
 function Calculator({ onClose }) {
   const boxRef = useRef(null);
+  // калькулятор можно перетащить за шапку (мышью, на компьютере); место запоминается
+  const fw = useFloatWin("te:calcpos");
   const [focused, setFocused] = useState(false);
   // открыли — курсор в калькуляторе; закрыли — обратно в то поле, где был
   useEffect(() => {
@@ -15748,10 +15751,10 @@ function Calculator({ onClose }) {
   const K = ({ k, label, cls = "", span }) => <button type="button" className={"calc-k " + cls} style={span ? { gridColumn: "span " + span } : null} onMouseDown={(e) => e.preventDefault()} onClick={() => press(k)}>{label || k}</button>;
   const main = last && expr === String(last.res) ? calcNum(last.res) : expr ? calcShow(expr) : "0";
   return (
-    <div className={"calc" + (focused ? " on" : "")} role="dialog" aria-label="Калькулятор" tabIndex={-1} ref={boxRef}
+    <div className={"calc" + (focused ? " on" : "")} role="dialog" aria-label="Калькулятор" tabIndex={-1} ref={(el) => { boxRef.current = el; fw.ref.current = el; }} style={fw.on ? { ...fw.style, right: "auto" } : undefined}
       onFocus={() => setFocused(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
       onMouseDown={(e) => { if (!isTyping(e.target)) { e.preventDefault(); boxRef.current.focus({ preventScroll: true }); } }}>
-      <div className="calc-head" title="Alt+X — открыть / закрыть. Цифровая клавиатура: цифры, + − * /, Enter = , Backspace, Delete — очистить, Esc — закрыть. √ — клавиша R, % — Shift+5">
+      <div className="calc-head" onPointerDown={fw.headDown} title="Перетащите за эту полосу, чтобы передвинуть. Alt+X — открыть / закрыть. Цифровая клавиатура: цифры, + − * /, Enter = , Backspace, Delete — очистить, Esc — закрыть. √ — клавиша R, % — Shift+5">
         <b><Ic n="calc" /> Калькулятор</b>
         <button type="button" className="calc-ib" title="Скопировать результат" onClick={copy}><Ic n="copy" s={15} /></button>
         <button type="button" className="calc-ib" title="Закрыть (Esc)" onClick={onClose}>✕</button>
