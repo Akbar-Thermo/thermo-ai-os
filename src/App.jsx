@@ -1993,6 +1993,14 @@ table.t th{text-transform:none!important;letter-spacing:0!important}
 /* toolbar содержимого: вкладки раздела — segmented control по центру, на «стекле», прилипает сверху */
 .tbar{position:sticky;top:0;z-index:30;display:flex;justify-content:center;margin:-22px -28px 18px;padding:10px 28px;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-bottom:.5px solid var(--hdr-line)}
 .tbar .sec-tabs{margin:0!important}
+.tbar{display:grid!important;grid-template-columns:1fr auto 1fr;align-items:center}
+.tbar .sec-tabs{grid-column:2}
+.tbar-r{grid-column:3;display:flex;justify-content:flex-end}
+.tbar-side.on,.tbar-side.on:hover{background:var(--acc-tint)!important;color:var(--acc)!important;font-weight:600!important}
+.te.touch .tbar{grid-template-columns:auto 1fr;gap:10px}
+.te.touch .tbar-l{display:none}
+.te.touch .tbar .sec-tabs{grid-column:1}
+.te.touch .tbar-r{grid-column:2}
 .te.touch .tbar{position:static;margin:0 0 14px;padding:0;background:none;border:0;-webkit-backdrop-filter:none;backdrop-filter:none;justify-content:flex-start;overflow-x:auto}
 .te.rail .ph{padding-top:6px}
 /* ---- Apple-движение: пружины, плитка выбранного пункта, окна и меню, переход «вглубь» ---- */
@@ -17036,11 +17044,14 @@ function AppInner() {
             <button className="btn xs" title="Скрыть до завтра" aria-label="Скрыть до завтра" onClick={() => { try { localStorage.setItem("te_ab_hide", localIso(new Date())); } catch (e) {} setAbHide(true); }}>✕</button>
           </span>
         </div>}
-        {curSub.length > 1 && <div className="tbar"><div className="seg sec-tabs" role="tablist" aria-label={secLabel(curSec)}>
-          {curSub.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => goTab(t)}>
+        {curSub.length > 1 && <div className="tbar"><span className="tbar-l" /><div className="seg sec-tabs" role="tablist" aria-label={secLabel(curSec)}>
+          {curSub.filter((t) => t !== "archive").map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => goTab(t)}>
             {TAB_IC[t] && <Ic n={TAB_IC[t]} />} {SUB_LABELS[t] || TAB_LABELS[t] || TAB_NAMES[t]}{t === "usta" && ustaNew > 0 && <span className="tab-n">{ustaNew}</span>}
           </button>)}
-        </div></div>}
+        </div>
+          {/* «Архив» — отдельной кнопкой справа, не в общей полосе вкладок (просьба руководителя) */}
+          <span className="tbar-r">{curSub.includes("archive") && <button type="button" className={"btn tbar-side" + (tab === "archive" ? " on" : "")} aria-pressed={tab === "archive"} title="Закрытые объекты" onClick={() => goTab("archive")}><Ic n="archive" /> {SUB_LABELS.archive || TAB_LABELS.archive || TAB_NAMES.archive}</button>}</span>
+        </div>}
         {tab === "dash" && <Dashboard data={data} />}
         {palette && <CommandPalette tabs={realTabs} objects={role === "designer" ? [] : (perechOnly ? pWorld.objects : data.objects) || []} onTab={goTab} onObject={openObj} onClose={() => setPalette(false)} />}
         {keysHelp && <KeysHelp tabs={allTabs} onClose={() => setKeysHelp(false)} />}
