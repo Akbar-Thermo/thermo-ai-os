@@ -2000,7 +2000,9 @@ table.t th{text-transform:none!important;letter-spacing:0!important}
 .te.rail .nwin.heatwin{left:var(--sb-w)!important;top:0!important}
 /* «Заметки», «Чат»: плавающее окно — поверх боковой панели и верхней панели вкладок, но под окнами-формами */
 .te.rail .nwin:not(.heatwin){z-index:60}
-@media(pointer:fine) and (min-width:821px){.calc-head{cursor:move;user-select:none}}
+/* окна (калькулятор, заметки, чат) тянутся за шапку как в Windows — курсор остаётся обычной стрелкой */
+.calc-head,.te.fine .npanel-head,.nwin-head{cursor:default!important;user-select:none}
+body.fw-busy,body.fw-busy *{cursor:default!important}
 .tbar{display:grid!important;grid-template-columns:1fr auto 1fr;align-items:center}
 .tbar .sec-tabs{grid-column:2}
 .tbar-r{grid-column:3;display:flex;justify-content:flex-end}
