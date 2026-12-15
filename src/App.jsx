@@ -1993,6 +1993,8 @@ table.t th{text-transform:none!important;letter-spacing:0!important}
 /* toolbar содержимого: вкладки раздела — segmented control по центру, на «стекле», прилипает сверху */
 .tbar{position:sticky;top:0;z-index:30;display:flex;justify-content:center;margin:-22px -28px 18px;padding:10px 28px;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-bottom:.5px solid var(--hdr-line)}
 .tbar .sec-tabs{margin:0!important}
+/* окно «Возврат товара» на компьютере (во весь экран) — справа от боковой панели, а не под ней: панель его не закрывает */
+.te.rail .modal-bg:has(.m-ret){left:var(--sb-w)!important}
 .tbar{display:grid!important;grid-template-columns:1fr auto 1fr;align-items:center}
 .tbar .sec-tabs{grid-column:2}
 .tbar-r{grid-column:3;display:flex;justify-content:flex-end}
