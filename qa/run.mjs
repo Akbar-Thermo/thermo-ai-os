@@ -114,7 +114,8 @@ for (const [vn, opts] of Object.entries(VIEWS)) {
   page.__sec = "objcard";
   if (touch) { await closeMenu(); const bn = page.locator(".bnav-it:visible", { hasText: "Объекты" }); if (await bn.count()) await bn.first().click().catch(() => {}); }
   else await clickText("Объекты");
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(800);
+  { const st = page.locator(".sec-tabs button:visible", { hasText: "Объекты" }); if (await st.count()) { await st.first().click().catch(() => {}); await page.waitForTimeout(900); } }
   const row = page.locator("tr.clk:visible, .mail-it:visible, .card.clk:visible");
   if (await row.count()) { await row.first().click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(1500); }
   await page.evaluate(() => window.scrollTo(0, 0));
