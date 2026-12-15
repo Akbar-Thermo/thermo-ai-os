@@ -2087,8 +2087,8 @@ table.objt td{padding-top:13px!important;padding-bottom:13px!important}
   .te.rail .srail{padding-top:calc(env(titlebar-area-height,0px) + 6px)!important}
   .te.rail .srail::before{content:"";position:absolute;top:0;left:0;right:0;height:env(titlebar-area-height,0px);-webkit-app-region:drag;app-region:drag}
   .te.rail .body{padding-top:calc(env(titlebar-area-height,0px) + 22px)!important}
-  .te.rail::after{content:"";position:fixed;top:0;left:var(--sb-w);right:0;height:env(titlebar-area-height,0px);z-index:25;-webkit-app-region:drag;app-region:drag}
-  .te.rail .tbar{margin-top:calc(-22px - env(titlebar-area-height,0px));padding-top:calc(env(titlebar-area-height,0px) + 6px);padding-right:calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw) + 28px);-webkit-app-region:drag;app-region:drag}
+  .te.rail::after{content:"";position:fixed;top:0;left:var(--sb-w);right:0;height:env(titlebar-area-height,0px);z-index:35;-webkit-app-region:drag;app-region:drag}
+  .te.rail .tbar{margin-top:calc(-22px - env(titlebar-area-height,0px));padding-top:calc(env(titlebar-area-height,0px) + 6px);padding-right:calc(100vw - env(titlebar-area-x,0px) - env(titlebar-area-width,100vw) + 28px)}
   .te.rail .tbar .seg,.te.rail .srail-top,.te.rail .srail button{-webkit-app-region:no-drag;app-region:no-drag}
 }
 .srail-inst{color:var(--acc)!important}
@@ -14346,7 +14346,7 @@ function NotesPanel({ data, reload, toast, user, boss = false, onClose }) {
   return (
     <div className={"npanel-bg" + (free ? " free" : "")} onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="npanel" role="dialog" aria-label="Заметки" ref={(el) => { boxRef.current = el; fw.ref.current = el; }} style={fw.style}>
-      <div className="npanel-head" onPointerDown={fw.headDown} onDoubleClick={(e) => { if (!e.target.closest("button")) fw.reset(); }}
+      <div className="npanel-head" onPointerDown={fw.headDown}
         title={wide() ? "Перетащите окно за эту полосу · размер — за уголок справа внизу · двойной щелчок — снова по центру" : undefined}>
         <b><Ic n="note" /> Заметки <span className="npanel-cnt">{notes.length}</span></b>
         <button type="button" className="npanel-x" title="Закрыть (Esc, Alt два раза)" onClick={onClose}>✕</button>
@@ -14409,7 +14409,7 @@ function NoteWin({ n, uid, anchor, dirtyRef, onClose, ...rest }) {
   return (
     <div className="nwin" role="dialog" aria-label={title} ref={fw.ref} style={fw.style}
       onKeyDown={(e) => { if (e.key === "Escape" && !topModal()) { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
-      <div className="nwin-head" onPointerDown={fw.headDown} onDoubleClick={(e) => { if (!e.target.closest("button")) fw.reset(); }} title="Перетащите окно за эту полосу · размер — за уголок справа внизу · двойной щелчок — на место">
+      <div className="nwin-head" onPointerDown={fw.headDown} title="Перетащите окно за эту полосу · размер — за уголок справа внизу">
         <b>{title}</b>
         <button type="button" className="npanel-x" title="Закрыть (Esc)" onClick={onClose}>✕</button>
       </div>
