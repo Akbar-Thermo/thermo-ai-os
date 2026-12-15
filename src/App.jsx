@@ -2086,6 +2086,18 @@ body.fw-busy,body.fw-busy *{cursor:default!important}
 .npanel-head>b svg,.calc-head>b svg{color:var(--mut)}
 .npanel-head>:last-child,.nwin-head>:last-child,.calc-head>:last-child,.chat-list .chat-head>:last-child{justify-self:end}
 .calc-hr{display:inline-flex;gap:4px;justify-self:end}
+/* ---- большие окна со списком товаров (Excel-накладная, Отгрузить, Новая поставка, Приход на склад вручную) — на весь экран,
+   как «Возврат»: на компьютере справа от боковой панели, без скруглений; главная таблица тянется на всю высоту ---- */
+.modal-bg:has(.m-full){padding:0!important}
+.modal.m-full{max-width:none!important;width:100%;min-height:100dvh;border-radius:0!important;box-shadow:none!important;padding:16px 28px 22px!important;animation:apFull .28s ease backwards!important}
+@keyframes apFull{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.modal.m-full>.modal-h{position:sticky;top:0;z-index:5;margin:-16px -28px 14px!important;padding:12px 28px;background:color-mix(in srgb,var(--panel) 82%,transparent);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);border-bottom:.5px solid var(--line)}
+.modal.m-full>.modal-h h3{font-size:17px!important}
+.m-full .mf-grow{max-height:calc(100dvh - 300px)!important;min-height:240px}
+@media(min-width:701px){.modal.m-full:has(>.mf-grow){height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:auto}.modal.m-full:has(>.mf-grow)>*{flex:none}.modal.m-full>.mf-grow{flex:1 1 0;max-height:none!important;min-height:200px}}
+.te.rail .modal-bg:has(.m-full){left:var(--sb-w)!important}
+.te.rail:has(.modal-bg:not(.thru) .m-full) .srail{pointer-events:none;opacity:.45}
+@media(max-width:700px){.modal.m-full{padding:12px 14px calc(16px + env(safe-area-inset-bottom,0px))!important;margin:0!important;max-height:none!important}.modal.m-full>.modal-h{margin:-12px -14px 12px!important;padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px}.m-full .mf-grow{max-height:none!important;min-height:0}}
 /* Apple-плотность во всех списках: действия строки (изменить, удалить) — при наведении; названия — с подписью серым */
 .te.fine table.t tr:not(:hover):not(:focus-within) td:last-child :is(.btn.xs.dng,.btn.xs[aria-label="Изменить"],.btn.xs[title^="Изменить"],.btn.xs[title^="Удалить"],.btn.xs[title^="Убрать"]),
 .te.fine table.t tr:not(:hover):not(:focus-within) td.row-act .btn{opacity:0}
@@ -6492,7 +6504,7 @@ function RequestExcelImport({ products, onClose, onAdd, preset = null, wh = fals
   const pct = (s) => Math.round(s * 100) + "%";
   return (
     <>
-    <Modal title={preset ? "Список мастера → товары из базы" : wh ? "Приход из Excel-накладной" : "Заявка из Excel"} onClose={() => (rows ? setAskCancel(true) : onClose())} w={1000}>
+    <Modal title={preset ? "Список мастера → товары из базы" : wh ? "Приход из Excel-накладной" : "Заявка из Excel"} onClose={() => (rows ? setAskCancel(true) : onClose())} w={1000} cls="m-full">
       {err && <div className="card sect" style={{ borderColor: "var(--bad)", color: "var(--bad)", padding: 10 }}>{err}</div>}
       {!rows && (
         <div>
@@ -6531,7 +6543,7 @@ function RequestExcelImport({ products, onClose, onAdd, preset = null, wh = fals
               </Fld>
             ))}
           </div>}
-          <div style={{ overflow: "auto", maxHeight: 440, border: "1px solid var(--line)", borderRadius: 10 }}>
+          <div className="mf-grow" style={{ overflow: "auto", maxHeight: 440, border: "1px solid var(--line)", borderRadius: 10 }}>
             <table className="t">
               <thead><tr><th style={{ width: 34 }}>№</th><th>Из файла</th><th style={{ width: 70, textAlign: "right" }}>Кол-во</th><th style={{ minWidth: 330 }}>Товар в базе</th><th style={{ width: 116 }}>Совпадение</th><th style={{ width: 40 }}></th></tr></thead>
               <tbody>
@@ -9523,7 +9535,7 @@ function ShipModal({ obj, batches, fin, supName, onClose, onShip, onUnship }) {
   pending.filter((i) => sel.has(i.id)).forEach((i) => { const k = i.supplier_id ? supName(i.supplier_id) : "без поставщика"; bySup[k] = (bySup[k] || 0) + (Number(i.qty) || 0) * (Number(i.cost) || 0); });
   const done = items.filter((i) => isShipped(i) && i.shipped);
   return (
-    <Modal title={"Отгрузить товар — " + obj.name} onClose={onClose} w={760}>
+    <Modal title={"Отгрузить товар — " + obj.name} onClose={onClose} w={760} cls="m-full">
       <p className="sm mut" style={{ marginBottom: 10 }}>Долг перед поставщиками появляется только после отгрузки. Отметьте позиции, которые отгружаются клиенту.</p>
       {pending.length ? (<>
         <div className="row" style={{ gap: 8, marginBottom: 8 }}>
@@ -9532,7 +9544,7 @@ function ShipModal({ obj, batches, fin, supName, onClose, onShip, onUnship }) {
           <span className="xs mut" style={{ marginLeft: "auto" }}>Дата отгрузки</span>
           <input type="date" className="inp" style={{ width: 160 }} value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
-        <div className="card" style={{ padding: 0, overflow: "auto", maxHeight: 380 }}>
+        <div className="card mf-grow" style={{ padding: 0, overflow: "auto", maxHeight: 380 }}>
           <table className="t">
             <thead><tr><th style={{ width: 34 }}></th><th>Товар</th><th style={{ textAlign: "right" }}>Кол-во</th><th>Поставщик</th>{fin && <th style={{ textAlign: "right" }}>Себест. сумма</th>}</tr></thead>
             <tbody>
@@ -10068,7 +10080,7 @@ function AddItemsModal({ perechCat = false, draftKey = "", fin = true, products,
   const tryClose = onClose; // без вопроса: введённое остаётся черновиком и вернётся при следующем открытии
   return (
     <>
-    <Modal title={newBatch ? "Новая поставка" : "Добавить позиции вручную"} onClose={tryClose} w={fin ? 960 : 860} thru>
+    <Modal title={newBatch ? "Новая поставка" : "Добавить позиции вручную"} onClose={tryClose} w={fin ? 960 : 860} cls="m-full" thru>
       <div className="row" style={{ marginBottom: 10 }}>
         <ProductPicker askQty products={products} suppliers={suppliers} whQty={whQty} whSim={whSim} whStock={whStock} placeholder="найти товар в базе и добавить строку…" whRes={whRes} whAge={whAge} whExact={whExact} onPick={async (p, n, o) => {
           // аналог другого поставщика на складе — только если своего не хватает и согласились
@@ -10083,7 +10095,7 @@ function AddItemsModal({ perechCat = false, draftKey = "", fin = true, products,
         <input type="date" className="inp" style={{ width: 160 }} value={bDate} max={today()} onChange={(e) => setBDate(e.target.value || today())} />
         {bDate !== today() && <span className="xs" style={{ color: "var(--warn)" }}>задним числом — поставки выстроятся по датам</span>}
       </div>}
-      <div ref={addBoxRef} style={{ overflow: "auto", border: "1px solid var(--line)", borderRadius: 8, maxHeight: 360 }}>
+      <div ref={addBoxRef} className="mf-grow" style={{ overflow: "auto", border: "1px solid var(--line)", borderRadius: 8, maxHeight: 360 }}>
         <table className={"t add-t" + (fin ? " fin" : "")} style={{ minWidth: fin ? 860 : 760 }}>
           <thead><tr><th>Наименование</th><th style={{width:70}}>Ед.</th><th style={{width:80}}>Кол-во</th>{fin && <th style={{width:100}}>Себест.</th>}<th style={{width:110}}>Цена</th><th style={{width:140}}>Поставщик</th><th></th></tr></thead>
           <tbody>
@@ -11050,7 +11062,7 @@ function WhInForm({ products, suppliers, warehouse, onClose, onSave }) {
   };
   return (
     <>
-    <Modal title="Приход на склад вручную" onClose={tryClose} w={960}>
+    <Modal title="Приход на склад вручную" onClose={tryClose} w={960} cls="m-full">
       {restored && rows.length > 0 && <div className="wh-draft">
         <span><b>Восстановлен незаконченный приход</b> · строк: {rows.length}{draft0 && draft0.at ? " · от " + new Date(draft0.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""}</span>
         <button type="button" className="btn xs" onClick={() => setRestored(false)}>Продолжить</button>
@@ -11067,7 +11079,7 @@ function WhInForm({ products, suppliers, warehouse, onClose, onSave }) {
         <input className="inp" style={{ flex: 1, minWidth: 220 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="комментарий: откуда товар, № накладной…" />
         {rows.length > 1 && <select className="inp" style={{ width: "auto", minWidth: 210 }} value="" onChange={(e) => e.target.value && setSupAll(e.target.value === "-" ? "" : e.target.value)} title="Один поставщик для всех строк (например, вся накладная от него)"><option value="">Поставщик для всех строк…</option><option value="-">— без поставщика —</option>{activeSuppliers(suppliers, "").map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}
       </div>
-      <div style={{ overflow: "auto", border: "1px solid var(--line)", borderRadius: 8, maxHeight: 380 }}>
+      <div className="mf-grow" style={{ overflow: "auto", border: "1px solid var(--line)", borderRadius: 8, maxHeight: 380 }}>
         <table className="t" style={{ minWidth: 860 }}>
           <thead><tr><th>Наименование</th><th style={{ width: 64 }}>Ед.</th><th style={{ width: 80 }}>Кол-во</th><th style={{ width: 96 }}>Себест., $</th><th style={{ width: 96 }}>Цена, $</th><th style={{ width: 150 }}>Поставщик</th><th></th></tr></thead>
           <tbody>
