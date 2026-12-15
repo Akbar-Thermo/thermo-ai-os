@@ -16333,7 +16333,7 @@ function AppInner() {
             if (r.allFailed) setBootErr(r.failed.join(", "));
             await beforeShow();
             bootRest();
-          } else { setDbSession(null); accDropToken(tok); try { localStorage.removeItem("te:token"); } catch (e) {} if (accList().length) setLoginNote("Вход в этот аккаунт истёк — войдите снова или выберите другой аккаунт"); }
+          } else { const gone = accList().find((x) => x.token === tok); setDbSession(null); accDropToken(tok); try { localStorage.removeItem("te:token"); } catch (e) {} setLoginNote("Вход в аккаунт" + (gone ? " «" + (gone.name || gone.username) + "»" : "") + " закрыт (нажали «Выйти» или он не открывался 30 дней) — войдите снова" + (accList().length ? " или выберите другой аккаунт" : "")); }
         } catch (e) { console.error(e); setBootErr(String(e && (e.message || e))); }
       }
       tcachePrune(accList().map((a) => a.id)); // истёкшие и убранные аккаунты — их копии с устройства стираются
