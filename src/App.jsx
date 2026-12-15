@@ -1995,6 +1995,11 @@ table.t th{text-transform:none!important;letter-spacing:0!important}
 .tbar .sec-tabs{margin:0!important}
 /* окно «Возврат товара» на компьютере (во весь экран) — справа от боковой панели, а не под ней: панель его не закрывает */
 .te.rail .modal-bg:has(.m-ret){left:var(--sb-w)!important}
+.te.rail:has(.m-ret) .srail{pointer-events:none;opacity:.45}
+/* «Расчёт отопления» на компьютере — справа от боковой панели (раньше панель закрывала его левую часть) */
+.te.rail .nwin.heatwin{left:var(--sb-w)!important;top:0!important}
+/* «Заметки», «Чат»: плавающее окно — поверх боковой панели и верхней панели вкладок, но под окнами-формами */
+.te.rail .nwin:not(.heatwin){z-index:60}
 .tbar{display:grid!important;grid-template-columns:1fr auto 1fr;align-items:center}
 .tbar .sec-tabs{grid-column:2}
 .tbar-r{grid-column:3;display:flex;justify-content:flex-end}
@@ -2104,7 +2109,9 @@ table.objt td{padding-top:13px!important;padding-bottom:13px!important}
 @keyframes apShim{from{background-position:100% 0}to{background-position:-50% 0}}
 @media(prefers-reduced-motion:reduce){.flip-new,.skel-row i{animation:none!important}}
 /* карточка объекта: «вглубь» — новая страница въезжает справа, старая уходит чуть влево; «назад» — наоборот */
-.te .body{view-transition-name:te-body}
+/* имя для перехода — ТОЛЬКО на время перехода: постоянное view-transition-name делало .body отдельным слоем,
+   и все окна внутри (возврат, формы, меню) оказывались ПОД боковой панелью */
+html.vt-fwd .te .body,html.vt-back .te .body{view-transition-name:te-body}
 ::view-transition-old(root),::view-transition-new(root){animation:none}
 @keyframes vtInR{from{transform:translateX(36%);opacity:0}to{transform:none;opacity:1}}
 @keyframes vtOutL{from{transform:none;opacity:1}to{transform:translateX(-12%);opacity:0}}
