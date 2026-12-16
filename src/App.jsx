@@ -2071,6 +2071,7 @@ body.fw-busy,body.fw-busy *{cursor:default!important}
 .cfm-b{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
 .cfm-b .btn{justify-content:center;min-width:0!important;height:32px;font-weight:500!important}
 .cfm-b .btn.dng{font-weight:600!important}
+.cfm-ch .btn:last-child{grid-column:1/-1}
 @media(max-width:820px){
   .modal-h{margin-bottom:12px!important}
   .modal.cfm-box{margin-top:auto!important;width:100%;max-width:100%!important;border-radius:14px 14px 0 0!important;padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))!important}
@@ -3028,7 +3029,7 @@ function downloadDeliverySheet(obj, suppliers, only = null, products = []) {
 const DEBTS_XL_USERS = ["15a69146-5067-4288-8764-27e4b1dd6456", "3b2e6d57-f963-4554-8cb1-67db480eab1c"]; // Saidakmal, Jamoliddin_0040
 const DEBTS_XL_NAMES = ["saidakmal", "jamoliddin_0040"];
 const canDebtsXl = (u) => !!u && (DEBTS_XL_USERS.includes(u.id) || DEBTS_XL_NAMES.includes(String(u.username || "").toLowerCase()));
-function downloadMasterDebts(list, masterLabel, perech = false) {
+function downloadMasterDebts(list, masterLabel, perech = false, withArch = false) {
   const live = list.filter((r) => isLive(r.o) && (Math.abs(r.f.saleNet) > 0.004 || Math.abs(r.f.paidClient) > 0.004));
   const by = new Map();
   live.forEach((r) => { const g = by.get(r.mk) || { name: r.mn || "Без мастера", rows: [] }; g.rows.push(r); by.set(r.mk, g); });
@@ -3041,7 +3042,7 @@ function downloadMasterDebts(list, masterLabel, perech = false) {
   const cols = [5, 12, 34, 22, 15, 15, 14, 15, 14].concat(P ? [14] : []), types = ["c", "c", "t", "t", "m", "m", "m", "m", "m"].concat(P ? ["m"] : []);
   const opt = { green: [6, 8], red: [7].concat(P ? [9] : []) };
   const head = ["№", "Дата начала", "Объект", "Клиент", "Себестоимость, $", "Сумма продажи, $", "Оплачено, $", "Остаток долга, $", "Прибыль, $"].concat(P ? ["Долг, сум"] : []);
-  const objRow = (r, i) => ({ k: "row", v: [i + 1, startOf(r.o) ? dt(startOf(r.o)) : "", r.o.name || "", r.o.client || "",
+  const objRow = (r, i) => ({ k: "row", v: [i + 1, startOf(r.o) ? dt(startOf(r.o)) : "", (r.o.name || "") + (withArch && isArchived(r.o) ? " (архив)" : ""), r.o.client || "",
     round2(r.f.costNet), round2(r.f.saleNet), round2(r.f.paidClient), Math.abs(r.debt) > 0.004 ? round2(r.debt) : "", round2(r.f.net)].concat(P ? [r.pc && r.pc.debt > 0 ? Math.round(r.pc.debt) : ""] : []) });
   const sumRow = (label, t, debt) => ({ k: "sum", merge: [[0, 3]], v: [label, "", "", "", round2(t.c), round2(t.s), round2(t.p), debt ? round2(debt) : "", round2(t.pr)].concat(P ? [t.u ? Math.round(t.u) : ""] : []) });
   const sheets = groups.map((g) => {
@@ -3049,7 +3050,7 @@ function downloadMasterDebts(list, masterLabel, perech = false) {
     const paid = g.rows.filter((r) => r.debt <= 0.004).sort(byStart);
     const t = T(g.rows), td = T(debtors), tp = T(paid);
     const rows = [
-      { k: "title", v: ["МАСТЕР: " + g.name + (perech ? " (перечисление)" : "")] },
+      { k: "title", v: ["МАСТЕР: " + g.name + (perech ? " (перечисление)" : "") + (withArch ? " — с архивом" : "")] },
       { k: "info", v: ["На " + dt(today()) + " · объектов: " + t.n + " (с долгом: " + t.d + ") · продажа: " + fmt2(t.s) + " $ · оплачено: " + fmt2(t.p) + " $ · долг: " + fmt2(t.debt) + " $ · прибыль: " + fmt2(t.pr) + " $"] },
       { k: "blank" },
       { k: "section", v: ["С ДОЛГОМ — " + debtors.length], red: debtors.length > 0 },
@@ -3081,7 +3082,7 @@ function downloadMasterDebts(list, masterLabel, perech = false) {
   }
   if (!sheets.length) sheets.push({ name: "Долги", rows: [{ k: "title", v: ["ДОЛГИ И ПРИБЫЛЬ"] }, { k: "info", v: ["Объектов «В процессе» / «Оплачено» нет"] }], cols: [60], types: ["t"] });
   const nm = String(masterLabel || "все_мастера").replace(/[^a-zа-яё0-9_-]+/gi, "_").slice(0, 40);
-  try { downloadBlob("Долги_" + nm + "_" + today() + ".xlsx", styledXlsxBook(sheets)); return "xlsx"; } catch (e) { console.error(e); return false; }
+  try { downloadBlob("Долги_" + nm + (withArch ? "_с_архивом" : "") + "_" + today() + ".xlsx", styledXlsxBook(sheets)); return "xlsx"; } catch (e) { console.error(e); return false; }
 }
 // «Лист доставки»: выбрать — все поставки или одна из них (если поставка в объекте одна, окно не показывается)
 function DeliverySheetPick({ obj, suppliers, products, onClose, toast }) {
@@ -4006,6 +4007,11 @@ function SheetPickHost() {
 }
 /* Вопрос-подтверждение из любого места: const ok = await askConfirm({ title, text, items, ok }) */
 let _confirmSet = null;
+/* Выбор из нескольких вариантов в том же окне: const v = await askChoice({ title, text, options: [{ v, label, pri }] });
+   «Отмена», Esc или клик мимо окна — null */
+function askChoice(o) {
+  return new Promise((res) => { if (!_confirmSet) return res(window.confirm(o.title + "\n\n" + (o.text || "")) ? o.options[0].v : null); _confirmSet({ ...o, res: (v) => res(v === false || v === true ? null : v) }); });
+}
 function askConfirm(o) {
   return new Promise((res) => { if (!_confirmSet) return res(window.confirm(o.title + "\n\n" + (o.text || ""))); _confirmSet({ ...o, res }); });
 }
@@ -4179,6 +4185,11 @@ function ConfirmHost() {
   // клавиатура: ←/→/↑/↓/Tab — между кнопками, Enter/Пробел — выбрать, Y/Д/1 — «Да», N/Н/2 — «Нет», Esc — «Нет»
   const onKey = (e) => {
     const k = e.key, lk = String(k).toLowerCase();
+    if (c.options) { // выбор из вариантов: стрелки/Tab — по кнопкам, Enter — нажать (Esc — отмена через useTopKeys)
+      const bs = [...e.currentTarget.querySelectorAll(".cfm-b button")];
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Tab"].includes(k)) { e.preventDefault(); e.stopPropagation(); const i = bs.indexOf(document.activeElement); const d = k === "ArrowLeft" || k === "ArrowUp" || (k === "Tab" && e.shiftKey) ? -1 : 1; const b = bs[(i + d + bs.length) % bs.length]; if (b) b.focus(); }
+      return;
+    }
     if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Tab"].includes(k)) { e.preventDefault(); e.stopPropagation(); (document.activeElement === okRef.current ? noRef.current : okRef.current).focus(); return; }
     if (k === "Enter" || k === " ") { e.preventDefault(); e.stopPropagation(); done(document.activeElement === okRef.current); return; }
     if (["y", "д", "1"].includes(lk)) { e.preventDefault(); e.stopPropagation(); done(true); return; }
@@ -4187,7 +4198,7 @@ function ConfirmHost() {
   return (
     <div ref={kRef} className="modal-bg" style={{ zIndex: 1100 }} onKeyDown={onKey} onMouseDown={(e) => { if (e.target === e.currentTarget) done(false); }}>
       <div className={"modal cfm-box" + (c.items && c.items.length ? " wide" : "")} role="alertdialog" aria-label={c.title}>
-        <div className="cfm-ic"><Ic n="warn" s={26} /></div>
+        <div className="cfm-ic"><Ic n={c.icon || "warn"} s={26} /></div>
         <h3 className="cfm-t">{c.title}</h3>
         {c.text && <p className="cfm-p">{c.text}</p>}
         {c.items && c.items.length > 0 && (
@@ -4195,10 +4206,17 @@ function ConfirmHost() {
             <table className="t"><tbody>{c.items.map((x, i) => <tr key={i}><td className="sm">{x[0]}</td><td className="num sm" style={{ whiteSpace: "nowrap" }}>{x[1]}</td></tr>)}</tbody></table>
           </div>
         )}
-        <div className="cfm-b">
-          <button ref={noRef} className="btn" onClick={() => done(false)}>{c.cancel || "Нет, исправить"}</button>
-          <button ref={okRef} className="btn dng" onClick={() => done(true)}>{c.ok || "Да, сохранить"}</button>
-        </div>
+        {c.options ? (
+          <div className="cfm-b cfm-ch">
+            {c.options.map((x, i) => <button key={x.v} ref={i === 0 ? okRef : undefined} className={"btn" + (x.pri ? " pri" : "")} onClick={() => done(x.v)}>{x.label}</button>)}
+            <button ref={noRef} className="btn" onClick={() => done(null)}>{c.cancel || "Отмена"}</button>
+          </div>
+        ) : (
+          <div className="cfm-b">
+            <button ref={noRef} className="btn" onClick={() => done(false)}>{c.cancel || "Нет, исправить"}</button>
+            <button ref={okRef} className="btn dng" onClick={() => done(true)}>{c.ok || "Да, сохранить"}</button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -8120,7 +8138,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   useEffect(() => { setLim(150); }, [q, mF, sF, sort.k, sort.d]);
   // по каждому объекту — один раз: суммы, долг, дата последнего действия и текст для поиска
   const masterName = useMemo(() => { const m = {}; (data.masters || []).forEach((x) => { m[x.id] = x.name; }); return m; }, [data.masters]);
-  const rowsAll = useMemo(() => objects.map((o) => {
+  const mkRow = (o) => {
     const f = calcObject(o, finance_ops);
     // мастер объекта: по id (имя — из «Мастеров»), у старых объектов — по имени
     const mn = (o.master_id && masterName[o.master_id]) || String(o.master || "").trim();
@@ -8140,7 +8158,8 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
     let ci0 = 0, ci1 = 0, ci2 = 0;
     (o.items || []).forEach((i) => { const t = costIssue(i); if (t === "none") ci0++; else if (t === "over") ci1++; if (noSup(i)) ci2++; });
     return { o, f, upd, lg, hay: hay + (pc ? " перечисление perechisleniye " + String(((o.perech || {}).client || {}).inn || "") : ""), debt, mk, mn, pc, lastPay, ci0, ci1, ci2 };
-  }), [objects, finance_ops, masterName]);
+  };
+  const rowsAll = useMemo(() => objects.map(mkRow), [objects, finance_ops, masterName]);
   // поиск: каждое слово где угодно (название, клиент, телефон, адрес, мастер, менеджер, статус); латиница = кириллица; телефон — по цифрам
   const toks = q.trim().toLowerCase().replace(/ё/g, "е").split(/\s+/).filter(Boolean);
   const hit = (r) => toks.every((t) => r.hay.includes(t) || r.hay.includes(translit(t)) || (/\d/.test(t) && r.hay.includes(t.replace(/\D/g, ""))));
@@ -8199,9 +8218,20 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
       <div className="row sect ph">
         <h2 style={{ marginRight: "auto" }}>{(archive ? "Архив" : "Объекты") + (pmode ? " — перечисление" : "")} <span className="mut sm">({shown.length !== objects.length ? shown.length + " из " + objects.length : objects.length})</span></h2>
         {setPmode && <PerechToggle on={pmode} set={setPmode} />}
-        {debtsXl && <button className="btn obj-debts-x" title="Excel: лист на каждого мастера (сначала объекты с долгом, ниже оплаченные) — себестоимость, продажа, оплачено, остаток долга, прибыль; в начале — сводка по мастерам. С учётом выбранного мастера и фильтров" onClick={() => {
+        {debtsXl && <button className="btn obj-debts-x" title="Excel: лист на каждого мастера (сначала объекты с долгом, ниже оплаченные) — себестоимость, продажа, оплачено, остаток долга, прибыль; в начале — сводка по мастерам. С учётом выбранного мастера и фильтров; в «Объектах» спросит — с архивом или без" onClick={async () => {
           const it = mItems.find((x) => x.key === mF);
-          const r = downloadMasterDebts(sortedRows, mF ? (it && it.name) || "—" : "", pmode);
+          // в «Объектах» спрашиваем: с архивом (закрытые объекты тоже) или без; в «Архиве» — только архив, как было
+          let list = sortedRows, wa = false;
+          if (!archive) {
+            const ch = await askChoice({ icon: "sheet", focus: "ok", title: "Excel: долги", text: "Добавить в Excel объекты из «Архива» (закрытые)? Учитываются выбранный мастер и поиск.", options: [{ v: "no", label: "Без архива", pri: true }, { v: "arch", label: "С архивом" }] });
+            if (!ch) return;
+            if (ch === "arch") {
+              wa = true;
+              const arc = (data.objects || []).filter((o) => isPerech(o) === pmode && isArchived(o)).map(mkRow).filter((r) => (!toks.length || hit(r)) && mOk(r));
+              list = [...sortedRows, ...arc];
+            }
+          }
+          const r = downloadMasterDebts(list, mF ? (it && it.name) || "—" : "", pmode, wa);
           toast(r === "xlsx" ? "Excel с долгами скачан" : r === "csv" ? "Excel заблокирован — скачан CSV" : "Скачивание заблокировано браузером");
         }}><Ic n="download" /> Excel: долги</button>}
         {!archive && <button className="btn pri" onClick={goRequest}>+ Новая заявка</button>}
