@@ -19,6 +19,7 @@ export const createContext = () => ({ Provider: f, Consumer: f });
 export const memo = (x) => x, forwardRef = (x) => x, lazy = (x) => x;
 export const Fragment = "f", StrictMode = "s", Suspense = "u";
 export const createElement = f, cloneElement = f, isValidElement = () => false, Children = {};
+export const createPortal = f, flushSync = (fn) => (fn ? fn() : undefined);
 export const jsx = f, jsxs = f;
 export class Component { constructor(p) { this.props = p; } }
 export class PureComponent extends Component {}
@@ -32,7 +33,9 @@ await build({
   external: ["node:*", "xlsx"],
   alias: { react: stub, "react/jsx-runtime": stub, "react-dom": stub, "react-dom/client": stub, "@supabase/supabase-js": resolve(root, "scripts/nightly/supabase-stub.js") },
   define: { "import.meta.env.VITE_SUPABASE_URL": '"http://localhost"', "import.meta.env.VITE_SUPABASE_ANON_KEY": '"x"', "process.env.NODE_ENV": '"production"' },
-  plugins: [{ name: "core-from-source", setup(b) { b.onResolve({ filter: /\/core\.mjs$/ }, () => ({ path: resolve(root, "scripts/bot/core-entry.js") })); } }],
+  plugins: [{ name: "core-from-source", setup(b) { b.onResolve({ filter: /\/core\.mjs$/ }, () => ({ path: resolve(root, "scripts/bot/core-entry.js") })); } },
+    // «?raw»-импорты программы (страницы HTML, напр. «Расчёт отопления») боту не нужны — пустая строка
+    { name: "raw-stub", setup(b) { b.onResolve({ filter: /\?raw$/ }, (a) => ({ path: a.path, namespace: "raw-stub" })); b.onLoad({ filter: /.*/, namespace: "raw-stub" }, () => ({ contents: "export default \"\";", loader: "js" })); } }],
   banner: { js: "// Thermo Telegram-бот (функция Supabase «tg») — собрано scripts/bot/build-edge.mjs, не править вручную\n" },
 });
 console.log("edge: " + out + " (core: " + coreFile.replace(root + "/", "") + " → из src/App.jsx)");
