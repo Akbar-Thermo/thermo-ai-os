@@ -391,6 +391,55 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     return { c, p, allowed, pending };
   }
   const isAllowed = (cf, chatId) => cf.allowed.some((g) => String(g.id) === String(chatId));
+  // ---------- память групп: всё, что пишут в группы бота (bot_messages) — чтобы потом ответить «что прислали 23-го?» ----------
+  const BOT_KEY = zakaz ? "zakaz" : "tg";
+  const plain = (h) => String(h || "").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  function grpRow(msg) {
+    const ch = msg.chat || {};
+    let kind = "text", fileName = null;
+    const f = msg.document || msg.audio || msg.video || msg.animation;
+    if (msg.photo) kind = "photo";
+    else if (msg.document) kind = "document";
+    else if (msg.voice || msg.video_note) kind = "voice";
+    else if (msg.video || msg.animation) kind = "video";
+    else if (msg.audio) kind = "audio";
+    else if (msg.sticker) kind = "sticker";
+    else if (msg.location || msg.venue) kind = "location";
+    else if (msg.contact) kind = "contact";
+    else if (!msg.text) kind = "other";
+    if (f && f.file_name) fileName = String(f.file_name).slice(0, 200);
+    let text = String(msg.text || msg.caption || "");
+    if (msg.contact) text = [msg.contact.first_name, msg.contact.last_name, msg.contact.phone_number].filter(Boolean).join(" ") + (text ? "\n" + text : "");
+    if (msg.location) text = (msg.venue ? msg.venue.title + " · " + (msg.venue.address || "") + " · " : "") + msg.location.latitude + "," + msg.location.longitude;
+    if (msg.sticker) text = msg.sticker.emoji || "";
+    if (msg.voice || msg.video_note) text = (text ? text + " · " : "") + ((msg.voice || msg.video_note).duration || 0) + " sek";
+    const fo = msg.forward_origin || null;
+    const fwd = fo ? (fo.sender_user ? nameOf(fo.sender_user) : fo.sender_user_name || (fo.chat && fo.chat.title) || (fo.sender_chat && fo.sender_chat.title) || "") : msg.forward_from ? nameOf(msg.forward_from) : "";
+    if (fwd) text = "↪ " + fwd + ": " + text;
+    return { bot: BOT_KEY, chat_id: ch.id, chat_title: ch.title || null, msg_id: msg.message_id, at: new Date((msg.date || 0) * 1000 || now().getTime()).toISOString(),
+      from_id: msg.from ? msg.from.id : null, from_name: msg.from ? nameOf(msg.from) : (msg.sender_chat && msg.sender_chat.title) || null,
+      kind, text: text.slice(0, 4000) || null, file_name: fileName, reply_to: msg.reply_to_message ? msg.reply_to_message.message_id : null };
+  }
+  async function grpLog(msg, edited) {
+    const ch = msg.chat || {};
+    if (ch.type !== "group" && ch.type !== "supergroup") return;
+    if (zakaz) { const z = await zkCfg(), id = String(ch.id); if (!z.sup[id] && z.exp !== id) return; }
+    else if (!isAllowed(await cfg(), ch.id)) return;
+    const row = grpRow(msg);
+    if (edited) return db.update("bot_messages", "bot=eq." + BOT_KEY + "&chat_id=eq." + ch.id + "&msg_id=eq." + msg.message_id, { text: row.text, edited_at: now().toISOString() });
+    try { await db.insert("bot_messages", row); } catch (e) { if (e.status !== 409) throw e; }
+  }
+  // что бот сам выложил в группу (накладная в группе расходов) — тоже в память
+  async function grpSelf(chatId, msgId, html, kind, title) {
+    if (!msgId) return;
+    try { await db.insert("bot_messages", { bot: BOT_KEY, chat_id: Number(chatId), chat_title: title || null, msg_id: msgId, at: now().toISOString(), from_name: "🤖 bot", kind: kind || "text", text: plain(html).slice(0, 4000) }); }
+    catch (e) { if (e.status !== 409) console.error("grp self:", e && e.message); }
+  }
+  async function grpNote(chatId, msgId, note) {
+    if (!chatId || !msgId) return;
+    try { await db.update("bot_messages", "bot=eq." + BOT_KEY + "&chat_id=eq." + chatId + "&msg_id=eq." + msgId, { note: String(note).slice(0, 4000) }); }
+    catch (e) { console.error("grp note:", e && e.message); }
+  }
   async function addPending(cf, chat) {
     if (cf.pending.some((g) => String(g.id) === String(chat.id))) return false;
     const groups = [...cf.pending, { id: String(chat.id), title: chat.title || "", at: now().toISOString() }].slice(-20);
@@ -839,6 +888,15 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     }
     return out;
   }
+  // накладная словами — для памяти групп (поиск по поставщику, №, объекту, товарам)
+  function zkNoteText(L) {
+    const it = L.items || [];
+    const tot = it.reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.price) || 0), 0) || Number(L.total) || 0;
+    return [(L.kind === "ret" ? "Vozvrat" : "Nakladnoy") + ": " + (L.supName || "?"), L.number ? "№" + L.number : "", L.date || "",
+      tot ? "summa " + (L.cur === "uzs" ? sum(tot) : usd(tot)) : "", L.name ? "obyekt: " + L.name + (L.batch ? " (" + L.batch + "-postavka)" : "") : "",
+      L.master ? "usta: " + L.master : "", it.length ? "tovarlar: " + it.map((x) => [x.name, x.qty, x.unit, x.price ? "× " + x.price : ""].filter((v) => v !== "" && v != null).join(" ")).join("; ") : ""]
+      .filter(Boolean).join(" · ");
+  }
   async function zkPost(id, L, z) {
     if (!z.exp) return L;
     if ((L.obj || L.retObj) && L.master == null) L = { ...L, master: await zkMaster(L.obj || L.retObj) };
@@ -848,10 +906,14 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     catch (e) { console.error("zk copy:", e && e.message); try { r = await send(z.exp, cap); } catch (e2) {} }
     L = { ...L, exp: z.exp, expMsg: (r && r.message_id) || null };
     await db.update("requests", "id=eq." + id, { lines: L });
+    const note = zkNoteText(L);
+    await grpNote(L.chat, L.msg, note);
+    await grpSelf(z.exp, L.expMsg, cap + "\n" + note, "document");
     return L;
   }
   // каждая накладная: сначала карточка в личный чат тем, кто выбирает объект (не в группу); в расходы — после их ответа
   async function zkAsk(id, L, z) {
+    await grpNote(L.chat, L.msg, zkNoteText(L));
     const P = await people(), who = zkPickers(P, z);
     const it = L.items || [];
     const tot = it.reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.price) || 0), 0) || Number(L.total) || 0;
@@ -1740,6 +1802,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     add("dostavka", "deliveries", "Yetkazilmagan tovarlari bor obyektlar va ular.");
     add("dostavka", "propose_delivered", "Obyekt tovarlarini «yetkazildi» deb belgilash: tasdiqlash kartochkasi yuboriladi. batch_no — postavka raqami (bo'sh — hammasi).", { object_id: S, batch_no: { type: "integer" } }, ["object_id"]);
     if (smeta) add("smeta", "make_estimate", "Tovarlar ro'yxatidan smeta: bazadagi tovarlarga moslab narx va jami summa; dasturga import qilinadigan Excel ham yuboriladi. suppliers — qaysi postavshik(lar)dan, foydalanuvchi aytgan tartibda (ixtiyoriy).", { items: { type: "array", items: { type: "object", properties: { name: S, qty: { type: "number" }, unit: S, code: S }, required: ["name"] } }, suppliers: S }, ["items"]);
+    add(null, "group_messages", "Botlar guruhlariga yozilgan/tashlangan HAMMA narsa (xabarlar, rasm, fayl, nakladnoy, ovozli) — bot ularni eslab qoladi. Kim, qachon, qaysi guruhda nima yozgani/tashlagani so'ralsa shuni ishlating. query — so'zlar (hammasi bo'lishi kerak; nom, tovar, summa, № …); group — guruh nomidan bo'lak; from — kim yozgani; from/to sanalar — YYYY-MM-DD; kind — photo|document|voice|text. Hech narsa topilmasa so'zni boshqa yozuvda (lotin/kirill, qisqaroq) yana qidiring.", { query: S, group: S, from_name: S, from: { type: "string", description: "YYYY-MM-DD" }, to: { type: "string", description: "YYYY-MM-DD" }, kind: S, limit: { type: "integer", description: "1–60, odatda 30" } });
     add(null, "save_note", "Foydalanuvchining eslab qolinadigan gapini dasturdagi «Заметки»ga saqlash (savol bo'lmasa).", { title: S, text: S }, ["text"]);
     add(null, "set_reminder", "Belgilangan vaqtda Telegram'da eslatma yuborish.", { at: { type: "string", description: "ISO vaqt, Toshkent: 2026-11-02T15:00:00+05:00" }, text: S }, ["at", "text"]);
     return T;
@@ -1758,6 +1821,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (name === "compare_months") return compareMonths(Math.min(12, Math.max(2, Number(a.months) || 3)), acc);
     if (name === "top_expenses") return topExpenses(a.from, a.to, Math.min(40, Math.max(5, Number(a.limit) || 15)), acc);
     if (name === "rate") { const r = await lastRate(); return r ? "Kurs: " + r + " so'm" : "Kurs topilmadi"; }
+    if (name === "group_messages") return grpSearch(a, me);
     if (name === "client_debts") { const r = await debts(a.query || ""); return untag(typeof r === "string" ? r : r.text); }
     if (name === "supplier_debts") return untag(await supDebts(a.query || ""));
     if (name === "find_objects") {
@@ -1875,6 +1939,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     "- Raqam va faktlarni faqat funksiyalardan ol, o'zingdan to'qima. Kerakli funksiya yo'q bo'lsa — bu ma'lumot uning akkauntiga ochilmaganini ayt.",
     "- Dasturda summalar $ da; naqd pul so'mda ham bo'ladi.",
     "- Aniq obyekt yoki mijoz haqida so'ralsa: avval find_objects, keyin kerakli funksiya. Oldingi javoblardagi [ ] qavs ichidagi yozuvlar — sening ichki eslatmalaring (id va so'rovlar); ulardan foydalan, foydalanuvchiga ko'rsatma.",
+    "- Guruhlarda kim nima yozgani, qanday fayl/rasm/nakladnoy tashlagani, qachon nima kelgani so'ralsa (masalan «Water Pro 23-noyabrda nima tashlagan edi?», «Ramz aka guruhga nima yozgandi?», «PPR truba qachon keldi?») — group_messages: bot guruhlardagi hamma narsani eslab qoladi. Javobda sana, guruh, kim yozganini ayting; havola bo'lsa qo'shing. «Eslay olmayman» dema — avval qidir.",
     "- Guruhdagi kiritilmagan rasxodlar haqida so'ralsa (masalan «23-dan beri kiritilmaganlarni kirit») — unentered_expenses: bot guruh xabarlarini o'zi eslab qoladi va kartochka yuboradi. «Qila olmayman» dema.",
     "- Pul kiritish yoki «yetkazildi» belgilash so'ralsa — propose_client_payment / propose_delivered: ular tasdiqlash kartochkasini yuboradi, foydalanuvchi ✅ bosmaguncha hech narsa yozilmaydi. «Kiritildi» dema. Kompaniya rasxodi/prixodi faqat ishchi guruhda «/» bilan yoziladi (masalan /taksi 50 000).",
     "- Mijozga xabar yozish so'ralsa: client_facts dan faktlarni ol va mijozga yuborishga tayyor, xushmuomala xabar yoz (so'ralgan tilda, 3–6 jumla, oxirida «Hurmat bilan, Thermo Engineering» yoki «С уважением, Thermo Engineering»). Ichki ma'lumot (tannarx, foyda, marja, postavshik) mijoz xabariga yozilmaydi.",
@@ -2414,6 +2479,43 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       return ans("Xato", true);
     }
   }
+  // ---------- память групп: поиск для ИИ («что прислал Water Pro 23-го?») ----------
+  // руководитель — все группы обоих ботов; остальные — только группы кассы, где сами состоят
+  async function grpSearch(a, me) {
+    const boss = !!(me.acc && me.acc.base === "boss");
+    const f = [];
+    if (!boss) {
+      const cf = await cfg(), mine = [];
+      for (const g of cf.allowed) {
+        try { const m = await tg("getChatMember", { chat_id: g.id, user_id: Number(me.tg) }); if (m && ["creator", "administrator", "member", "restricted"].includes(m.status)) mine.push(String(g.id)); } catch (e) {}
+      }
+      if (!mine.length) return "Siz bot guruhlarining a'zosi emassiz — ko'rsatadigan xabar yo'q.";
+      f.push("bot=eq.tg", "chat_id=in.(" + mine.join(",") + ")");
+    }
+    const clean = (w) => String(w || "").replace(/[(),.*:"'\\%]+/g, " ").trim();
+    const day = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) ? d : "");
+    if (day(a.from)) f.push("at=gte." + encodeURIComponent(a.from + "T00:00:00+05:00"));
+    if (day(a.to)) f.push("at=lt." + encodeURIComponent(new Date(Date.parse(a.to + "T00:00:00+05:00") + 864e5).toISOString()));
+    if (/^(text|photo|document|voice|video|audio|sticker|location|contact)$/.test(String(a.kind || ""))) f.push("kind=eq." + a.kind);
+    if (clean(a.group)) f.push("chat_title=ilike." + encodeURIComponent("*" + clean(a.group) + "*"));
+    if (clean(a.from_name)) f.push("from_name=ilike." + encodeURIComponent("*" + clean(a.from_name) + "*"));
+    const words = clean(a.query).split(/\s+/).filter((w) => w.length > 1).slice(0, 6);
+    if (words.length) {
+      const one = (w) => { const vs = [...new Set([w, C.translit(w)])].map((v) => "*" + v + "*"); return "or(" + vs.flatMap((v) => ["text.ilike." + v, "note.ilike." + v, "file_name.ilike." + v, "from_name.ilike." + v, "chat_title.ilike." + v]).join(",") + ")"; };
+      f.push("and=" + encodeURIComponent("(" + words.map(one).join(",") + ")"));
+    }
+    const lim = Math.min(60, Math.max(1, Number(a.limit) || 30));
+    const rows = await db.select("bot_messages", "select=bot,chat_id,chat_title,msg_id,at,from_name,kind,text,file_name,note&order=at.desc&limit=" + lim + (f.length ? "&" + f.join("&") : ""));
+    if (!rows.length) return "Topilmadi." + (words.length ? " Boshqa so'z yoki yozuvda (lotin/kirill) qidirib ko'ring." : "") + " Eslatma: bot guruh xabarlarini 16.12.2026 dan eslay boshlagan (undan oldingilardan faqat summali xabarlar va nakladnoylar bor).";
+    const titles = {};
+    rows.forEach((r) => { if (r.chat_title) titles[r.chat_id] = r.chat_title; });
+    const KIND = { photo: "📷", document: "📄", voice: "🎤", video: "🎬", audio: "🎵", sticker: "🙂", location: "📍", contact: "👤", other: "•" };
+    const link = (r) => (String(r.chat_id).startsWith("-100") ? " https://t.me/c/" + String(r.chat_id).slice(4) + "/" + r.msg_id : "");
+    const fmt = (iso) => { const d = new Date(Date.parse(iso) + 5 * 36e5).toISOString(); return d.slice(8, 10) + "." + d.slice(5, 7) + "." + d.slice(0, 4) + " " + d.slice(11, 16); };
+    const out = rows.map((r) => [fmt(r.at), "«" + (titles[r.chat_id] || r.chat_title || (r.bot === "zakaz" ? "postavka guruhi" : "guruh")) + "»", (r.from_name || "?") + ":",
+      (KIND[r.kind] || "") + (r.file_name ? " " + r.file_name : ""), cut(r.text || "", 400), r.note ? "[" + cut(r.note, 600) + "]" : "", link(r)].filter(Boolean).join(" "));
+    return cut((rows.length === lim ? "Eng yangi " + lim + " ta (ko'proq bo'lishi mumkin — sanani toraytiring):\n" : rows.length + " ta topildi:\n") + out.join("\n"), 9000);
+  }
   // ---------- «что из группы не внесено»: сообщения с суммой → сверка с программой → ✅ всё сразу ----------
   async function queueAdd(chat, msg, text) {
     try { await db.insert("requests", { mode: QUEUE_MODE, source: "config", lines: { chat: String(chat.id), title: chat.title || "", msg: msg.message_id, date: tgDate(msg.date), from: nameOf(msg.from), text: String(text).slice(0, 500) } }); }
@@ -2755,6 +2857,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   return {
     async handle(upd) {
       if (upd && upd.te_cron) return smeta ? undefined : zakaz ? zkTick() : tick();
+      if (!smeta && upd && (upd.message || upd.edited_message)) { try { await grpLog(upd.message || upd.edited_message, !upd.message); } catch (e) { console.error("grp log:", e && e.message); } }
+      if (upd && upd.edited_message && !upd.message) return;
       if (upd && upd.te_recaption) return zakaz ? zkRecaption() : undefined;
       if (zakaz) {
         if (!menuDone) { menuDone = true; try { for (const scope of [{ type: "default" }, { type: "all_group_chats" }, { type: "all_private_chats" }]) await tg("deleteMyCommands", { scope }); await zkSaveName(); } catch (e) { menuDone = false; } }
