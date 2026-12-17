@@ -1794,23 +1794,6 @@ table.t tr:hover td{background:var(--hover)}
 .obj-mscroll{gap:2px!important;padding:0 2px!important;margin-bottom:-1px!important}
 .obj-m,.te.dark .obj-m{min-height:0!important;padding:8px 16px 9px!important;gap:0!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--txt)!important}
 .obj-m:hover{background:var(--hover)!important}
-.arc-sec{margin-bottom:18px}
-.arc-h{display:flex;align-items:baseline;gap:8px;margin:4px 2px 8px}
-.arc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
-.arc-card{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:4px;min-width:0;padding:12px 12px 10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;cursor:pointer;transition:background .12s,border-color .12s}
-.arc-card:hover{background:var(--panel2);border-color:var(--line2)}
-.arc-card:active{transform:translateY(1px)}
-.arc-card:focus-visible{border-color:var(--mut)}
-.arc-top{display:flex;align-items:flex-start;gap:8px;margin-bottom:2px}
-.arc-ic{color:var(--mut);flex:none;display:inline-flex;padding-top:1px}
-.arc-name{font-weight:700;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
-.arc-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.arc-sub:last-of-type{margin-bottom:8px}
-.arc-bot{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:8px;border-top:1px solid var(--line)}
-.arc-st{display:inline-flex;align-items:center;gap:5px;color:var(--mut)}
-.arc-st i{width:7px;height:7px;border-radius:50%;flex:none}
-.arc-dt{margin-left:auto}
-.phone .arc-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
 .obj-m-av{display:none!important}
 .obj-m-t{gap:2px!important}
 .obj-m-n{font-size:var(--fs-sm)!important;font-weight:600!important;color:var(--mut)}
@@ -1894,9 +1877,6 @@ select.inp:active:not(:disabled){transform:translateY(1px)}
 .card,.kpi{border-radius:var(--r-lg)!important;border-color:transparent!important;box-shadow:var(--shadow)!important}
 .te.dark .card,.te.dark .kpi{border-color:transparent!important}
 .kpi .v{letter-spacing:-.02em}
-.arc-card{border-radius:var(--r-lg)!important;border-color:transparent!important;box-shadow:var(--shadow)}
-.arc-card:hover{background:var(--panel)!important;box-shadow:0 0 0 .5px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.08)}
-.arc-ic{color:var(--acc)!important}
 /* кнопки: главная — системный синий; обычная — серая «заливка» без рамки (как bezel в macOS / tinted в iOS) */
 .btn{border-radius:var(--r-md)!important;border:0!important;background:var(--fill)!important;color:var(--txt)!important;font-weight:500!important;box-shadow:none!important;padding:7px 14px;transition:background var(--dur),opacity var(--dur),transform .1s}
 .btn:hover{background:rgba(120,120,128,.18)!important}
@@ -2026,10 +2006,9 @@ body.fw-busy,body.fw-busy *{cursor:default!important}
 .srail-thumb{position:absolute;top:0;left:0;z-index:0;border-radius:7px;background:rgba(0,0,0,.07);pointer-events:none;transition:transform .42s var(--spring),height .3s var(--spring),width .3s var(--spring),opacity .15s}
 .te.dark .srail-thumb{background:rgba(255,255,255,.10)}
 /* нажатие: быстро «проседает», отпускаешь — пружиной возвращается */
-.btn,.srail-it,.srail-ib,.srail-search,.arc-card,.seg button,.bnav-it{transition:background .18s,color .18s,opacity .18s,box-shadow .2s,transform .5s var(--spring-pop)!important}
-.btn:active:not(:disabled),.srail-it:active,.srail-ib:active,.srail-search:active,.arc-card:active,.bnav-it:active{transform:scale(.96)!important;transition-duration:.08s!important}
+.btn,.srail-it,.srail-ib,.srail-search,.seg button,.bnav-it{transition:background .18s,color .18s,opacity .18s,box-shadow .2s,transform .5s var(--spring-pop)!important}
+.btn:active:not(:disabled),.srail-it:active,.srail-ib:active,.srail-search:active,.bnav-it:active{transform:scale(.96)!important;transition-duration:.08s!important}
 .seg button:active{transform:scale(.95)!important;transition-duration:.08s!important}
-.arc-card:hover{transform:translateY(-2px)}
 /* окна: на компьютере — «вырастают» с пружиной; на телефоне — выезжают снизу, как sheet в iOS */
 @keyframes apPop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
 @keyframes apSheet{from{transform:translateY(60vh)}to{transform:none}}
@@ -2174,7 +2153,7 @@ html.vt-back::view-transition-old(te-body){animation:vtOutR .32s var(--spring) b
 @media(prefers-reduced-motion:reduce){
   .seg-thumb,.srail-thumb{transition:none!important}
   .modal,.modal-bg,.dm-pop,.toast,.chat-win{animation:none!important}
-  .btn,.srail-it,.srail-ib,.srail-search,.arc-card,.seg button,.bnav-it{transition:none!important;transform:none!important}
+  .btn,.srail-it,.srail-ib,.srail-search,.seg button,.bnav-it{transition:none!important;transform:none!important}
 }
 .te.touch .hdr .hdr-sec,.te.hdr-off.fine.side .hdr .hdr-sec,.te.fine .tab-grp,.tg-h,.obj-grp,.roles-grp td,.cmdk-grp,.wh-det-h,.ret-t tr.ret-xh td{text-transform:none!important;letter-spacing:0!important}
 `;
@@ -8261,7 +8240,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
           <div className="obj-lr-mb"><MasterBar items={mItems} value={mF} onPick={setMF} /></div>
         </div>
       </div>
-      {!shown.length ? <div className="card mut" style={{ textAlign: "center", padding: 30 }}>{objects.length ? <>Ничего не найдено{(q || mF || sF || pF) && <> · <button type="button" className="btn xs" onClick={() => { setQ(""); setMF(""); setSF(""); setPF(""); }}>Показать все</button></>}</> : archive ? "В архиве пока пусто — закрытый объект («Закрыть» в его карточке) попадает сюда" : "Объектов пока нет — создайте через «Новая заявка»"}</div> : archive ? <ArchiveGrid rows={sortedRows} lim={lim} setLim={setLim} open={setOpenId} masterName={masterName} /> : (
+      {!shown.length ? <div className="card mut" style={{ textAlign: "center", padding: 30 }}>{objects.length ? <>Ничего не найдено{(q || mF || sF || pF) && <> · <button type="button" className="btn xs" onClick={() => { setQ(""); setMF(""); setSF(""); setPF(""); }}>Показать все</button></>}</> : archive ? "В архиве пока пусто — закрытый объект («Закрыть» в его карточке) попадает сюда" : "Объектов пока нет — создайте через «Новая заявка»"}</div> : (
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         <table className="t objt">
           <thead><tr>
@@ -8269,7 +8248,8 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
             <SortTh k="sum" num w={110}>Сумма</SortTh><SortTh k="debt" num w={120}>Долг</SortTh><SortTh k="upd" w={100}>Изменён</SortTh><th style={{ width: 76 }}></th>
           </tr></thead>
           <FlipBody dep={flipKey}>
-            {sortedRows.slice(0, lim).map(({ o, f, upd, debt, pc, lastPay, ci0, ci1, ci2 }) => {
+            {sortedRows.slice(0, lim).map(({ o, f, upd, debt, pc, lastPay, ci0, ci1, ci2, lg }) => {
+              const xlOnly = !!(lg && lg.n && Math.abs(f.saleNet) < 0.005); // старый объект из Excel — только просмотр, сумма из истории
               const payAge = lastPay ? Math.max(0, Math.round((Date.now() - new Date(lastPay + "T12:00:00").getTime()) / 864e5)) : null;
               const st = stById(o.status);
               return (
@@ -8279,14 +8259,14 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
                     <div style={{ minWidth: 0 }}><div style={{ fontWeight: 700 }}>{o.name}{fin && ci0 > 0 && <span className="ci-tag none" title="Позиций без себестоимости">нет себест.: {ci0}</span>}{fin && ci1 > 0 && <span className="ci-tag over" title="Позиций с себестоимостью выше цены продажи">&gt; цены: {ci1}</span>}{fin && ci2 > 0 && <span className="ci-tag nosup" title="Позиций без поставщика">нет пост.: {ci2}</span>}</div>{(o.client || o.phone || o.address) && <div className="xs mut objt-sub">{[o.client, o.phone, o.address].filter(Boolean).join(" · ")}</div>}</div>
                   </div></td>
                   <td className="objt-ms sm">{o.master || masterName[o.master_id] || <span className="mut">—</span>}</td>
-                  <td className="objt-st"><Badge c={st.c}>{st.label.replace(" (старый статус)", "")}</Badge></td>
-                  <td className="num objt-sum">{fmt(f.saleNet)}</td>
+                  <td className="objt-st">{xlOnly ? <span title="История из Excel — только просмотр, в долги и отчёты не входит"><Badge c="var(--t-neutral)">из Excel</Badge></span> : <Badge c={st.c}>{archive && isArchived(o) ? "Закрыто" : st.label.replace(" (старый статус)", "")}</Badge>}</td>
+                  <td className="num objt-sum">{fmt(xlOnly ? lg.net : f.saleNet)}</td>
                   <td className="num objt-debt" style={{ fontWeight: 700, color: debt > 0.004 ? "var(--bad)" : debt < -0.004 ? "var(--ok)" : "var(--mut)" }} title={debt < -0.004 ? "переплата клиента" : ""}>{debt > 0.004 ? fmt(debt) : debt < -0.004 ? "+" + fmt(-debt) : "—"}{pc && isLive(o) && Math.abs(pc.debt) > 0.004 && <div className="xs" style={{ fontWeight: 600 }}>{pc.debt > 0 ? sumFmt(pc.debt) + " сум" : "аванс " + sumFmt(-pc.debt) + " сум"}</div>}
                     {debt > 0.004 && lastPay && <div className="xs objt-lastpay" style={{ fontWeight: 500, color: payAge > 30 ? "var(--warn)" : "var(--mut)" }} title={"Последняя оплата клиента: " + dt(lastPay)}>опл. {dt(lastPay)} · {payAge} дн.</div>}</td>
                   <td className="xs mut objt-upd" title={upd ? "Последнее изменение: " + dt(upd.slice(0, 10)) : ""}>{upd ? dt(upd.slice(0, 10)) : "—"}</td>
                   <td className="objt-act" onClick={(e) => e.stopPropagation()}><div className="row" style={{ gap: 4, flexWrap: "nowrap", justifyContent: "flex-end" }}>
                     <button className="btn xs" title="Изменить объект" aria-label="Изменить" onClick={() => setEditO(o)}><Ic n="pencil" /></button>
-                    {canDelete(o) ? <button className="btn xs dng" title="Удалить объект" onClick={() => setDelObj(o)}>✕</button> : null}
+                    {!archive && canDelete(o) ? <button className="btn xs dng" title="Удалить объект" onClick={() => setDelObj(o)}>✕</button> : null}
                   </div></td>
                 </tr>
               );
@@ -8389,48 +8369,6 @@ function LegacyBlock({ obj, fin }) {
     </>
   );
 }
-// «Архив» как галерея / Google Диск: объекты — карточки-папки, сгруппированы по месяцам (по последнему действию), новые сверху
-const MONTHS_RU = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
-function ArchiveGrid({ rows, lim, setLim, open, masterName }) {
-  const list = [...rows].sort((a, b) => b.upd.localeCompare(a.upd));
-  const shown = list.slice(0, lim);
-  const boxRef = useRef(null);
-  useFlip(boxRef, shown.map((r) => r.o.id).join(","));
-  const groups = [];
-  shown.forEach((r) => {
-    const k = r.upd.slice(0, 7);
-    let g = groups[groups.length - 1];
-    if (!g || g.k !== k) { g = { k, rows: [] }; groups.push(g); }
-    g.rows.push(r);
-  });
-  const total = {}; list.forEach((r) => { const k = r.upd.slice(0, 7); total[k] = (total[k] || 0) + 1; });
-  const mLabel = (k) => { const [y, m] = k.split("-"); return m ? MONTHS_RU[Number(m) - 1] + " " + y : "Без даты"; };
-  return (
-    <div className="arc" ref={boxRef}>
-      {groups.map((g) => (
-        <section key={g.k} className="arc-sec">
-          <div className="arc-h"><b>{mLabel(g.k)}</b> <span className="mut sm">{total[g.k]} {plural(total[g.k], "объект", "объекта", "объектов")}</span></div>
-          <div className="arc-grid">
-            {g.rows.map(({ o, f, upd, debt, lg }) => (
-              <button type="button" key={o.id} data-flip={o.id} className="arc-card" title={"Открыть: " + o.name} onClick={() => open(o.id)}>
-                <div className="arc-top"><span className="arc-ic"><Ic n="folder" s={20} /></span><span className="arc-name">{o.name}</span></div>
-                <div className="arc-sub xs mut">{[o.client, o.address].filter(Boolean).join(" · ") || "—"}</div>
-                <div className="arc-sub xs mut">{o.master || masterName[o.master_id] || "без мастера"}</div>
-                <div className="arc-bot">
-                  <span className="sm mono">{fmt(Math.abs(f.saleNet) < 0.005 && lg && lg.n ? lg.net : f.saleNet)}</span>
-                  {lg && lg.n && Math.abs(f.saleNet) < 0.005 ? <span className="xs arc-st" title="История из Excel — только просмотр"><i style={{ background: "var(--t-neutral)" }} />из Excel</span> : debt > 0.004 ? <span className="xs arc-st"><i style={{ background: "var(--bad)" }} />долг {fmt(debt)}</span> : <span className="xs arc-st"><i style={{ background: "var(--ok)" }} />оплачено</span>}
-                  <span className="xs mut mono arc-dt">{dt(upd.slice(0, 10))}</span>
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
-      ))}
-      {list.length > lim && <div style={{ padding: 10, textAlign: "center" }}><button type="button" className="btn" onClick={() => setLim(lim + 300)}>Показать ещё ({list.length - lim})</button></div>}
-    </div>
-  );
-}
-
 // «✎ Изменить объект»: название, клиент, телефон, мастер, менеджер, адрес
 function ObjectEditModal({ obj, data, reload, toast, onClose }) {
   const masters = data.masters || [];
