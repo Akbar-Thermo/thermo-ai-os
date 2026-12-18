@@ -36,12 +36,21 @@ export function makeData() {
     const m = masters[i % masters.length];
     const o = { id: uuid(), name, client: pick(["Алишер", "Нодира", "Рустам", "Камола", "Жасур"]), phone: "+998 97 555 4" + (10 + i), master: m.name, master_id: m.id, manager: "Менеджер",
       address: "г. Ташкент", segment: "комфорт", status: statuses[i], items, created_at: ts(60 - i * 5), updated_at: ts(30 - i * 2) };
+    if (o.status === "payment") items.slice(-2).forEach((x) => { x.shipped = false; }); // часть товара ещё не отгружена
     objects.push(o);
     if (["payment", "paid"].includes(o.status)) {
       const paid = o.status === "paid" ? sale : Math.round(sale * (0.4 + rnd() * 0.4));
       finance_ops.push({ id: uuid(), object_id: o.id, type: "client_payment", amount: Math.round(paid * 100) / 100, reason: "Наличные $", op_date: day(40 - i * 3), voided: false, user_name: "Руководитель", created_at: ts(40 - i * 3) });
       finance_ops.push({ id: uuid(), object_id: o.id, master_id: m.id, type: "bonus", amount: Math.round(sale * 0.05), op_date: day(35 - i * 3), voided: false, user_name: "Руководитель", created_at: ts(35 - i * 3) });
     }
+  });
+  // закрытые объекты — для раздела «Архив»
+  [["Дом в Зангиате", 95], ["Котельная «Mega Planet»", 80], ["Квартира Юнусабад-4", 70]].forEach(([name, ago], j) => {
+    const items = [0, 4, 9, 13].map((k) => { const p = products[(k + j * 2) % products.length]; return { id: uuid(), product_id: p.id, name: p.name, size: "", unit: p.unit, qty: p.unit === "м" ? 60 : 2, cost: p.cost, price: p.price, supplier_id: p.supplier_id, manual: false, shipped: true }; });
+    const sale = items.reduce((a, x) => a + x.qty * x.price, 0); const m = masters[j % masters.length];
+    const o = { id: uuid(), name, client: pick(["Алишер", "Нодира", "Рустам"]), phone: "+998 97 555 5" + (20 + j), master: m.name, master_id: m.id, manager: "Менеджер", address: "г. Ташкент", segment: "комфорт", status: "closed", items, created_at: ts(ago), updated_at: ts(ago - 20) };
+    objects.push(o);
+    finance_ops.push({ id: uuid(), object_id: o.id, type: "client_payment", amount: Math.round(sale * 100) / 100, reason: "Наличные $", op_date: day(ago - 15), voided: false, user_name: "Руководитель", created_at: ts(ago - 15) });
   });
   suppliers.forEach((s, i) => finance_ops.push({ id: uuid(), supplier_id: s.id, type: "supplier_payment", amount: 800 + i * 450, reason: "Наличные $", op_date: day(20 - i), voided: false, user_name: "Руководитель", created_at: ts(20 - i) }));
   [["Аренда офиса", 900], ["Транспорт", 240], ["Связь и интернет", 60]].forEach(([n, a], i) => finance_ops.push({ id: uuid(), type: "company_expense", amount: a, note: n, size: "", category: "", op_date: day(10 + i), voided: false, user_name: "Руководитель", created_at: ts(10 + i) }));

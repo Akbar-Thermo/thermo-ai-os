@@ -121,6 +121,11 @@ for (const [vn, opts] of Object.entries(VIEWS)) {
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: `${OUT}/${vn}-objcard.png` });
   await page.keyboard.press("Escape"); await page.waitForTimeout(400);
+  // «Архив» (закрытые объекты) — для презентации
+  page.__sec = "archive";
+  { const ab = page.locator("button:visible", { hasText: "Архив" }); if (await ab.count()) { await ab.first().click().catch(() => {}); await page.waitForTimeout(1200); } }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: `${OUT}/${vn}-archive.png` });
   // правило прокрутки: открыть окно поверх длинной страницы и крутить внутри — страница не должна сдвинуться
   page.__sec = "scroll";
   await clickText("Товары"); await page.waitForTimeout(800);
