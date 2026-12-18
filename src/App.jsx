@@ -1789,7 +1789,7 @@ table.t tr:hover td{background:var(--hover)}
 .obj-lr-mb{flex:1;min-width:0}
 .obj-lr-mb .obj-mbar{margin:0!important}
 .obj-lr-m > .btn{flex:none}
-.btn.objf-ci.zero{opacity:.55}.btn.objf-ci.zero::before{background:var(--mut)!important}
+.objf-ci-wrap{display:grid;grid-template-columns:0fr;flex:none;margin-right:-10px;opacity:0;transform:scale(.85);transform-origin:left center;pointer-events:none;transition:grid-template-columns .42s var(--spring),margin-right .42s var(--spring),opacity .18s,transform .42s var(--spring)}.objf-ci-wrap.show{grid-template-columns:1fr;margin-right:0;opacity:1;transform:none;pointer-events:auto;transition:grid-template-columns .45s var(--spring),margin-right .45s var(--spring),opacity .28s .06s,transform .5s var(--spring-pop)}.objf-ci-in{min-width:0;overflow:hidden;display:flex;padding:3px;margin:-3px}.objf-ci-in > .btn{flex:none;white-space:nowrap}@media(prefers-reduced-motion:reduce){.objf-ci-wrap,.objf-ci-wrap.show{transition:none}}
 @media (max-width:760px){.obj-lr-m{flex-wrap:wrap}.obj-lr-mb{flex-basis:100%}}
 .obj-mscroll{gap:2px!important;padding:0 2px!important;margin-bottom:-1px!important}
 .obj-m,.te.dark .obj-m{min-height:0!important;padding:8px 16px 9px!important;gap:0!important;border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--txt)!important}
@@ -8167,6 +8167,9 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   const sumDebt = nDebt.reduce((a, r) => a + r.debt, 0);
   const sortedRows = base.filter(pOk).sort((a, b) => cmp(a, b) * sort.d || b.upd.localeCompare(a.upd));
   const flipKey = sortedRows.slice(0, lim).map((r) => r.o.id).join(",");
+  // «Проверить» при 0 скрыта: последнее число держим, пока кнопка сворачивается; включённый фильтр снимаем
+  const ciLast = useRef(0); if (nCi) ciLast.current = nCi;
+  useEffect(() => { if (!nCi && pF === "cost") setPF(""); }, [nCi, pF]);
   if (obj) {
     const det = <ObjectDetail obj={obj} data={objWorld(data, obj)} reload={reload} toast={toast} fin={fin} perech={perech} back={() => setOpenId(null)} backLabel={archive ? "Архив" : "Объекты"} />;
     // широкий экран — как Mail / Finder: слева список (тот же поиск и фильтры), справа карточка выбранного объекта
@@ -8237,8 +8240,10 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
           {!archive && <StatusFilter list={found.filter(mOk).map((r) => r.o)} value={sF} onPick={setSF} />}
         </div>
         <div className="obj-lr-row obj-lr-m">
-          {/* «Проверить» — слева и всегда на месте (при 0 — неактивна), чтобы мастера не прыгали */}
-          {fin && <button className={"btn xs objf-ci" + (pF === "cost" ? " on" : "") + (nCi ? "" : " zero")} disabled={!nCi && pF !== "cost"} title={nCi ? "Объекты, где есть позиции без себестоимости, с себестоимостью выше цены продажи или без поставщика" : "Проверять нечего — у всех позиций есть себестоимость и поставщик"} onClick={() => setPF(pF === "cost" ? "" : "cost")}>⚠ Проверить: {nCi}</button>}
+          {/* «Проверить» — слева; при 0 плавно сворачивается и не видна (просьба руководителя, декабрь 2026), мастера плавно съезжают, не прыгают */}
+          {fin && <span className={"objf-ci-wrap" + (nCi ? " show" : "")} aria-hidden={!nCi}><span className="objf-ci-in">
+            <button className={"btn xs objf-ci" + (pF === "cost" ? " on" : "")} disabled={!nCi} tabIndex={nCi ? 0 : -1} title="Объекты, где есть позиции без себестоимости, с себестоимостью выше цены продажи или без поставщика" onClick={() => setPF(pF === "cost" ? "" : "cost")}>⚠ Проверить: {ciLast.current}</button>
+          </span></span>}
           {(() => { const ids = objects.filter((o) => objMarks[o.id]).map((o) => o.id); return ids.length ? (
             <button className="btn xs objf-unmark" title="Убрать красную пометку у всех объектов сразу (пометки видны только вам на этом устройстве)" onClick={() => { clearObjMarks(ids); toast("Пометки сняты: " + ids.length); }}>
               <span className="objf-unmark-dot" /> Снять пометки: {ids.length}
