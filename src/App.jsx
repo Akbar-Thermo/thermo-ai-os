@@ -2156,6 +2156,12 @@ html.vt-back::view-transition-old(te-body){animation:vtOutR .32s var(--spring) b
   .btn,.srail-it,.srail-ib,.srail-search,.seg button,.bnav-it{transition:none!important;transform:none!important}
 }
 .te.touch .hdr .hdr-sec,.te.hdr-off.fine.side .hdr .hdr-sec,.te.fine .tab-grp,.tg-h,.obj-grp,.roles-grp td,.cmdk-grp,.wh-det-h,.ret-t tr.ret-xh td{text-transform:none!important;letter-spacing:0!important}
+/* «Отгрузить»: неотгруженные позиции — оранжевые (Apple orange), после «Отгружено» — обычный цвет (декабрь 2026) */
+table.t tr.it-unship>td{background:color-mix(in srgb,var(--t-warn) 11%,transparent)}
+table.t tr.it-unship:hover>td{background:color-mix(in srgb,var(--t-warn) 18%,transparent)!important}
+tr.it-unship>td:nth-child(2){color:var(--warn)}
+.btn.ship-pend,.te.dark .btn.ship-pend{background:var(--t-warn)!important;color:#fff!important;font-weight:600!important}
+.btn.ship-pend:hover,.te.dark .btn.ship-pend:hover{background:var(--t-warn)!important;filter:brightness(1.06)}
 `;
 
 /* ============ DATA LAYER = Supabase (db из ./db.js) ============ */
@@ -9220,7 +9226,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
           </button>); })}
         {fin && !costMode && (() => { const its = (obj.items || []).filter((i) => costIssue(i) || noSup(i)); return its.length ? <button className="btn xs ci-ackall" title="Все метки просмотрены — убрать их (вернутся, если поменяется себестоимость, цена или поставщик)" onClick={() => setAckItems(its)}>✓ Все проверены</button> : null; })()}
         {costMode ? <span className="sm" style={{ fontWeight: 700, color: "var(--acc)" }}><Ic n="pencil" /> Себестоимость подряд</span> : <>
-          {isLive(obj) && (obj.items || []).some((i) => !i.from_warehouse) && <button className="btn" style={unshippedCnt ? { borderColor: "var(--warn)", color: "var(--warn)", fontWeight: 700 } : undefined} onClick={() => setShipForm(true)}><Ic n="truck" /> Отгрузить товар{unshippedCnt ? " (" + unshippedCnt + ")" : " ✓"}</button>}
+          {isLive(obj) && (obj.items || []).some((i) => !i.from_warehouse) && <button className={"btn" + (unshippedCnt ? " ship-pend" : "")} onClick={() => setShipForm(true)}><Ic n="truck" /> Отгрузить товар{unshippedCnt ? " (" + unshippedCnt + ")" : " ✓"}</button>}
           <button className="btn pri" onClick={() => setAddItems("newbatch")}><Ic n="package" /> Новая поставка{draftCnt.nb ? " · черновик " + draftCnt.nb : ""}</button>
           {/* редкие действия — в меню «⋯», как в приложениях Apple */}
           <DropMenu title="Ещё: список вручную, импорт Excel, возврат товара" items={[
@@ -9694,7 +9700,7 @@ function ObjectItemRow({ i, late, fin, supName, setItemQty, setItemPrice, setEdi
   const acked = fin && !ci && !ns && ciAck(i, parseNum(price)) && (costIssueRaw(i, parseNum(price)) || noSupRaw(i));
   const ackClick = onAck ? { role: "button", tabIndex: 0, style: { cursor: "pointer" }, onClick: () => onAck([i]), onKeyDown: (e) => { if (e.key === "Enter") onAck([i]); } } : {};
   return (
-    <tr className={ci ? "ci-" + ci : ns ? "ci-nosup" : undefined} data-nosup={ns ? "1" : undefined}>
+    <tr className={[ci ? "ci-" + ci : ns ? "ci-nosup" : "", !i.from_warehouse && !isShipped(i) ? "it-unship" : ""].filter(Boolean).join(" ") || undefined} data-nosup={ns ? "1" : undefined} title={!i.from_warehouse && !isShipped(i) ? "Ещё не отгружено — после «Отгрузить товар» строка станет обычной" : undefined}>
       <td style={{ width: 28, paddingRight: 0, verticalAlign: "middle" }}><MarkDot value={mk} onClick={async () => { const nx = nextMark(mk); setMk(nx); if (!(await setItemMark(i.id, nx))) setMk(i.mark || ""); }} /></td>
       <td style={{ fontWeight: 600 }}>{onReplace && !i.from_warehouse ? <span className="it-repl" role="button" tabIndex={0} title="Заменить на другой товар" onClick={() => onReplace(i)} onKeyDown={(e) => { if (e.key === "Enter") onReplace(i); }}>{i.name}</span> : i.name}{i.from_warehouse && <Badge c="#3ddc7d"> склад</Badge>}{ci === "none" && <span className="ci-tag none" {...ackClick} title="Себестоимость не введена — прибыль по позиции не считается. Нажмите: «Проверено — оставить так»">нет себест.</span>}{ci === "over" && <span className="ci-tag over" {...ackClick} title={"Себестоимость " + fmt2(i.cost) + " выше цены продажи " + fmt2(parseNum(price)) + " — позиция в убыток. Нажмите: «Проверено — оставить так»"}>себест. {fmt2(i.cost)} &gt; цены</span>}{ns && <span className="ci-tag nosup" {...ackClick} title="Поставщик не указан — позиция не попадёт в долг поставщику и в акт сверки. Укажите через ✎ или нажмите: «Проверено — оставить так»">нет поставщика</span>}{acked && <span className="ci-ok" role="button" tabIndex={0} title={"Проверено: " + (i.ci_ok.by || "—") + ", " + dt(String(i.ci_ok.at || "").slice(0, 10)) + (i.ci_ok.note ? " — " + i.ci_ok.note : "") + (onUnack ? "\nНажмите, чтобы снять отметку" : "")} onClick={() => onUnack && onUnack(i)}>✓</span>}{i.from_warehouse && <div className="xs mut">{i.wh_pending ? "со склада Thermo — спишется при «В процессе»" : "со склада Thermo"}</div>}{!isShipped(i) && <div className="xs" style={{ color: "var(--warn)", fontWeight: 600 }}>не отгружено</div>}{late && <div className="xs late-add" style={{ color: "var(--warn)" }} title="Позиция добавлена в эту поставку позже остальных — сумма поставки после этого выросла">добавлено позже: {dt(late)}</div>}</td>
       <td><input type="number" className="inp" min={0} value={qty} onChange={(e) => setQty(e.target.value)}
