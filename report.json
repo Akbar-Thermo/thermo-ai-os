@@ -1,0 +1,716 @@
+{
+ "at": "2026-12-18T11:05:52.616Z",
+ "views": {
+  "pc": {
+   "errors": [
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    }
+   ],
+   "sections": {
+    "dash": {
+     "navOk": true,
+     "active": [
+      "Сводка",
+      "Сводка",
+      "Сверху"
+     ],
+     "sw": 1440,
+     "cw": 1440,
+     "h": 2840,
+     "over": []
+    },
+    "objects": {
+     "navOk": true,
+     "active": [
+      "Объекты",
+      "Объекты1",
+      "Сверху",
+      "Объекты"
+     ],
+     "sw": 1440,
+     "cw": 1440,
+     "h": 982,
+     "over": []
+    },
+    "request": {
+     "navOk": true,
+     "active": [
+      "Объекты",
+      "Объекты1",
+      "Сверху",
+      "Новая заявка"
+     ],
+     "sw": 1440,
+     "cw": 1440,
+     "h": 900,
+     "over": []
+    },
+    "usta": {
+     "navOk": true,
+     "active": [
+      "Объекты",
+      "Объекты1",
+      "Сверху",
+      "От мастеров"
+     ],
+     "sw": 1440,
+     "cw": 1440,
+     "h": 900,
+     "over": []
+    },
+    "products": {
+     "navOk": true,
+     "active": [
+      "Товары",
+      "Товары",
+      "Сверху",
+      "Каталог"
+     ],
+     "sw": 1440,
+     "cw": 1440,
+     "h": 900,
+     "over": []
+    },
+    "wh": {
+     "navOk": true,
+     "active": [
+      "Товары",
+      "Товары",
+      "Сверху",
+      "Склад Thermo"
+     ],
+     "sw": 1440,
+     "cw": 1440,
+     "h": 1269,
+     "over": []
+    },
+    "suppliers": {
+     "navOk": true,
+     "active": [
+      "Поставщики",
+      "Поставщики",
+      "Сверху"
+     ],
+     "sw": 1440,
+     "cw": 1440,
+     "h": 900,
+     "over": []
+    },
+    "masters": {
+     "navOk": true,
+     "active": [
+      "Мастера",
+      "Мастера",
+      "Сверху"
+     ],
+     "sw": 1440,
+     "cw": 1440,
+     "h": 900,
+     "over": []
+    },
+    "finance": {
+     "navOk": true,
+     "active": [
+      "Финансы",
+      "Финансы",
+      "Сверху"
+     ],
+     "sw": 1440,
+     "cw": 1440,
+     "h": 1990,
+     "over": []
+    },
+    "admin": {
+     "navOk": true,
+     "active": [
+      "Настройки",
+      "Настройки",
+      "Сверху",
+      "Аккаунты"
+     ],
+     "sw": 1440,
+     "cw": 1440,
+     "h": 900,
+     "over": []
+    },
+    "log": {
+     "navOk": true,
+     "active": [
+      "Настройки",
+      "Настройки",
+      "Сверху",
+      "Журнал"
+     ],
+     "sw": 1440,
+     "cw": 1440,
+     "h": 1397,
+     "over": []
+    }
+   },
+   "scroll": [
+    {
+     "name": "search",
+     "found": true,
+     "windows": 1,
+     "yBefore": 200,
+     "yAfter": 200,
+     "ok": true
+    },
+    {
+     "name": "notes",
+     "found": true,
+     "windows": 1,
+     "yBefore": 200,
+     "yAfter": 200,
+     "ok": true
+    },
+    {
+     "name": "calc",
+     "found": true,
+     "windows": 1,
+     "yBefore": 200,
+     "yAfter": 200,
+     "ok": true
+    }
+   ],
+   "hint": {
+    "hint": false,
+    "nav": false
+   }
+  },
+  "tablet": {
+   "errors": [
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    }
+   ],
+   "sections": {
+    "dash": {
+     "navOk": true,
+     "active": [
+      "Сводка",
+      "Сводка",
+      "Сверху"
+     ],
+     "sw": 820,
+     "cw": 820,
+     "h": 3560,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "objects": {
+     "navOk": true,
+     "active": [
+      "Объекты",
+      "Объекты",
+      "Сверху",
+      "Объекты"
+     ],
+     "sw": 820,
+     "cw": 820,
+     "h": 2466,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "request": {
+     "navOk": true,
+     "active": [
+      "Объекты",
+      "Объекты",
+      "Сверху",
+      "Новая заявка"
+     ],
+     "sw": 820,
+     "cw": 820,
+     "h": 1180,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "usta": {
+     "navOk": true,
+     "active": [
+      "Объекты",
+      "Объекты",
+      "Сверху",
+      "От мастеров"
+     ],
+     "sw": 820,
+     "cw": 820,
+     "h": 1180,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "products": {
+     "navOk": true,
+     "active": [
+      "Товары",
+      "Товары",
+      "Сверху",
+      "Каталог"
+     ],
+     "sw": 820,
+     "cw": 820,
+     "h": 1267,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "wh": {
+     "navOk": true,
+     "active": [
+      "Товары",
+      "Товары",
+      "Сверху",
+      "Склад Thermo"
+     ],
+     "sw": 820,
+     "cw": 820,
+     "h": 1781,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "suppliers": {
+     "navOk": true,
+     "active": [
+      "Поставщики",
+      "Поставщики",
+      "Сверху"
+     ],
+     "sw": 820,
+     "cw": 820,
+     "h": 1180,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "masters": {
+     "navOk": true,
+     "active": [
+      "Мастера",
+      "Мастера",
+      "Сверху"
+     ],
+     "sw": 820,
+     "cw": 820,
+     "h": 1180,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "finance": {
+     "navOk": true,
+     "active": [
+      "Финансы",
+      "Финансы",
+      "Сверху"
+     ],
+     "sw": 820,
+     "cw": 820,
+     "h": 2615,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "admin": {
+     "navOk": true,
+     "active": [
+      "Настройки",
+      "Настройки",
+      "Сверху",
+      "Аккаунты"
+     ],
+     "sw": 820,
+     "cw": 820,
+     "h": 1180,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "log": {
+     "navOk": true,
+     "active": [
+      "Настройки",
+      "Настройки",
+      "Сверху",
+      "Журнал"
+     ],
+     "sw": 820,
+     "cw": 820,
+     "h": 1509,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    }
+   },
+   "scroll": [
+    {
+     "name": "search",
+     "found": true,
+     "windows": 1,
+     "yBefore": 200,
+     "yAfter": 200,
+     "ok": true
+    },
+    {
+     "name": "notes",
+     "found": false,
+     "windows": 0,
+     "yBefore": 200,
+     "yAfter": 200,
+     "ok": true
+    },
+    {
+     "name": "calc",
+     "found": false,
+     "windows": 0,
+     "yBefore": 200,
+     "yAfter": 200,
+     "ok": true
+    }
+   ],
+   "hint": {
+    "hint": true,
+    "nav": true,
+    "hintBottom": 1108,
+    "navTop": 1119,
+    "overlap": false
+   }
+  },
+  "phone": {
+   "errors": [
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+     "where": "boot",
+     "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    }
+   ],
+   "sections": {
+    "dash": {
+     "navOk": true,
+     "active": [
+      "Сводка",
+      "Сводка",
+      "Сверху"
+     ],
+     "sw": 390,
+     "cw": 390,
+     "h": 4803,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "objects": {
+     "navOk": true,
+     "active": [
+      "Объекты",
+      "Объекты",
+      "Сверху",
+      "Объекты"
+     ],
+     "sw": 390,
+     "cw": 390,
+     "h": 2656,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "request": {
+     "navOk": true,
+     "active": [
+      "Объекты",
+      "Объекты",
+      "Сверху",
+      "Новая заявка"
+     ],
+     "sw": 390,
+     "cw": 390,
+     "h": 664,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "usta": {
+     "navOk": true,
+     "active": [
+      "Объекты",
+      "Объекты",
+      "Сверху",
+      "От мастеров"
+     ],
+     "sw": 390,
+     "cw": 390,
+     "h": 664,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "products": {
+     "navOk": true,
+     "active": [
+      "Товары",
+      "Товары",
+      "Сверху",
+      "Каталог"
+     ],
+     "sw": 390,
+     "cw": 390,
+     "h": 841,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "wh": {
+     "navOk": true,
+     "active": [
+      "Товары",
+      "Товары",
+      "Сверху",
+      "Склад Thermo"
+     ],
+     "sw": 390,
+     "cw": 390,
+     "h": 2751,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "suppliers": {
+     "navOk": true,
+     "active": [
+      "Поставщики",
+      "Поставщики",
+      "Сверху"
+     ],
+     "sw": 390,
+     "cw": 390,
+     "h": 1424,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "masters": {
+     "navOk": true,
+     "active": [
+      "Мастера",
+      "Мастера",
+      "Сверху"
+     ],
+     "sw": 390,
+     "cw": 390,
+     "h": 775,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "finance": {
+     "navOk": true,
+     "active": [
+      "Финансы",
+      "Финансы",
+      "Сверху"
+     ],
+     "sw": 390,
+     "cw": 390,
+     "h": 3447,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "admin": {
+     "navOk": true,
+     "active": [
+      "Настройки",
+      "Настройки",
+      "Сверху",
+      "Аккаунты"
+     ],
+     "sw": 390,
+     "cw": 390,
+     "h": 664,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    },
+    "log": {
+     "navOk": true,
+     "active": [
+      "Настройки",
+      "Настройки",
+      "Сверху",
+      "Журнал"
+     ],
+     "sw": 390,
+     "cw": 390,
+     "h": 1854,
+     "over": [
+      "DIV.logo",
+      "SPAN.",
+      "BUTTON.hdr-search",
+      "svg.[object SVGAnimatedString]",
+      "circle.[object SVGAnimatedString]"
+     ]
+    }
+   },
+   "scroll": [
+    {
+     "name": "search",
+     "found": true,
+     "windows": 1,
+     "yBefore": 200,
+     "yAfter": 200,
+     "ok": true
+    },
+    {
+     "name": "notes",
+     "found": false,
+     "windows": 0,
+     "yBefore": 200,
+     "yAfter": 200,
+     "ok": true
+    },
+    {
+     "name": "calc",
+     "found": false,
+     "windows": 0,
+     "yBefore": 200,
+     "yAfter": 200,
+     "ok": true
+    }
+   ],
+   "hint": {
+    "hint": true,
+    "nav": true,
+    "hintBottom": 592,
+    "navTop": 603,
+    "overlap": false
+   }
+  }
+ }
+}
