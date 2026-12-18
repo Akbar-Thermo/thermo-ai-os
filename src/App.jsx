@@ -8142,7 +8142,9 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
     opsOf(finance_ops, o.id).forEach((x) => { if (x.type === "client_payment" && !x.voided && Number(x.amount) > 0) { const d = String(x.op_date || x.created_at || "").slice(0, 10); if (d > lastPay) lastPay = d; } });
     let ci0 = 0, ci1 = 0, ci2 = 0;
     (o.items || []).forEach((i) => { const t = costIssue(i); if (t === "none") ci0++; else if (t === "over") ci1++; if (noSup(i)) ci2++; });
-    return { o, f, upd, lg, hay: hay + (pc ? " перечисление perechisleniye " + String(((o.perech || {}).client || {}).inn || "") : ""), debt, mk, mn, pc, lastPay, ci0, ci1, ci2 };
+    // «не отгружено» — тоже в «⚠ Проверить» (просьба руководителя, декабрь 2026); только у объектов в работе (черновик отгрузить нельзя)
+    const ns = isLive(o) ? (o.items || []).filter((i) => !i.from_warehouse && !isShipped(i)).length : 0;
+    return { o, f, upd, lg, hay: hay + (pc ? " перечисление perechisleniye " + String(((o.perech || {}).client || {}).inn || "") : ""), debt, mk, mn, pc, lastPay, ci0, ci1, ci2, ns };
   };
   const rowsAll = useMemo(() => objects.map(mkRow), [objects, finance_ops, masterName]);
   // поиск: каждое слово где угодно (название, клиент, телефон, адрес, мастер, менеджер, статус); латиница = кириллица; телефон — по цифрам
@@ -8161,9 +8163,9 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   }[sort.k] || ((a, b) => a.upd.localeCompare(b.upd));
   const mOk = (r) => !mF || r.mk === mF;
   const sOk = (r) => !sF || stKey(r.o) === sF;
-  const pOk = (r) => !pF || (pF === "debt" ? r.debt > 0.004 : r.ci0 + r.ci1 + r.ci2 > 0);
+  const pOk = (r) => !pF || (pF === "debt" ? r.debt > 0.004 : r.ci0 + r.ci1 + r.ci2 + r.ns > 0);
   const base = found.filter(mOk).filter(sOk);
-  const nDebt = base.filter((r) => r.debt > 0.004), nCi = fin ? base.filter((r) => r.ci0 + r.ci1 + r.ci2 > 0).length : 0;
+  const nDebt = base.filter((r) => r.debt > 0.004), nCi = fin ? base.filter((r) => r.ci0 + r.ci1 + r.ci2 + r.ns > 0).length : 0;
   const sumDebt = nDebt.reduce((a, r) => a + r.debt, 0);
   const sortedRows = base.filter(pOk).sort((a, b) => cmp(a, b) * sort.d || b.upd.localeCompare(a.upd));
   const flipKey = sortedRows.slice(0, lim).map((r) => r.o.id).join(",");
@@ -8242,7 +8244,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
         <div className="obj-lr-row obj-lr-m">
           {/* «Проверить» — слева; при 0 плавно сворачивается и не видна (просьба руководителя, декабрь 2026), мастера плавно съезжают, не прыгают */}
           {fin && <span className={"objf-ci-wrap" + (nCi ? " show" : "")} aria-hidden={!nCi}><span className="objf-ci-in">
-            <button className={"btn xs objf-ci" + (pF === "cost" ? " on" : "")} disabled={!nCi} tabIndex={nCi ? 0 : -1} title="Объекты, где есть позиции без себестоимости, с себестоимостью выше цены продажи или без поставщика" onClick={() => setPF(pF === "cost" ? "" : "cost")}>⚠ Проверить: {ciLast.current}</button>
+            <button className={"btn xs objf-ci" + (pF === "cost" ? " on" : "")} disabled={!nCi} tabIndex={nCi ? 0 : -1} title="Объекты, где есть позиции без себестоимости, с себестоимостью выше цены продажи, без поставщика или ещё не отгруженные" onClick={() => setPF(pF === "cost" ? "" : "cost")}>⚠ Проверить: {ciLast.current}</button>
           </span></span>}
           {(() => { const ids = objects.filter((o) => objMarks[o.id]).map((o) => o.id); return ids.length ? (
             <button className="btn xs objf-unmark" title="Убрать красную пометку у всех объектов сразу (пометки видны только вам на этом устройстве)" onClick={() => { clearObjMarks(ids); toast("Пометки сняты: " + ids.length); }}>
@@ -8259,7 +8261,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
             <SortTh k="sum" num w={110}>Сумма</SortTh><SortTh k="debt" num w={120}>Долг</SortTh><SortTh k="upd" w={100}>Изменён</SortTh><th style={{ width: 76 }}></th>
           </tr></thead>
           <FlipBody dep={flipKey}>
-            {sortedRows.slice(0, lim).map(({ o, f, upd, debt, pc, lastPay, ci0, ci1, ci2, lg }) => {
+            {sortedRows.slice(0, lim).map(({ o, f, upd, debt, pc, lastPay, ci0, ci1, ci2, ns, lg }) => {
               const xlOnly = !!(lg && lg.n && Math.abs(f.saleNet) < 0.005); // старый объект из Excel — только просмотр, сумма из истории
               const payAge = lastPay ? Math.max(0, Math.round((Date.now() - new Date(lastPay + "T12:00:00").getTime()) / 864e5)) : null;
               const st = stById(o.status);
@@ -8267,7 +8269,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
                 <tr key={o.id} data-flip={o.id} className="clk" onClick={() => setOpenId(o.id)}>
                   <td className="objt-name"><div className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "flex-start" }}>
                     <span onClick={(e) => e.stopPropagation()} style={{ paddingTop: 2 }} title="Пометка для себя — видна только вам на этом устройстве"><MarkDot value={objMarks[o.id] || ""} onClick={() => toggleObjMark(o.id)} /></span>
-                    <div style={{ minWidth: 0 }}><div style={{ fontWeight: 700 }}>{o.name}{fin && ci0 > 0 && <span className="ci-tag none" title="Позиций без себестоимости">нет себест.: {ci0}</span>}{fin && ci1 > 0 && <span className="ci-tag over" title="Позиций с себестоимостью выше цены продажи">&gt; цены: {ci1}</span>}{fin && ci2 > 0 && <span className="ci-tag nosup" title="Позиций без поставщика">нет пост.: {ci2}</span>}</div>{(o.client || o.phone || o.address) && <div className="xs mut objt-sub">{[o.client, o.phone, o.address].filter(Boolean).join(" · ")}</div>}</div>
+                    <div style={{ minWidth: 0 }}><div style={{ fontWeight: 700 }}>{o.name}{fin && ci0 > 0 && <span className="ci-tag none" title="Позиций без себестоимости">нет себест.: {ci0}</span>}{fin && ci1 > 0 && <span className="ci-tag over" title="Позиций с себестоимостью выше цены продажи">&gt; цены: {ci1}</span>}{fin && ci2 > 0 && <span className="ci-tag nosup" title="Позиций без поставщика">нет пост.: {ci2}</span>}{fin && ns > 0 && <span className="ci-tag unship" title="Позиций ещё не отгружено — «Отгрузить товар» в карточке объекта">не отгружено: {ns}</span>}</div>{(o.client || o.phone || o.address) && <div className="xs mut objt-sub">{[o.client, o.phone, o.address].filter(Boolean).join(" · ")}</div>}</div>
                   </div></td>
                   <td className="objt-ms sm">{o.master || masterName[o.master_id] || <span className="mut">—</span>}</td>
                   <td className="objt-st">{xlOnly ? <span title="История из Excel — только просмотр, в долги и отчёты не входит"><Badge c="var(--t-neutral)">из Excel</Badge></span> : <Badge c={st.c}>{archive && isArchived(o) ? "Закрыто" : st.label.replace(" (старый статус)", "")}</Badge>}</td>
