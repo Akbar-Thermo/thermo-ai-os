@@ -85,3 +85,8 @@
   расписание (cron → `tg`) только пересылается в `zakaz` (там `tick()`). Ostatka (AI buxgalter) — отдельный бот, не трогать.
 - Бандлы `supabase/functions/*/bundle/bot.js` собирать `scripts/bot/build-edge.mjs`; перед выкладкой проверять бандл в Deno
   (в zaglushke React default-экспорт должен содержать memo и др. — иначе «en.memo is not a function»).
+
+## Davomat / Посещаемость (декабрь 2026)
+- QR в офисе = `https://t.me/<бот>?start=K<code>` (`te_att.code`) → бот просит локацию (кнопка request_location) → расстояние до `te_att.office` ≤ радиуса → строка в таблице `attendance` (kind in/out; далеко — ok=false, не засчитывается). Ожидание локации — `te_attp` (10 мин).
+- Расчёт (дни, опоздания, часы, к выплате, Excel) — только `src/att.mjs`, общий для программы («Боты → Посещаемость», `AttCard`) и бота (`/davomat`, 1-го числа отчёт за прошлый месяц, напоминание «уход не отмечен» в end+30 мин).
+- В сборках бота `qrcode` — заглушка (`scripts/bot/qrcode-stub.js`), `att.mjs` подставляется из `src/` плагином в build-edge.
