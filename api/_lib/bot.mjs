@@ -1385,10 +1385,49 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (!cfg.code || code !== cfg.code) return send(chat, "⛔️ QR kod eskirgan. Ofisdagi yangi QR kodni skaner qiling.");
     if (!attTracked(cfg, me)) return send(chat, "ℹ️ Siz davomat ro'yxatida yo'qsiz. Rahbarga ayting.");
     const day = tzDate(now()), list = await attToday(me.user.id, day);
-    const kind = !list.length || list[list.length - 1].kind === "out" ? "in" : "out";
+    const dup = attDup(list);
+    if (dup) return send(chat, dup);
+    const kind = attKind(list);
     try { await db.del("requests", "mode=eq." + A.ATT_PEND + "&lines->>tg=eq." + String(me.tg)); } catch (e) {}
     await db.insert("requests", { mode: A.ATT_PEND, source: "config", lines: { tg: String(me.tg), user_id: me.user.id, kind, exp: new Date(now().getTime() + 10 * 60000).toISOString() } });
-    return send(chat, (kind === "in" ? "👋 <b>Keldim</b>" : "🏁 <b>Ketdim</b>") + " — pastdagi tugmani bosib lokatsiyani yuboring (10 daqiqa ichida).", { reply_markup: ATT_KB });
+    // Mini App tugmasi — lokatsiyani o'zi oladi; pastdagi tugma — zaxira
+    await send(chat, (kind === "in" ? "👋 <b>Keldim</b>" : "🏁 <b>Ketdim</b>") + " — «📍 Belgilash» ni bosing.", { reply_markup: { inline_keyboard: [[{ text: "📍 Belgilash", web_app: { url: A.ATT_APP_URL + "?k=" + encodeURIComponent(code) } }]] } });
+    return send(chat, "Yoki pastdagi tugma bilan lokatsiyani yuboring (10 daqiqa ichida).", { reply_markup: ATT_KB });
+  }
+  const attKind = (list) => (!list.length || list[list.length - 1].kind === "out" ? "in" : "out");
+  // 10 daqiqa ichida ikkinchi marta — tasodifiy qayta skaner: yangi yozuv qilmaymiz
+  const attDup = (list) => { const l = list[list.length - 1]; return l && now().getTime() - Date.parse(l.at) < 10 * 60000 ? "ℹ️ Siz " + A.hmOf(A.tkMin(l.at)) + " da «" + (l.kind === "in" ? "keldi" : "ketdi") + "» deb belgilangansiz." : ""; };
+  // yozish va javob matni (bot lokatsiyasi ham, Mini App ham)
+  async function attRecord(me, cfg, kind, lat, lon, acc, src) {
+    const at = now().toISOString(), day = tzDate(now());
+    const dist = cfg.office ? A.distM(cfg.office.lat, cfg.office.lon, lat, lon) : null;
+    const ok = dist == null || dist <= cfg.office.r;
+    await db.insert(A.ATT_TABLE, { user_id: me.user.id, name: me.name, tg: Number(me.tg), day, kind, at, lat, lon, acc, dist, ok, src });
+    if (!ok) return { ok: false, kind, dist, text: "Siz ofisdan " + C.fmtDot(dist) + " m uzoqdasiz. Ofisga kelib qayta urinib ko'ring." };
+    const m = A.tkMin(at), S = A.minOf(cfg.start), E = A.minOf(cfg.end);
+    let t, sub = "";
+    if (kind === "in") { t = "Keldingiz: " + A.hmOf(m); sub = m > S + cfg.grace ? "Kechikish: " + A.durTxt(m - S) : "Vaqtida 👍"; }
+    else {
+      const d = A.attDay(cfg, [...(await attToday(me.user.id, day))]);
+      t = "Ketdingiz: " + A.hmOf(m); sub = [d.work ? "Bugun: " + A.durTxt(d.work) : "", m < E ? "Ish vaqti " + cfg.end + " gacha — " + A.durTxt(E - m) + " erta" : ""].filter(Boolean).join(" · ");
+    }
+    return { ok: true, kind, time: A.hmOf(m), dist, text: t, sub, noOffice: dist == null };
+  }
+  // Mini App (public/davomat): Telegram tasdiqlagan foydalanuvchi + lokatsiya → yozuv
+  async function attWeb({ tgId, code, lat, lon, acc }) {
+    const me = await whoAmI(tgId);
+    if (!me) return { ok: false, text: "Telegramingiz dasturga ulanmagan. Rahbardan «Ulash» havolasini so'rang." };
+    const { cfg } = await attLoad();
+    if (!cfg.code || code !== cfg.code) return { ok: false, text: "QR kod eskirgan. Ofisdagi yangi QR kodni skaner qiling." };
+    if (!attTracked(cfg, me)) return { ok: false, text: "Siz davomat ro'yxatida yo'qsiz. Rahbarga ayting." };
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return { ok: false, text: "Lokatsiya kelmadi." };
+    const list = await attToday(me.user.id, tzDate(now()));
+    const dup = attDup(list);
+    if (dup) return { ok: true, dup: true, text: dup.replace(/^ℹ️ /, ""), name: me.name };
+    const r = await attRecord(me, cfg, attKind(list), lat, lon, acc, "app");
+    try { await db.del("requests", "mode=eq." + A.ATT_PEND + "&lines->>tg=eq." + String(me.tg)); } catch (e) {}
+    try { await send(me.tg, (r.ok ? (r.kind === "in" ? "✅ <b>" : "👋 <b>") + esc(r.text) + "</b>" + (r.sub ? "\n" + esc(r.sub) : "") : "❌ " + esc(r.text)), { reply_markup: ATT_OFF }); } catch (e) {}
+    return { ...r, name: me.name };
   }
   async function attLocation(msg, me) {
     const chat = msg.chat.id, loc = msg.location;
@@ -1397,20 +1436,12 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (!p) return false; // QR skaner qilinmagan — oddiy lokatsiya, davomat emas
     if (msg.forward_origin || msg.forward_from || msg.forward_date) return send(chat, "⛔️ Lokatsiyani tugma orqali yuboring (forward qilingan qabul qilinmaydi).", { reply_markup: ATT_KB });
     const { cfg } = await attLoad();
-    const at = now().toISOString(), day = tzDate(now()), kind = p.lines.kind;
-    const dist = cfg.office ? A.distM(cfg.office.lat, cfg.office.lon, loc.latitude, loc.longitude) : null;
-    const ok = dist == null || dist <= cfg.office.r;
     const acc = loc.horizontal_accuracy != null ? Number(loc.horizontal_accuracy) : null;
-    await db.insert(A.ATT_TABLE, { user_id: me.user.id, name: me.name, tg: Number(me.tg), day, kind, at, lat: loc.latitude, lon: loc.longitude, acc, dist, ok, src: "qr" });
-    if (!ok) return send(chat, "❌ Siz ofisdan <b>" + C.fmtDot(dist) + " m</b> uzoqdasiz. Ofisga kelib QR kodni qayta skaner qiling.", { reply_markup: ATT_KB });
+    const r = await attRecord(me, cfg, p.lines.kind, loc.latitude, loc.longitude, acc, "qr");
+    if (!r.ok) return send(chat, "❌ " + esc(r.text), { reply_markup: ATT_KB });
     try { await db.del("requests", "id=eq." + p.id); } catch (e) {}
-    const m = A.tkMin(at), S = A.minOf(cfg.start), E = A.minOf(cfg.end);
-    let t;
-    if (kind === "in") t = "✅ <b>Keldingiz: " + A.hmOf(m) + "</b>" + (m > S + cfg.grace ? "\n⏰ Kechikish: " + A.durTxt(m - S) : "\nVaqtida 👍");
-    else {
-      const d = A.attDay(cfg, [...(await attToday(me.user.id, day))]);
-      t = "👋 <b>Ketdingiz: " + A.hmOf(m) + "</b>" + (d.work ? "\nBugun: " + A.durTxt(d.work) : "") + (m < E ? "\n⚠️ Ish vaqti " + cfg.end + " gacha — " + A.durTxt(E - m) + " erta" : "");
-    }
+    const dist = r.dist;
+    let t = (r.kind === "in" ? "✅ <b>" : "👋 <b>") + esc(r.text) + "</b>" + (r.sub ? "\n" + esc(r.sub) : "");
     if (dist == null) t += "\n\nℹ️ Ofis joyi hali belgilanmagan — rahbar dasturda belgilasin (Боты → Посещаемость).";
     else if (acc == null) t += "\n\nℹ️ Lokatsiya aniqligi kelmadi — keyingi safar «📍 Lokatsiyani yuborish» tugmasini bosing.";
     await send(chat, t, { reply_markup: ATT_OFF });
@@ -3197,6 +3228,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     else await db.insert("requests", { mode: PEND_MODE, source: "config", lines: { groups: [], bot: me } });
   }
   return {
+    attWeb,
     async handle(upd) {
       if (upd && upd.te_cron) return smeta ? undefined : zakaz ? zkTick() : tick();
       if (!smeta && upd && (upd.message || upd.edited_message)) { try { await grpLog(upd.message || upd.edited_message, !upd.message); } catch (e) { console.error("grp log:", e && e.message); } }

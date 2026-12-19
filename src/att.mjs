@@ -31,7 +31,24 @@ export const attNewCode = () => {
   const b = (globalThis.crypto && globalThis.crypto.getRandomValues) ? globalThis.crypto.getRandomValues(new Uint8Array(12)) : Array.from({ length: 12 }, () => Math.floor(Math.random() * 256));
   return Array.from(b, (x) => a[x % a.length]).join("");
 };
-export const attLink = (bot, code) => "https://t.me/" + String(bot || "").replace(/^@/, "") + "?start=K" + code;
+// QR: bot uchun Mini App yoqilgan bo'lsa (BotFather → Configure Mini App) — skaner qilishi bilan sahifa ochiladi va lokatsiyani o'zi oladi;
+// yoqilmagan bo'lsa — bot chatiga /start K<kod>, bot «📍 Belgilash» (shu sahifa) tugmasini beradi
+export const ATT_APP_URL = "https://thermo-ai-os.vercel.app/davomat/";
+export const attLink = (bot, code, app = false) => "https://t.me/" + String(bot || "").replace(/^@/, "") + (app ? "?startapp=K" + code + "&mode=compact" : "?start=K" + code);
+// Telegram Mini App initData tekshiruvi (https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app)
+// hmac(key, text) → hex; kalit: HMAC_SHA256("WebAppData", token)
+export function attInitCheck(init, token, hmac, maxAgeSec = 3600, nowSec = Math.floor(Date.now() / 1000)) {
+  const q = new URLSearchParams(String(init || ""));
+  const hash = q.get("hash"); if (!hash || !token) return null;
+  q.delete("hash");
+  const dcs = [...q.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => k + "=" + v).join("\n");
+  if (hmac(hmac("WebAppData", token, true), dcs) !== hash) return null;
+  const auth = Number(q.get("auth_date")) || 0;
+  if (!auth || nowSec - auth > maxAgeSec) return null;
+  let user = null; try { user = JSON.parse(q.get("user") || "null"); } catch (e) { user = null; }
+  if (!user || !user.id) return null;
+  return { user, start: q.get("start_param") || "" };
+}
 
 // masofa, metr
 export function distM(lat1, lon1, lat2, lon2) {

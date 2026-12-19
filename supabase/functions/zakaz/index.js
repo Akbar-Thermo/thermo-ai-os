@@ -5,7 +5,8 @@
 // Старые боты «tg» (@thermokassa_bot) и «smeta» отвечают только «бот переехал» и дорабатывают старые кнопки.
 // Секреты функций (руководитель ставит сам): ZAKAZ_BOT_TOKEN — токен бота от @BotFather. ИИ — только Claude Haiku 5.5.
 // Excel (прайсы в .xlsx): index.ts кладёт библиотеку в globalThis.TE_XLSX. Подключение: один раз ?setup=1.
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
+import { attInitCheck } from "../../../src/att.mjs";
 import { makeRest } from "../tg/_lib/rest.mjs";
 import { makeBot } from "../tg/_lib/bot.mjs";
 import { makeAI } from "../tg/_lib/ai.mjs";
@@ -54,7 +55,32 @@ function sheet(bytes) {
 const getBot = () => bot || (bot = makeBot({ db: makeRest({ url: URL_, anon: ANON, login: LOGIN, password: PASS }), tg, upload, ai: AI, file: download, voice: VOICE, memKey: TOKEN, sheet, unified: true }));
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
+// Davomat Mini App (public/davomat): ?att=info — Mini App yoqilganmi; POST ?att=1 { init, code, lat, lon, acc } — keldi/ketdi
+const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" };
+const cjson = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS } });
+const hmac = (key, text, raw) => { const h = createHmac("sha256", key).update(text); return raw ? h.digest() : h.digest("hex"); };
+let appInfo = null;
+async function attRoute(req, kind) {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+  if (!TOKEN) return cjson(200, { ok: false, text: "Bot sozlanmagan" });
+  if (kind === "info") {
+    if (!appInfo || Date.now() - appInfo.t > 5 * 60000) { try { const me = await tg("getMe", {}); appInfo = { t: Date.now(), bot: me.username, app: !!me.has_main_web_app }; } catch (e) { return cjson(200, { ok: false }); } }
+    return cjson(200, { ok: true, bot: appInfo.bot, app: appInfo.app });
+  }
+  if (req.method !== "POST") return cjson(405, { ok: false });
+  let b = null; try { b = await req.json(); } catch (e) { b = null; }
+  if (!b) return cjson(400, { ok: false, text: "So'rov noto'g'ri" });
+  const v = attInitCheck(b.init, TOKEN, hmac);
+  if (!v) return cjson(200, { ok: false, text: "Telegram tasdig'i o'tmadi. Sahifani Telegram ichida qayta oching." });
+  const code = String((/^K([A-Za-z0-9]{6,32})$/.exec(v.start) || [])[1] || b.code || "").slice(0, 32);
+  try {
+    return cjson(200, await getBot().attWeb({ tgId: v.user.id, code, lat: Number(b.lat), lon: Number(b.lon), acc: b.acc == null || b.acc === "" ? null : Number(b.acc) }));
+  } catch (e) { console.error("zakaz att:", e && e.message); return cjson(200, { ok: false, text: "Xato: " + String((e && e.message) || e).slice(0, 120) }); }
+}
+
 Deno.serve(async (req) => {
+  const att = new URL(req.url).searchParams.get("att");
+  if (att) return attRoute(req, att);
   // старые вкладки программы ещё могут «будить» бота (?poke=1) — больше ничего не делает
   if (new URL(req.url).searchParams.get("poke") === "1") return new Response("ok", { status: 200, headers: { "Access-Control-Allow-Origin": "*" } });
   if (req.method !== "POST") {

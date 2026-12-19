@@ -87,6 +87,7 @@
   (в zaglushke React default-экспорт должен содержать memo и др. — иначе «en.memo is not a function»).
 
 ## Davomat / Посещаемость (декабрь 2026)
-- QR в офисе = `https://t.me/<бот>?start=K<code>` (`te_att.code`) → бот просит локацию (кнопка request_location) → расстояние до `te_att.office` ≤ радиуса → строка в таблице `attendance` (kind in/out; далеко — ok=false, не засчитывается). Ожидание локации — `te_attp` (10 мин).
+- Mini App `public/davomat/` (Telegram LocationManager — локация сама, разрешение один раз): QR = `t.me/<бот>?startapp=K<code>` если у бота включён Main Mini App (getMe.has_main_web_app, `zakaz?att=info`), иначе `?start=K` → бот даёт кнопку web_app «📍 Belgilash». Сервер: POST `zakaz?att=1` — проверка initData (`attInitCheck`), затем `bot.attWeb`. В vercel.json для `/davomat/` разрешён фрейм Telegram Web; geolocation=(self).
+- Запасной путь: QR в офисе = `https://t.me/<бот>?start=K<code>` (`te_att.code`) → бот просит локацию (кнопка request_location) → расстояние до `te_att.office` ≤ радиуса → строка в таблице `attendance` (kind in/out; далеко — ok=false, не засчитывается). Ожидание локации — `te_attp` (10 мин).
 - Расчёт (дни, опоздания, часы, к выплате, Excel) — только `src/att.mjs`, общий для программы («Боты → Посещаемость», `AttCard`) и бота (`/davomat`, 1-го числа отчёт за прошлый месяц, напоминание «уход не отмечен» в end+30 мин).
 - В сборках бота `qrcode` — заглушка (`scripts/bot/qrcode-stub.js`), `att.mjs` подставляется из `src/` плагином в build-edge.

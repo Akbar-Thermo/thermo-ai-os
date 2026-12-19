@@ -15379,7 +15379,10 @@ async function attSaveCfg(row, patch) {
 }
 function AttQrCard({ cfg, row, botName, reload, toast }) {
   const [busy, setBusy] = useState(false);
-  const url = cfg.code && botName ? ATT.attLink(botName, cfg.code) : "";
+  // Mini App yoqilganmi (BotFather → Configure Mini App): тогда QR сразу открывает страницу, локация — автоматически
+  const [app, setApp] = useState(null);
+  useEffect(() => { let on = true; fetch(import.meta.env.VITE_SUPABASE_URL + "/functions/v1/zakaz?att=info").then((r) => r.json()).then((j) => { if (on) setApp(!!(j && j.ok && j.app)); }).catch(() => { if (on) setApp(false); }); return () => { on = false; }; }, []);
+  const url = cfg.code && botName ? ATT.attLink(botName, cfg.code, !!app) : "";
   const make = async () => {
     if (cfg.code && !(await askConfirm({ title: "Сделать новый QR-код?", text: "Старый распечатанный код перестанет работать — повесьте новый.", ok: "Новый код" }))) return;
     setBusy(true); const ok = await attSaveCfg(row, { code: ATT.attNewCode() }); setBusy(false);
@@ -15401,7 +15404,13 @@ function AttQrCard({ cfg, row, botName, reload, toast }) {
         {url ? <AttQr url={url} size={170} /> : null}
         <div style={{ flex: 1, minWidth: 220 }}>
           <h3 style={{ marginTop: 0 }}>QR-код для офиса</h3>
-          <div className="sm mut" style={{ marginBottom: 8 }}>Сотрудник сканирует код телефоном → в Telegram открывается бот → нажимает «Start» и «📍 Lokatsiyani yuborish». Пришёл или ушёл — бот определяет сам (первая отметка за день — «пришёл»). Если дальше {cfg.office ? cfg.office.r : 150} м от офиса — не засчитывается. Отмечаются только сотрудники, подключённые к боту.</div>
+          <div className="sm mut" style={{ marginBottom: 8 }}>{app
+            ? "Сотрудник сканирует код → в Telegram сразу открывается окно отметки и само берёт локацию (разрешение — один раз). "
+            : "Сотрудник сканирует код → в Telegram открывается бот → «Start» → «📍 Belgilash» (локация берётся сама) или «📍 Lokatsiyani yuborish». "}
+            Пришёл или ушёл — определяется само (первая отметка за день — «пришёл»; повтор в течение 10 минут не считается). Дальше {cfg.office ? cfg.office.r : 150} м от офиса — не засчитывается. Отмечаются только сотрудники, подключённые к боту.</div>
+          {app === false && botName && <div className="xs att-app-hint" style={{ marginBottom: 8, padding: "8px 10px", borderRadius: 8, background: "var(--panel2)" }}>
+            Чтобы QR открывал окно отметки сразу (без «Start»): @BotFather → <b>/mybots</b> → @{botName} → <b>Bot Settings</b> → <b>Configure Mini App</b> → <b>Enable Mini App</b> → ссылка <span className="mono">{ATT.ATT_APP_URL}</span>. Потом обновите эту страницу и распечатайте QR заново (старый тоже продолжит работать).</div>}
+          {app && <div className="xs" style={{ color: "var(--ok)", marginBottom: 8 }}>✓ Mini App включён — QR открывает окно отметки сразу. Если печатали QR раньше — распечатайте новый.</div>}
           {!botName && <div className="xs" style={{ color: "var(--warn)" }}>Имя бота ещё неизвестно — напишите боту любое сообщение.</div>}
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             {url && <button className="btn xs pri" onClick={print}>Распечатать</button>}
