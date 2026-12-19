@@ -23,7 +23,8 @@ export const createPortal = f, flushSync = (fn) => (fn ? fn() : undefined);
 export const jsx = f, jsxs = f;
 export class Component { constructor(p) { this.props = p; } }
 export class PureComponent extends Component {}
-export default { createElement: f, Fragment: "f", Component, PureComponent };
+export default { useState, useEffect, useRef, useMemo, useLayoutEffect, useId, useDeferredValue, useCallback, useContext, useReducer, useTransition, useSyncExternalStore,
+  createContext, memo, forwardRef, lazy, Fragment, StrictMode, Suspense, createElement, cloneElement, isValidElement, Children, createPortal, flushSync, jsx, jsxs, Component, PureComponent };
 `);
 const stub = resolve(tmp, "react-stub.js");
 const coreFile = resolve(root, "api/_lib/core.mjs");
