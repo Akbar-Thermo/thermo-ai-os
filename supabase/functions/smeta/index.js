@@ -41,6 +41,11 @@ async function download(fileId) {
   if (!r.ok) throw new Error("download " + r.status);
   return { bytes: new Uint8Array(await r.arrayBuffer()), path: f.file_path };
 }
+
+// бот переехал (19.12.2026): всё — в едином боте @thermo_postavka_bot (функция «zakaz»). Здесь — только ответ «переехал»
+// и старые кнопки (уже отправленные карточки дорабатывают). Вернуть старую работу — MOVED_TO = "".
+const MOVED_TO = "thermo_postavka_bot";
+const movedMsg = (chat) => tg("sendMessage", { chat_id: chat, parse_mode: "HTML", text: "🤖 <b>Endi hamma ish bitta botda:</b> @" + MOVED_TO + "\nKassa, savollar, smeta, postavshiklarga zakaz — hammasi o'sha yerda. Shu botga yozing 👇", reply_markup: { inline_keyboard: [[{ text: "➡️ @" + MOVED_TO, url: "https://t.me/" + MOVED_TO }]] } });
 let bot = null;
 const getBot = () => bot || (bot = makeBot({ db: makeRest({ url: URL_, anon: ANON, login: LOGIN, password: PASS }), tg, upload, ai: AI, file: download, voice: VOICE, memKey: TOKEN, smeta: true }));
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -62,6 +67,7 @@ Deno.serve(async (req) => {
   if (!TOKEN || req.headers.get("x-telegram-bot-api-secret-token") !== SECRET) return json(401, { ok: false });
   let upd = null;
   try { upd = await req.json(); } catch (e) { upd = null; }
+  if (upd && MOVED_TO && upd.message) { const ch = upd.message.chat || {}; if (ch.type === "private" && !(upd.message.from && upd.message.from.is_bot)) { try { await movedMsg(ch.id); } catch (e) {} } return json(200, { ok: true }); }
   if (upd) {
     try { await getBot().handle(upd); }
     catch (e) {

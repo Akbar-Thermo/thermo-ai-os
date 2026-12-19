@@ -1,6 +1,8 @@
-// Thermo postavka — бот поставщиков (функция Supabase «zakaz»). Тот же код, что у бота «tg» (api/_lib), в режиме zakaz:
-// накладная из группы поставщика → сначала в личный чат «Объект выбирает» (догадка бота отмечена ✅) → после выбора в группу расходов;
-// прайс поставщика — запоминает, «prayslar» в личном чате → себестоимость товаров. Заказы поставщикам не отправляет.
+// Thermo — ЕДИНЫЙ Telegram-бот (функция Supabase «zakaz», бот @thermo_postavka_bot), код api/_lib в режиме unified (19.12.2026):
+// • группы поставщиков — как раньше: накладная → «Объект выбирает» → группа расходов; ответ поставщика на заказ → группа расходов;
+// • группа расходов и другие разрешённые группы — касса (/taksi 50 000 …);
+// • личный чат — вопросы, ИИ, смета (список мастера, пересланный боту), «📤 Postavshiklarga zakaz» → группы поставщиков + лист доставщику.
+// Старые боты «tg» (@thermokassa_bot) и «smeta» отвечают только «бот переехал» и дорабатывают старые кнопки.
 // Секреты функций (руководитель ставит сам): ZAKAZ_BOT_TOKEN — токен бота от @BotFather. ИИ — только Claude Haiku 5.5.
 // Excel (прайсы в .xlsx): index.ts кладёт библиотеку в globalThis.TE_XLSX. Подключение: один раз ?setup=1.
 import { createHash } from "node:crypto";
@@ -49,14 +51,14 @@ function sheet(bytes) {
   const wb = X.read(bytes, { type: "array" });
   return wb.SheetNames.map((n) => X.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "" }));
 }
-const getBot = () => bot || (bot = makeBot({ db: makeRest({ url: URL_, anon: ANON, login: LOGIN, password: PASS }), tg, upload, ai: AI, file: download, voice: VOICE, memKey: TOKEN, sheet, zakaz: true }));
+const getBot = () => bot || (bot = makeBot({ db: makeRest({ url: URL_, anon: ANON, login: LOGIN, password: PASS }), tg, upload, ai: AI, file: download, voice: VOICE, memKey: TOKEN, sheet, unified: true }));
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 Deno.serve(async (req) => {
   // старые вкладки программы ещё могут «будить» бота (?poke=1) — больше ничего не делает
   if (new URL(req.url).searchParams.get("poke") === "1") return new Response("ok", { status: 200, headers: { "Access-Control-Allow-Origin": "*" } });
   if (req.method !== "POST") {
-    const st = { ok: true, bot: !!TOKEN, db: !!(URL_ && ANON), account: !!(LOGIN && PASS), model: AI ? AI.model : false, voice: !!VOICE, excel: !!(globalThis.TE_XLSX && globalThis.TE_XLSX.read) };
+    const st = { ok: true, unified: true, bot: !!TOKEN, db: !!(URL_ && ANON), account: !!(LOGIN && PASS), model: AI ? AI.model : false, voice: !!VOICE, excel: !!(globalThis.TE_XLSX && globalThis.TE_XLSX.read) };
     // ?setup=1 — подключить вебхук этого бота к этой функции (токен не показывается)
     if (TOKEN && new URL(req.url).searchParams.get("setup") === "1") {
       const base = env("SUPABASE_URL");

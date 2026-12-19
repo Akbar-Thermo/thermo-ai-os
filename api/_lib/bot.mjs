@@ -387,7 +387,10 @@ export async function setupMenu(tg) {
 // reader — makeGemini (gemini.mjs): чтение списков для сметы (бесплатно), при ошибке — Claude
 // smeta: true — отдельный бот смет (@…smeta_bot): только личный чат, любой текст / фото / PDF / голос → смета
 // zakaz: true — бот поставщиков (@…: заказы в группы поставщиков, их накладные → группа расходов)
-export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = null, file = null, voice = null, memKey = "", reader = null, sheet = null, smeta = false, zakaz = false }) {
+// unified: true — один бот на всё: личный чат как у кассы + смета + заказы поставщикам; группы поставщиков — как zakaz, остальные — как касса
+export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = null, file = null, voice = null, memKey = "", reader = null, sheet = null, smeta = false, zakaz = false, unified = false }) {
+  // unified: yagona Thermo bot — kassa (tg) + postavshiklar (zakaz) + smeta bitta botda (guruh turi bo'yicha ajratiladi)
+  const SM = smeta || unified, ZKON = zakaz || unified;
   const nameOf = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(" ") || (u.username ? "@" + u.username : "") : "") || "—";
   const send = (chat, text, extra = {}) => tg("sendMessage", { chat_id: chat, text, parse_mode: "HTML", disable_web_page_preview: true, ...extra });
   async function cfg() {
@@ -399,7 +402,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   }
   const isAllowed = (cf, chatId) => cf.allowed.some((g) => String(g.id) === String(chatId));
   // ---------- память групп: всё, что пишут в группы бота (bot_messages) — чтобы потом ответить «что прислали 23-го?» ----------
-  const BOT_KEY = zakaz ? "zakaz" : "tg";
+  const BOT_KEY = unified ? "thermo" : zakaz ? "zakaz" : "tg";
   const plain = (h) => String(h || "").replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
   function grpRow(msg) {
     const ch = msg.chat || {};
@@ -430,7 +433,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   async function grpLog(msg, edited) {
     const ch = msg.chat || {};
     if (ch.type !== "group" && ch.type !== "supergroup") return;
-    if (zakaz) { const z = await zkCfg(), id = String(ch.id); if (!z.sup[id] && z.exp !== id) return; }
+    if (unified) { const z = await zkCfg(), id = String(ch.id); if (!z.sup[id] && z.exp !== id && !isAllowed(await cfg(), ch.id)) return; }
+    else if (zakaz) { const z = await zkCfg(), id = String(ch.id); if (!z.sup[id] && z.exp !== id) return; }
     else if (!isAllowed(await cfg(), ch.id)) return;
     const row = grpRow(msg);
     if (edited) return db.update("bot_messages", "bot=eq." + BOT_KEY + "&chat_id=eq." + ch.id + "&msg_id=eq." + msg.message_id, { text: row.text, edited_at: now().toISOString() });
@@ -555,7 +559,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const rows = await db.select("requests", "mode=in.(" + ZK_CFG + "," + ZK_PEND + "," + ZK_ST + ")&select=id,mode,lines");
     const c = rows.find((r) => r.mode === ZK_CFG), p = rows.find((r) => r.mode === ZK_PEND), st = rows.find((r) => r.mode === ZK_ST);
     const L = (c && c.lines && typeof c.lines === "object" && !Array.isArray(c.lines) ? c.lines : {}) || {};
-    return { c, p, st, sup: L.sup || {}, exp: L.exp ? String(L.exp) : "", pick: Array.isArray(L.pick) ? L.pick.map(String) : [], groups: (p && p.lines && Array.isArray(p.lines.groups) ? p.lines.groups : []), k: (st && st.lines && st.lines.k) || {} };
+    return { c, p, st, sup: L.sup || {}, exp: L.exp ? String(L.exp) : "", pick: Array.isArray(L.pick) ? L.pick.map(String) : [], ord: Array.isArray(L.ord) ? L.ord.map(String) : [], groups: (p && p.lines && Array.isArray(p.lines.groups) ? p.lines.groups : []), k: (st && st.lines && st.lines.k) || {} };
   }
   async function zkPending(z, chat) {
     const gs = z.groups.filter((g) => String(g.id) !== String(chat.id));
@@ -784,6 +788,20 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       obj: null, name: "", batch: null, diff: [], guess: sure ? 0 : -1,
       cands: all.slice(0, 6).map((c) => ({ obj: c.o.id, name: c.o.name || "", batch: c.b.no })),
       items, cur, rate, total: numv(inv && inv.total), number: String((inv && inv.number) || "").slice(0, 40), date: (inv && inv.date) || "", at: now().toISOString() };
+    // накладная на наш заказ (ответ на сообщение заказа или уверенная догадка совпала с отправленным заказом) — объект известен
+    const ords = (await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=id,lines")).filter((r) => r.lines && String(r.lines.chat) === chatId && r.lines.msg);
+    const rid = msg.reply_to_message && msg.reply_to_message.message_id;
+    const g0 = sure ? L.cands[0] : null;
+    const ord = (rid && ords.find((r) => Number(r.lines.msg) === Number(rid))) || (g0 && ords.find((r) => r.lines.obj === g0.obj && Number(r.lines.batch) === Number(g0.batch))) || null;
+    if (ord) {
+      const O = ord.lines;
+      let L2 = { ...L, obj: O.obj, name: O.name || "", batch: O.batch, diff: zkDiff(O.items, items), by: "zakaz", ord: ord.id };
+      const row2 = (await db.insert("requests", { mode: ZK_INV, source: "config", lines: L2 }))[0];
+      if (!row2) return;
+      L2 = await zkPost(row2.id, L2, z);
+      if (O.byTg) { try { await send(O.byTg, "🧾 <b>" + esc(L2.supName || "") + "</b> nakladnoy tashladi · 🏠 " + esc(L2.name) + " · " + L2.batch + "-postavka — rasxodlar guruhiga yuborildi." + (L2.diff && L2.diff.length ? "\n⚠️ " + esc(L2.diff.slice(0, 5).join("; ")) : "")); } catch (e) {} }
+      return;
+    }
     const row = (await db.insert("requests", { mode: ZK_INV, source: "config", lines: L }))[0];
     if (!row) return;
     return zkAsk(row.id, L, z);
@@ -1113,6 +1131,126 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     await zkPmDone(L, "✍️ 🏠 <b>" + esc(name) + "</b> — " + esc(L.supName || "") + " (" + esc(me.name) + ", qo'lda)");
     return send(me.tg, "✅ Yuborildi: 🏠 <b>" + esc(name) + "</b>");
   }
+  // ---------- заказ поставщикам (yagona bot): поставка → «📤 Zakaz» → группа каждого поставщика; ответы → группа расходов; лист — доставщику ----------
+  // кто отправляет заказы: «Zakaz yuboradi» (te_zk.ord — id аккаунтов); не задано — как «Объект выбирает»
+  const canOrder = (me, z) => !!me && (Array.isArray(z.ord) && z.ord.length ? z.ord.includes(String(me.user.id)) : zkCanPick(me, z));
+  const ordItems = (b) => (b.items || []).filter((i) => i && !i.from_warehouse && !C.isShipped(i));
+  const ordRef = (o, no) => String(o.id || "").slice(0, 4).toUpperCase() + "-" + no;
+  async function ordLoad(oid, no) {
+    const o = /^[0-9a-f-]{36}$/i.test(String(oid || "")) ? (await db.select("objects", "id=eq." + oid + "&select=*"))[0] : null;
+    const b = o && C.objBatches(o).find((x) => x.no === Number(no));
+    return { o, b };
+  }
+  async function ordSent(oid, no) { return (await db.select("requests", "mode=eq." + ZK_ORD + "&select=id,lines")).filter((r) => r.lines && r.lines.obj === oid && Number(r.lines.batch) === Number(no)); }
+  function ordGroups(b) {
+    const by = new Map();
+    ordItems(b).forEach((i) => { const k = i.supplier_id || ""; if (!by.has(k)) by.set(k, []); by.get(k).push(i); });
+    return by;
+  }
+  // предпросмотр: кому что уйдёт; без поставщика или без группы — отдельно (их не отправляем)
+  async function ordView(oid, no, me) {
+    const z = await zkCfg();
+    const { o, b } = await ordLoad(oid, no);
+    if (!o || !b) return { text: "Obyekt yoki postavka topilmadi." };
+    const sups = await db.all("suppliers", "", "id,name");
+    const sn = new Map(sups.map((s) => [s.id, s.name]));
+    const groupOf = new Map(Object.entries(z.sup).map(([chat, sid]) => [sid, chat]));
+    const sent = new Set((await ordSent(o.id, no)).map((r) => r.lines.sup));
+    const by = ordGroups(b);
+    if (!by.size) return { text: "🏠 <b>" + esc(o.name || "—") + "</b> · " + no + "-postavka\nYuboriladigan tovar yo'q (hammasi Skladdan yoki yetkazilgan)." };
+    let go = 0;
+    const L = ["📤 <b>Postavshiklarga zakaz</b>", "🏠 <b>" + esc(o.name || "—") + "</b> · " + no + "-postavka", ""];
+    [...by].sort((a, c) => (a[0] ? 0 : 1) - (c[0] ? 0 : 1)).forEach(([sid, its]) => {
+      const st = !sid ? "⚠️ postavshik belgilanmagan — yuborilmaydi" : sent.has(sid) ? "✅ allaqachon yuborilgan" : groupOf.get(sid) ? "→ guruhiga" : "⚠️ Telegram guruhi yo'q — yuborilmaydi";
+      if (sid && !sent.has(sid) && groupOf.get(sid)) go++;
+      L.push("<b>" + esc(sid ? sn.get(sid) || "?" : "Postavshiksiz") + "</b> — " + its.length + " poz. " + st);
+      its.slice(0, 15).forEach((i) => L.push("   • " + esc(cut(i.name, 55)) + " — " + C.fmt(Number(i.qty) || 0) + " " + esc(i.unit || "шт")));
+      if (its.length > 15) L.push("   …");
+    });
+    const drv = zkDrivers(await people()).length;
+    L.push("", go ? "Yuboraymi? " + go + " ta guruhga ketadi." : "Yuboradigan guruh yo'q.", drv ? "🚚 Dostavka listi dostavshikka ham boradi." : "⚠️ Dostavshik Telegram'ga ulanmagan — dostavka listi bormaydi.");
+    const kb = go && canOrder(me, z) ? [[{ text: "✅ Yuborish", callback_data: "wy:" + o.id + ":" + no }, { text: "❌ Yo'q", callback_data: "wn:" + o.id + ":" + no }]] : [];
+    return { text: cut(L.join("\n"), 4000), reply_markup: { inline_keyboard: kb } };
+  }
+  async function ordSend(oid, no, me) {
+    const z = await zkCfg();
+    const { o, b } = await ordLoad(oid, no);
+    if (!o || !b) throw new Error("obyekt yoki postavka topilmadi");
+    const [sups, prods] = await Promise.all([db.all("suppliers", "", "*"), db.all("products", "", "id,code")]);
+    const sn = new Map(sups.map((s) => [s.id, s.name])), sById = new Map(sups.map((s) => [s.id, s])), code = new Map(prods.map((p) => [p.id, p.code]));
+    const groupOf = new Map(Object.entries(z.sup).map(([chat, sid]) => [sid, chat]));
+    const sent = new Set((await ordSent(o.id, no)).map((r) => r.lines.sup));
+    const ok = [], miss = [];
+    for (const [sid, its] of ordGroups(b)) {
+      if (!sid) { miss.push("postavshiksiz " + its.length + " poz."); continue; }
+      if (sent.has(sid)) continue;
+      const chat = groupOf.get(sid);
+      if (!chat) { miss.push((sn.get(sid) || "?") + " (guruhi yo'q)"); continue; }
+      const t = ["🛒 <b>Zakaz · Thermo Engineering</b>", "№" + esc(ordRef(o, no)) + " · " + dt(tzDate(now())), "",
+        ...its.map((i, n) => (n + 1) + ". " + esc(i.name) + (i.size && !String(i.name).includes(i.size) ? " " + esc(i.size) : "") + " — <b>" + C.fmt(Number(i.qty) || 0) + " " + esc(i.unit || "шт") + "</b>" + (code.get(i.product_id) ? " <i>(kod " + esc(code.get(i.product_id)) + ")</i>" : "")),
+        "", "Javobni shu xabarga «reply» qilib yozing, nakladnoyni shu guruhga tashlang. Rahmat!"].join("\n");
+      const lines = { obj: o.id, name: o.name || "", batch: Number(no), sup: sid, supName: sn.get(sid) || "", chat: String(chat), msg: null, items: its.map((i) => ({ id: i.id, product_id: i.product_id || null, name: i.name, qty: Number(i.qty) || 0, unit: i.unit || "шт" })), at: now().toISOString(), by: me.name, byTg: String(me.tg) };
+      let row = null;
+      try {
+        row = (await db.insert("requests", { mode: ZK_ORD, source: "config", lines }))[0];
+        const r = await send(chat, cut(t, 4000));
+        if (row) await db.update("requests", "id=eq." + row.id, { lines: { ...lines, msg: r && r.message_id } });
+        await grpSelf(chat, r && r.message_id, t, "text", "");
+        ok.push(sn.get(sid) || "?");
+      } catch (e) { if (row) { try { await db.del("requests", "id=eq." + row.id); } catch (e2) {} } miss.push((sn.get(sid) || "?") + " (" + String(e.message || e).slice(0, 60) + ")"); }
+    }
+    // лист доставки: у кого забрать (все поставщики поставки, кроме склада) и куда отвезти; второй раз не создаём
+    const drivers = [];
+    const had = (await db.select("requests", "mode=eq." + ZK_TASK + "&select=id,lines")).some((r) => r.lines && r.lines.obj === o.id && Number(r.lines.batch) === Number(no));
+    if (ok.length && !had) {
+      const orders = [...ordGroups(b)].map(([sid, its]) => { const sp = sById.get(sid) || {}; return { sup: sid || null, supName: sp.name || "Postavshik ko'rsatilmagan", phone: sp.phone || "", contact: sp.contact || "", items: its.map((i) => ({ id: i.id, name: i.name, qty: Number(i.qty) || 0, unit: i.unit || "шт" })) }; });
+      const masters = await db.all("masters", "", "id,name,phone").catch(() => []);
+      const mst = masters.find((x) => x.id === o.master_id);
+      const T = { obj: o.id, name: o.name || "", batch: Number(no), addr: o.address || "", client: o.client || "", phone: o.phone || "", master: [(mst && mst.name) || o.master || "", mst && mst.phone].filter(Boolean).join(", "), ords: orders, drv: null, msgs: [], done: null, by: me.name, byTg: String(me.tg), at: now().toISOString() };
+      const trow = (await db.insert("requests", { mode: ZK_TASK, source: "config", lines: T }))[0];
+      if (trow) {
+        const ds = zkDrivers(await people());
+        if (ds.length === 1) T.drv = { user_id: ds[0].user.id, name: ds[0].name, tg: String(ds[0].tg) };
+        for (const d of ds) { try { const v = zkTaskView(trow.id, T, d.tg); const r = await send(d.tg, v.text, { reply_markup: v.reply_markup }); T.msgs.push({ tg: String(d.tg), msg: r && r.message_id }); drivers.push(d.name); } catch (e) { /* доставщик ещё не открыл бота */ } }
+        await db.update("requests", "id=eq." + trow.id, { lines: T });
+      }
+    }
+    try { await db.insert("audit_log", { action: "Telegram: заказ поставщикам", entity: "object:" + (o.name || ""), detail: "поставка №" + no + " → " + (ok.join(", ") || "—") + (miss.length ? "; не отправлено: " + miss.join(", ") : "") + (drivers.length ? "; доставщик: " + drivers.join(", ") : ""), user_name: me.name, role: "telegram", ts: now().toISOString() }); } catch (e) {}
+    return { ok, miss, drivers, had, already: [...sent].map((sid) => sn.get(sid) || "?"), name: o.name || "" };
+  }
+  async function ordCallback(cq, ans, edit) {
+    const me = await whoAmI(cq.from && cq.from.id);
+    if (!me) return ans("Akkauntingiz ulanmagan", true);
+    const [act, oid, no] = String(cq.data || "").split(":");
+    const z = await zkCfg();
+    if (act === "wz") { const v = await ordView(oid, Number(no), me); await send(cq.message.chat.id, v.text, v.reply_markup ? { reply_markup: v.reply_markup } : {}); return ans(); }
+    if (!canOrder(me, z)) return ans("Zakazni faqat ruxsat berilganlar yuboradi", true);
+    if (act === "wn") { await edit("❌ Zakaz yuborilmadi."); return ans(); }
+    if (act !== "wy") return ans();
+    await ans("Yuborilyapti…");
+    try { await tg("editMessageReplyMarkup", { chat_id: cq.message.chat.id, message_id: cq.message.message_id, reply_markup: { inline_keyboard: [] } }); } catch (e) {}
+    try {
+      const r = await ordSend(oid, Number(no), me);
+      if (!r.ok.length && r.already.length && !r.miss.length) return edit("ℹ️ " + esc(r.name) + " · " + no + "-postavka — zakaz allaqachon yuborilgan: " + r.already.map(esc).join(", "));
+      const dl = r.drivers.length ? "🚚 Dostavka listi: " + r.drivers.map(esc).join(", ") : r.had ? "🚚 Dostavka listi avval yuborilgan" : r.ok.length ? "🚚 Dostavka listi hech kimga bormadi (dostavshik Telegram'ga ulanmagan)" : "";
+      return edit((r.ok.length ? "✅ <b>Zakaz yuborildi</b>" : "⚠️ <b>Zakaz yuborilmadi</b>") + " · " + esc(r.name) + " · " + no + "-postavka" + (r.ok.length ? "\n📤 " + r.ok.map(esc).join(", ") : "") + (r.already.length ? "\n(avval yuborilgan: " + r.already.map(esc).join(", ") + ")" : "") + (r.miss.length ? "\n⚠️ Yuborilmadi: " + r.miss.map(esc).join(", ") : "") + (dl ? "\n" + dl : "") + "\nKim: " + esc(me.name));
+    } catch (e) { return edit("⚠️ Yuborilmadi: " + esc(String(e.message || e)).slice(0, 300)); }
+  }
+  // ответ поставщика текстом (на заказ — reply, или в течение суток после заказа) → группа расходов + тому, кто заказал
+  async function zkReply(msg, z, supId) {
+    const text = String(msg.text || msg.caption || "").trim();
+    if (!text || !z.exp) return;
+    const chat = String(msg.chat.id), rid = msg.reply_to_message && msg.reply_to_message.message_id;
+    const rows = (await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=id,lines")).filter((r) => r.lines && String(r.lines.chat) === chat && r.lines.msg);
+    let ord = rid ? rows.find((r) => Number(r.lines.msg) === Number(rid)) : null;
+    if (!ord && !rid) ord = rows.find((r) => Date.parse(r.lines.at || 0) > now().getTime() - 864e5) || null;
+    if (!ord) return;
+    const L = ord.lines;
+    const cap = "💬 <b>" + esc(String(L.supName || "Postavshik").toLocaleUpperCase("ru")) + "</b> javobi\n🏠 <b>" + esc(L.name || "—") + "</b> · " + L.batch + "-postavka\n👤 " + esc(nameOf(msg.from)) + ":\n«" + esc(cut(text, 3000)) + "»";
+    try { const r = await send(z.exp, cap); await grpSelf(z.exp, r && r.message_id, cap, "text", ""); } catch (e) { console.error("zk reply:", e && e.message); }
+    if (L.byTg) { try { await send(L.byTg, cap); } catch (e) {} }
+    try { await db.update("requests", "id=eq." + ord.id, { lines: { ...L, replies: (Number(L.replies) || 0) + 1, lastReply: now().toISOString() } }); } catch (e) {}
+  }
   const ZK_HELLO = "📦 <b>Thermo postavka</b>\n\nPostavshik guruhga tashlagan nakladnoy rasxodlar guruhiga obyekt nomi bilan boradi. Har bir nakladnoy avval sizga shu yerda keladi: obyektni tasdiqlang yoki tanlang — keyin rasxodlar guruhiga yuboraman.\nPrayslarni eslab qolaman: <b>prayslar</b> deb yozing.";
   async function onZakazMessage(msg) {
     const chat = msg.chat || {};
@@ -1135,9 +1273,11 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (msg.migrate_to_chat_id) return;
     if (!z.groups.some((g) => String(g.id) === String(chat.id) && g.title === (chat.title || ""))) await zkPending(z, chat);
     const sup = z.sup[String(chat.id)];
-    if (!sup || !(msg.photo || msg.document)) return;
+    if (!sup) return;
     // накладную/заказ написал наш сотрудник (Jamoliddin и др., аккаунт привязан к боту) — это не документ поставщика: не разбираем и никому не шлём
-    if (msg.from && (await whoAmI(msg.from.id))) return;
+    const staff = !!(msg.from && (await whoAmI(msg.from.id)));
+    if (!(msg.photo || msg.document)) return staff || !msg.text ? undefined : zkReply(msg, z, sup);
+    if (staff) return;
     return zkDoc(msg, z, sup);
   }
   // ---------- отдельный бот смет ----------
@@ -1177,10 +1317,38 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     return smetaFromText(msg, me, text.replace(/^\/smeta(?:@\w+)?\s*/i, "") || text);
   }
 
+  const looksList = (t) => String(t).split(/\n/).filter((x) => x.trim()).length >= 2 || (/\d/.test(t) && String(t).length >= 8);
+  async function unifiedPrivate(msg) {
+    const text = String(msg.text || "").trim();
+    if (!text) return false;
+    const me = await whoAmI(msg.from && msg.from.id);
+    if (!me) return false;
+    const rq = msg.reply_to_message, rt = rq && rq.from && rq.from.is_bot ? String(rq.text || rq.caption || "") : "";
+    if (/^\/?(prays|prayslar|praislar|прайс|прайсы)$/i.test(text)) {
+      if (!zkCanPrice(me)) { await send(msg.chat.id, "🔒 Bu bo'lim sizga ochilmagan."); return true; }
+      const v = zkPriceListView(await zkPriceRows());
+      await send(msg.chat.id, v.text, { reply_markup: v.reply_markup }); return true;
+    }
+    if (rt.startsWith("✍️") && !text.startsWith("/")) { const w = await zkManual(me, text); if (w) return true; }
+    if (isTeach(text) && !text.startsWith("/")) { await teachRule(msg, me, text); return true; }
+    // usta ro'yxati (forward qilingan) — darhol smeta: tovarlar bazadan, postavshik — eslab qolinganidan
+    const fwd = msg.forward_origin || msg.forward_from || msg.forward_sender_name || msg.forward_from_chat;
+    if (fwd && !text.startsWith("/") && canAsk(me.acc, "smeta") && looksList(text)) { await smetaFromText(msg, me, text); return true; }
+    return false;
+  }
   async function onMessage(msg) {
     if (smeta) return onSmetaMessage(msg);
     if (zakaz) return onZakazMessage(msg);
     const chat = msg.chat || {};
+    if (unified) {
+      if (chat.type === "group" || chat.type === "supergroup") {
+        const z = await zkCfg();
+        if (z.sup[String(chat.id)]) return onZakazMessage(msg);
+        if (!msg.migrate_to_chat_id && String(chat.id) !== z.exp && !isAllowed(await cfg(), chat.id) && !z.groups.some((g) => String(g.id) === String(chat.id) && g.title === (chat.title || ""))) await zkPending(z, chat);
+      } else if (chat.type === "private" && !(msg.from && msg.from.is_bot)) {
+        if (await unifiedPrivate(msg)) return;
+      }
+    }
     // личный чат: голосовые — распознаём; фото / PDF — только с подписью «/smeta», «/nakladnoy» (или ответом на вопрос бота)
     if (chat.type === "private" && !(msg.from && msg.from.is_bot)) {
       if (msg.voice || msg.audio || msg.video_note) { const me = await whoAmI(msg.from && msg.from.id); return me ? onVoice(msg, me) : send(chat.id, LOCKED); }
@@ -1484,7 +1652,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       else if (cmd.name === "q") { if (!cmd.arg) return ask(chatId, PROMPTS.find((x) => x.name === "q")); const v = await search(cmd.arg, acc); return send(chatId, cut(v.text, 4000), { reply_to_message_id: msg.message_id, ...(v.reply_markup ? { reply_markup: v.reply_markup } : {}) }); }
       else if (cmd.name === "hafta" || cmd.name === "oy") text = await period(cmd.name, acc);
       else if (cmd.name === "kurs") text = await kurs(cmd.arg, me);
-      else if (!smeta && ["smeta", "qoida", "eslab"].includes(cmd.name)) text = "📋 Smeta, qoidalar va postavshik xotirasi — alohida botda: " + SMETA_BOT;
+      else if (!SM && ["smeta", "qoida", "eslab"].includes(cmd.name)) text = "📋 Smeta, qoidalar va postavshik xotirasi — alohida botda: " + SMETA_BOT;
       else if (cmd.name === "smeta") {
         if (!cmd.arg) return send(chatId, SMETA_MARK + " ro'yxatni yuboring — matn, rasm yoki PDF.\nPostavshikni yozsangiz, o'shandan hisoblayman (masalan: <i>Water Pro dan</i>).", { reply_markup: { force_reply: true, input_field_placeholder: "truba PPR 20 — 50 m, kran 1/2 — 10 ta…" } });
         return smetaFromText(msg, me, cmd.arg);
@@ -1807,14 +1975,15 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     add("narx", "compare_prices", "Narxlarni solishtirish (40 tagacha tovar): nomi, brend, o'lcham, postavshik, narx, skladda. analogs=true — shu tovarning boshqa postavshiklardagi o'xshashlari.", { query: S, analogs: { type: "boolean" } }, ["query"]);
     add("sklad", "warehouse_stock", "Sklad Thermo'da bor tovarlar va qoldiq.", { query: S }, ["query"]);
     add("dostavka", "deliveries", "Yetkazilmagan tovarlari bor obyektlar va ular.");
+    if (ZKON) add("obyekt", "propose_supplier_order", "Obyekt postavkasini postavshiklarga zakaz qilish: har bir postavshikka o'z tovarlari o'z Telegram guruhiga ketadi, dostavka listi dostavshikka boradi. Foydalanuvchiga kartochka yuboriladi, ✅ bosilgandan keyin yuboriladi. batch_no — postavka raqami (bo'sh — oxirgisi).", { object_id: { type: "string" }, batch_no: { type: "integer" } }, ["object_id"]);
     add("dostavka", "propose_delivered", "Obyekt tovarlarini «yetkazildi» deb belgilash: tasdiqlash kartochkasi yuboriladi. batch_no — postavka raqami (bo'sh — hammasi).", { object_id: S, batch_no: { type: "integer" } }, ["object_id"]);
-    if (smeta) add("smeta", "make_estimate", "Tovarlar ro'yxatidan smeta: bazadagi tovarlarga moslab narx va jami summa; dasturga import qilinadigan Excel ham yuboriladi. suppliers — qaysi postavshik(lar)dan, foydalanuvchi aytgan tartibda (ixtiyoriy).", { items: { type: "array", items: { type: "object", properties: { name: S, qty: { type: "number" }, unit: S, code: S }, required: ["name"] } }, suppliers: S }, ["items"]);
+    if (SM) add("smeta", "make_estimate", "Tovarlar ro'yxatidan smeta: bazadagi tovarlarga moslab narx va jami summa; dasturga import qilinadigan Excel ham yuboriladi. suppliers — qaysi postavshik(lar)dan, foydalanuvchi aytgan tartibda (ixtiyoriy).", { items: { type: "array", items: { type: "object", properties: { name: S, qty: { type: "number" }, unit: S, code: S }, required: ["name"] } }, suppliers: S }, ["items"]);
     add(null, "group_messages", "Botlar guruhlariga yozilgan/tashlangan HAMMA narsa (xabarlar, rasm, fayl, nakladnoy, ovozli) — bot ularni eslab qoladi. Kim, qachon, qaysi guruhda nima yozgani/tashlagani so'ralsa shuni ishlating. query — so'zlar (hammasi bo'lishi kerak; nom, tovar, summa, № …); group — guruh nomidan bo'lak; from — kim yozgani; from/to sanalar — YYYY-MM-DD; kind — photo|document|voice|text. Hech narsa topilmasa so'zni boshqa yozuvda (lotin/kirill, qisqaroq) yana qidiring.", { query: S, group: S, from_name: S, from: { type: "string", description: "YYYY-MM-DD" }, to: { type: "string", description: "YYYY-MM-DD" }, kind: S, limit: { type: "integer", description: "1–60, odatda 30" } });
     add(null, "save_note", "Foydalanuvchining eslab qolinadigan gapini dasturdagi «Заметки»ga saqlash (savol bo'lmasa).", { title: S, text: S }, ["text"]);
     add(null, "set_reminder", "Belgilangan vaqtda Telegram'da eslatma yuborish.", { at: { type: "string", description: "ISO vaqt, Toshkent: 2026-11-02T15:00:00+05:00" }, text: S }, ["at", "text"]);
     return T;
   }
-  const TOOL_NEED = { kassa: "kassa", day_flow: "bugun", period: "hafta", compare_months: "hafta", top_expenses: "hafta", rate: "kurs", client_debts: "qarz", supplier_debts: "postavshik", find_objects: "obyekt", object_details: "obyekt", object_profit: "obyekt", client_facts: "obyekt", propose_client_payment: "obyekt", product_prices: "narx", compare_prices: "narx", warehouse_stock: "sklad", deliveries: "dostavka", propose_delivered: "dostavka", make_estimate: "smeta", unentered_expenses: "tekshir" };
+  const TOOL_NEED = { kassa: "kassa", day_flow: "bugun", period: "hafta", compare_months: "hafta", top_expenses: "hafta", rate: "kurs", client_debts: "qarz", supplier_debts: "postavshik", find_objects: "obyekt", object_details: "obyekt", object_profit: "obyekt", client_facts: "obyekt", propose_client_payment: "obyekt", product_prices: "narx", compare_prices: "narx", warehouse_stock: "sklad", deliveries: "dostavka", propose_delivered: "dostavka", propose_supplier_order: "obyekt", make_estimate: "smeta", unentered_expenses: "tekshir" };
   async function aiRun(name, a, me, msg, m) {
     const acc = me.acc, d0 = tzDate(now());
     const day = /^\d{4}-\d{2}-\d{2}$/.test(String(a.day || "")) ? a.day : d0;
@@ -1856,6 +2025,16 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       return list.length ? list.slice(0, 10).map((o) => "id " + o.id + "\n" + untag(delivCard(o, data).text)).join("\n\n") : "Hammasi yetkazilgan.";
     }
     if (name === "propose_delivered") return proposeDeliv(msg.chat.id, me, a);
+    if (name === "propose_supplier_order") {
+      if (!ZKON || !canOrder(me, await zkCfg())) return "Zakaz yuborish bu foydalanuvchiga ruxsat etilmagan.";
+      const o = /^[0-9a-f-]{36}$/i.test(String(a.object_id || "")) ? (await db.select("objects", "id=eq." + a.object_id + "&select=*"))[0] : null;
+      if (!o) return "Obyekt topilmadi — avval find_objects bilan id ni top.";
+      const bs = C.objBatches(o); const no = Number(a.batch_no) || (bs.length ? Math.max(...bs.map((b) => b.no)) : 0);
+      if (!no) return "Bu obyektda postavka yo'q.";
+      const v = await ordView(o.id, no, me);
+      await send(msg.chat.id, v.text, v.reply_markup ? { reply_markup: v.reply_markup } : {});
+      return "Zakaz kartochkasi yuborildi (" + (o.name || "") + ", " + no + "-postavka). Foydalanuvchi ✅ bosishi kerak.";
+    }
     if (name === "unentered_expenses") {
       const from = /^\d{4}-\d{2}-\d{2}$/.test(String(a.from || "")) ? a.from : addDays(d0, -30);
       const r = await reconcile(msg.chat.id, me, from, null);
@@ -2003,7 +2182,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (rt.startsWith("💳 To'lov qo'shish")) return payReply(msg, rq, me);
     if (rt.startsWith(OBJ_PICK_MARK)) return actObjSearch(msg, rq, me);
     if (rt.startsWith(NEWOBJ_MARK)) return actNewObj(msg, rq, me);
-    if (rt.startsWith(SMETA_MARK)) return smeta ? smetaFromText(msg, me, msg.text, opts.meter) : send(msg.chat.id, "📋 Smeta — alohida botda: " + SMETA_BOT);
+    if (rt.startsWith(SMETA_MARK)) return SM ? smetaFromText(msg, me, msg.text, opts.meter) : send(msg.chat.id, "📋 Smeta — alohida botda: " + SMETA_BOT);
     if (rt.startsWith(NAK_MARK)) return send(msg.chat.id, "🧾 Nakladnoyning rasmini yoki PDF faylini yuboring (shu xabarga javob qilib).");
     const pr = fromBot ? PROMPTS.find((x) => rt.startsWith(x.mark)) : null;
     if (pr) return runCommand(msg.chat.id, msg, { name: pr.name, arg: msg.text }, me);
@@ -2060,7 +2239,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   async function onDoc(msg, me, kind) {
     if (kind === "auto" && msg.document && !mediaSource(msg)) return; // Excel, Word и т. п. без подписи — не читаем
     const chatId = msg.chat.id;
-    if (!smeta && kind === "smeta") return send(chatId, "📋 Smeta — alohida botda: " + SMETA_BOT + " (rasmni o'sha botga yuboring).");
+    if (!SM && kind === "smeta") return send(chatId, "📋 Smeta — alohida botda: " + SMETA_BOT + " (rasmni o'sha botga yuboring).");
     if (kind === "auto" ? !canAsk(me.acc, "smeta") && !canNak(me.acc) : kind === "smeta" ? !canAsk(me.acc, "smeta") : !canNak(me.acc)) return send(chatId, "🔒 Bu bo'lim sizga ochilmagan.");
     if (!(ai || (reader && kind === "smeta")) || !file) return send(chatId, "⚠️ Rasm va PDF'ni o'qish uchun AI ulanmagan.");
     if (!(reader && kind === "smeta")) { const st = await aiState(); if (!st.ok) return send(chatId, LIMIT_MSG(st)); }
@@ -2079,7 +2258,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
         const j = await ai.json({ system: "Look at the image/PDF. Is it a supplier invoice (накладная, счёт-фактура, hisob-faktura: a seller's document with prices and totals) — \"invoice\"; a list of goods/materials to price (request, list, estimate, handwritten list) — \"list\"; or something else — \"other\". Reply with JSON only: {\"type\":\"invoice\"|\"list\"|\"other\"}", content: [block, { type: "text", text: cap || "?" }], maxTokens: 300, meter: m.fn });
         const t = j && j.type;
         kind = t === "invoice" && canNak(me.acc) ? "nak" : t === "list" && canAsk(me.acc, "smeta") ? "smeta" : t === "invoice" && canAsk(me.acc, "smeta") ? "smeta" : t === "list" && canNak(me.acc) ? "nak" : null;
-        if (!smeta && kind === "smeta") return send(chatId, t === "list" ? "📋 Bu tovarlar ro'yxati — smeta uchun rasmni " + SMETA_BOT + " ga yuboring." : "Rasmda nakladnoy topilmadi.", { reply_to_message_id: msg.message_id });
+        if (!SM && kind === "smeta") return send(chatId, t === "list" ? "📋 Bu tovarlar ro'yxati — smeta uchun rasmni " + SMETA_BOT + " ga yuboring." : "Rasmda nakladnoy topilmadi.", { reply_to_message_id: msg.message_id });
         if (!kind) return send(chatId, "Rasmda tovarlar ro'yxati yoki nakladnoy topilmadi.\nSmeta uchun rasm ostiga <code>/smeta</code>, nakladnoy uchun <code>/nakladnoy</code> deb yozing.", { reply_to_message_id: msg.message_id });
       }
       if (kind === "smeta") {
@@ -2476,7 +2655,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       }
       if (kind === "items") {
         const r = await itemsToObject(d, me);
-        await edit("✅ <b>" + esc(r.name) + "</b> — " + (r.isNew ? "yangi obyekt yaratildi (qoralama), " : "") + r.no + "-postavka: " + r.n + " poz. · " + usd(r.sale) + "\nKiritdi: " + esc(me.name), { inline_keyboard: [[{ text: "⬅️ Obyektga", callback_data: "o:" + r.id }]] });
+        const zo = ZKON && canOrder(me, await zkCfg()) ? [[{ text: "📤 Postavshiklarga zakaz", callback_data: "wz:" + r.id + ":" + r.no }]] : [];
+        await edit("✅ <b>" + esc(r.name) + "</b> — " + (r.isNew ? "yangi obyekt yaratildi (qoralama), " : "") + r.no + "-postavka: " + r.n + " poz. · " + usd(r.sale) + "\nKiritdi: " + esc(me.name), { inline_keyboard: [...zo, [{ text: "⬅️ Obyektga", callback_data: "o:" + r.id }]] });
         return ans("Kiritildi");
       }
       return ans();
@@ -2497,7 +2677,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
         try { const m = await tg("getChatMember", { chat_id: g.id, user_id: Number(me.tg) }); if (m && ["creator", "administrator", "member", "restricted"].includes(m.status)) mine.push(String(g.id)); } catch (e) {}
       }
       if (!mine.length) return "Siz bot guruhlarining a'zosi emassiz — ko'rsatadigan xabar yo'q.";
-      f.push("bot=eq.tg", "chat_id=in.(" + mine.join(",") + ")");
+      f.push(...(unified ? [] : ["bot=eq.tg"]), "chat_id=in.(" + mine.join(",") + ")");
     }
     const clean = (w) => String(w || "").replace(/[(),.*:"'\\%]+/g, " ").trim();
     const day = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || "")) ? d : "");
@@ -2866,7 +3046,26 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       if (upd && upd.te_cron) return smeta ? undefined : zakaz ? zkTick() : tick();
       if (!smeta && upd && (upd.message || upd.edited_message)) { try { await grpLog(upd.message || upd.edited_message, !upd.message); } catch (e) { console.error("grp log:", e && e.message); } }
       if (upd && upd.edited_message && !upd.message) return;
-      if (upd && upd.te_recaption) return zakaz ? zkRecaption() : undefined;
+      if (upd && upd.te_recaption) return ZKON ? zkRecaption() : undefined;
+      if (unified) {
+        if (!menuDone) { menuDone = true; try { await setupMenu(tg); await saveBotName(); await zkSaveName(); } catch (e) { menuDone = false; } }
+        if (upd.callback_query) {
+          const cq = upd.callback_query, d = String(cq.data || ""), m = cq.message || {}, chat = m.chat || {};
+          const ans = (text, alert) => tg("answerCallbackQuery", { callback_query_id: cq.id, text: text || "", show_alert: !!alert }).catch(() => {});
+          if (/^z[a-z]:/.test(d)) return zkCallback(cq, ans);
+          if (/^w[a-z]:/.test(d)) return ordCallback(cq, ans, (text, reply_markup) => tg("editMessageText", { chat_id: chat.id, message_id: m.message_id, text, parse_mode: "HTML", disable_web_page_preview: true, ...(reply_markup ? { reply_markup } : {}) }));
+          return onCallback(cq);
+        }
+        if (upd.message) return onMessage(upd.message);
+        if (upd.my_chat_member) {
+          const ch = upd.my_chat_member.chat || {}, st = upd.my_chat_member.new_chat_member && upd.my_chat_member.new_chat_member.status;
+          if (ch.type === "group" || ch.type === "supergroup") {
+            if (st === "member" || st === "administrator") { const z = await zkCfg(); await zkPending(z, ch); const cf = await cfg(); if (!isAllowed(cf, ch.id) && !z.sup[String(ch.id)]) await addPending(cf, ch); }
+            else if (st === "left" || st === "kicked") await zkGone(await zkCfg(), ch);
+          }
+        }
+        return;
+      }
       if (zakaz) {
         if (!menuDone) { menuDone = true; try { for (const scope of [{ type: "default" }, { type: "all_group_chats" }, { type: "all_private_chats" }]) await tg("deleteMyCommands", { scope }); await zkSaveName(); } catch (e) { menuDone = false; } }
         if (upd.callback_query) return /^z[a-z]:/.test(String(upd.callback_query.data || "")) ? zkCallback(upd.callback_query, (text, alert) => tg("answerCallbackQuery", { callback_query_id: upd.callback_query.id, text: text || "", show_alert: !!alert }).catch(() => {})) : undefined;

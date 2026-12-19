@@ -45,6 +45,11 @@ async function download(fileId) {
   if (!r.ok) throw new Error("download " + r.status);
   return { bytes: new Uint8Array(await r.arrayBuffer()), path: f.file_path };
 }
+
+// бот переехал (19.12.2026): всё — в едином боте @thermo_postavka_bot (функция «zakaz»). Здесь — только ответ «переехал»
+// и старые кнопки (уже отправленные карточки дорабатывают). Вернуть старую работу — MOVED_TO = "".
+const MOVED_TO = "thermo_postavka_bot";
+const movedMsg = (chat) => tg("sendMessage", { chat_id: chat, parse_mode: "HTML", text: "🤖 <b>Endi hamma ish bitta botda:</b> @" + MOVED_TO + "\nKassa, savollar, smeta, postavshiklarga zakaz — hammasi o'sha yerda. Shu botga yozing 👇", reply_markup: { inline_keyboard: [[{ text: "➡️ @" + MOVED_TO, url: "https://t.me/" + MOVED_TO }]] } });
 let bot = null;
 const getBot = () => bot || (bot = makeBot({ db: makeRest({ url: URL_, anon: ANON, login: LOGIN, password: PASS }), tg, upload, ai: AI, file: download, voice: VOICE, memKey: TOKEN }));
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -54,7 +59,7 @@ let lastTick = 0;
 Deno.serve(async (req) => {
   const qs = new URL(req.url).searchParams;
   if (qs.get("tick") === "1") {
-    if (TOKEN && Date.now() - lastTick > 30e3) { lastTick = Date.now(); try { await getBot().handle({ te_cron: 1 }); } catch (e) { console.error("tg tick:", e && e.message); } }
+    if (!MOVED_TO && TOKEN && Date.now() - lastTick > 30e3) { lastTick = Date.now(); try { await getBot().handle({ te_cron: 1 }); } catch (e) { console.error("tg tick:", e && e.message); } }
     if (TOKEN && env("ZAKAZ_BOT_TOKEN")) { const zt = env("ZAKAZ_BOT_TOKEN").replace(/\s+/g, "").replace(/^["'`]+|["'`]+$/g, "").replace(/^bot(?=\d)/i, ""); try { await fetch(env("SUPABASE_URL") + "/functions/v1/zakaz", { method: "POST", headers: { "Content-Type": "application/json", "x-telegram-bot-api-secret-token": createHash("sha256").update("thermo-zakaz:" + zt).digest("hex").slice(0, 48) }, body: "{\"te_cron\":1}" }); } catch (e) {} }
     return json(200, { ok: true });
   }
@@ -77,6 +82,11 @@ Deno.serve(async (req) => {
   if (upd && upd.te_cron && env("ZAKAZ_BOT_TOKEN")) {
     const zt = env("ZAKAZ_BOT_TOKEN").replace(/\s+/g, "").replace(/^["'`]+|["'`]+$/g, "").replace(/^bot(?=\d)/i, "");
     try { await fetch(env("SUPABASE_URL") + "/functions/v1/zakaz", { method: "POST", headers: { "Content-Type": "application/json", "x-telegram-bot-api-secret-token": createHash("sha256").update("thermo-zakaz:" + zt).digest("hex").slice(0, 48) }, body: "{\"te_cron\":1}" }); } catch (e) { console.error("tg→zakaz:", e && e.message); }
+  }
+  if (upd && MOVED_TO) {
+    // расписание — только в едином боте (выше уже разбудили «zakaz»); новые сообщения — «переехал»; старые кнопки — как раньше
+    if (upd.te_cron || upd.my_chat_member || upd.edited_message) return json(200, { ok: true });
+    if (upd.message) { const ch = upd.message.chat || {}; if (ch.type === "private" && !(upd.message.from && upd.message.from.is_bot)) { try { await movedMsg(ch.id); } catch (e) {} } return json(200, { ok: true }); }
   }
   if (upd) {
     try { await getBot().handle(upd); }
