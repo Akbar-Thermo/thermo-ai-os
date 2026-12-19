@@ -15025,10 +15025,10 @@ function AdminTab({ data, reload, toast, currentUser, isBoss = true, seen = {}, 
 }
 /* Раздел «Боты» (Управление): сверху — все боты плитками (работает / ошибки / остановлен, «Подключить», «Остановить»,
    обновляется сам раз в минуту), ниже — настройки одного выбранного бота (кто пользуется, группы и т.п.). */
-/* Декабрь 2026: один бот на всё — «Thermo bot» (@thermo_postavka_bot, функция «zakaz» в режиме unified):
+/* Декабрь 2026: один бот на всё — «Thermo Engineering_bot» (@thermo_postavka_bot, функция «zakaz» в режиме unified):
    касса, сметы, заказы поставщикам, накладные, доставка. Старые «tg» (касса) и «smeta» только отвечают «бот переехал». */
 const BOT_TABS = [
-  { id: "thermo", label: "Thermo bot", hint: "сотрудники, группы, заказы, отчёты" },
+  { id: "thermo", label: "Thermo Engineering_bot", hint: "сотрудники, группы, заказы, отчёты" },
   { id: "ostatka", label: "Бот остатка", hint: "кто может считать остаток" },
 ];
 const BOT_OLD_TAB = { tg: "thermo", zakaz: "thermo", smeta: "thermo" };
@@ -15070,7 +15070,7 @@ const BOT_STATE = {
 };
 const BOT_ACCESS = { zakaz: "касса, сметы, заказы поставщикам, накладные, доставка", ostatka: "кто может считать остаток" };
 // как показывать ботов из функции «bots»: единый бот — первым; старые — внизу, серыми, без кнопок
-const BOT_VIEW = { zakaz: { title: "Thermo bot", ord: 0 }, ostatka: { title: "Бот остатка", ord: 1 }, tg: { title: "Касса — старый бот", old: true, ord: 2 }, smeta: { title: "Сметы — старый бот", old: true, ord: 3 } };
+const BOT_VIEW = { zakaz: { title: "Thermo Engineering_bot", ord: 0 }, ostatka: { title: "Бот остатка", ord: 1 }, tg: { title: "Касса — старый бот", old: true, ord: 2 }, smeta: { title: "Сметы — старый бот", old: true, ord: 3 } };
 function BotsCard({ toast, onOpen = null }) {
   const [list, setList] = useState(null);
   const [err, setErr] = useState("");
@@ -15129,7 +15129,7 @@ function BotsCard({ toast, onOpen = null }) {
                 <div style={{ minWidth: 0, flex: 1 }}><b>{b.title}</b><div className="xs">{b.username ? <a href={"https://t.me/" + b.username} target="_blank" rel="noreferrer">@{b.username}</a> : <span className="mut">—</span>}</div></div>
                 <span className="bot-st" style={{ color: "var(--mut)" }}>↪ переехал</span>
               </div>
-              <div className="xs mut bot-info">Отвечает «пишите в Thermo bot»; старые кнопки ещё работают. Можно удалить в @BotFather.</div>
+              <div className="xs mut bot-info">Отвечает «пишите в Thermo Engineering_bot»; старые кнопки ещё работают. Можно удалить в @BotFather.</div>
             </div>
           );
           const [lbl, col] = BOT_STATE[b.state] || ["?", "var(--mut)"];
@@ -15229,7 +15229,7 @@ function OstatkaCard({ data, reload, toast }) {
     </div>
   );
 }
-/* «Thermo bot» — единый бот (@thermo_postavka_bot): сверху — что он делает и последние заказы/доставки,
+/* «Thermo Engineering_bot» — единый бот (@thermo_postavka_bot): сверху — что он делает и последние заказы/доставки,
    ниже — две карточки настроек: поставщики и заказы (te_zk), сотрудники/касса/отчёты (te_tg…). */
 const ZK_ORD_MODE = "te_zkord", ZK_TASK_MODE = "te_zktask";
 const THERMO_JOBS = [
@@ -15266,7 +15266,7 @@ function ThermoBotCard({ data, reload, toast, users = [], roles = [], uperms = {
         <div className="row" style={{ gap: 12, flexWrap: "nowrap", alignItems: "center" }}>
           <span className="tb-ic"><Ic n="bot" s={22} /></span>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <h3 style={{ margin: 0 }}>Thermo bot</h3>
+            <h3 style={{ margin: 0 }}>Thermo Engineering_bot</h3>
             <div className="xs mut">Один бот на всё: касса, сметы, заказы поставщикам, накладные, доставка</div>
           </div>
           {botName && <a className="btn xs" href={"https://t.me/" + botName} target="_blank" rel="noreferrer">@{botName}</a>}
