@@ -758,22 +758,27 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     return out;
   }
   // поставки этого поставщика в живых объектах: сначала по совпадению товаров, потом недоставленные и свежие
-  async function zkCands(supId, items) {
+  // объект ещё «Черновик» / «Согласован» / «Тендер» — тоже ищем (Jamol aka zakazni qoralama obyektdan ham beradi); отменённые и закрытые — нет
+  const zkObjOk = (o) => !!o && o.status !== "closed" && o.status !== "cancelled";
+  async function zkCands(supId, items, chatId = "") {
     const objs = await db.all("objects");
     const old = tzDate(new Date(now().getTime() - 45 * 864e5));
+    // заказы, отправленные в эту группу (ботом или сотрудником вручную), — такие поставки выше в списке
+    const ordered = new Set();
+    if (chatId) { try { (await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=lines")).forEach((r) => { const L = r.lines || {}; if (L.obj && String(L.chat) === String(chatId)) ordered.add(L.obj + ":" + L.batch); }); } catch (e) {} }
     const out = [];
     for (const o of objs) {
-      if (!C.isLive(o) || o.status === "closed") continue;
+      if (!zkObjOk(o)) continue;
       for (const b of C.objBatches(o)) {
         const its = (b.items || []).filter((i) => i && !i.from_warehouse && (!supId || i.supplier_id === supId));
         if (!its.length) continue;
         const shipped = its.every((i) => C.isShipped(i)), d = String(b.date || "").slice(0, 10);
         if (shipped && d && d < old) continue;
         const hit = items.length ? items.filter((x) => its.some((y) => simil(x.name, y.name) >= 0.5)).length : 0;
-        out.push({ o, b, its, s: items.length ? hit / Math.max(items.length, its.length, 1) : 0, shipped: shipped ? 1 : 0, d });
+        out.push({ o, b, its, s: items.length ? hit / Math.max(items.length, its.length, 1) : 0, shipped: shipped ? 1 : 0, d, ord: ordered.has(o.id + ":" + b.no) ? 1 : 0 });
       }
     }
-    out.sort((a, b) => b.s - a.s || a.shipped - b.shipped || b.d.localeCompare(a.d));
+    out.sort((a, b) => (b.s + b.ord * 0.3) - (a.s + a.ord * 0.3) || b.ord - a.ord || a.shipped - b.shipped || b.d.localeCompare(a.d));
     return out;
   }
   async function zkInvoice(msg, z, supId, inv) {
@@ -783,22 +788,22 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const cur = curOf(inv && inv.currency, raw.map((i) => i.price));
     const rate = cur === "uzs" ? await rateAt(tzDate(now())) : 0;
     const items = raw.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit, price: i.price, cost: cur === "uzs" ? (rate >= 1000 ? C.round2(i.price / rate) : 0) : C.round2(i.price) }));
-    const all = await zkCands(supId, items);
+    const all = await zkCands(supId, items, chatId);
     const b0 = all[0], b1 = all[1];
     const sure = !!b0 && items.length > 0 && ((b0.s >= 0.5 && (!b1 || b1.s < b0.s * 0.7)) || (all.length === 1 && b0.s >= 0.3));
     // в группу расходов — только после подтверждения выбирающего («Объект выбирает»): уверенный вариант бота — первым, с ✅
     const L = { kind: "inv", sup: supId || null, supName: (sups.find((s) => s.id === supId) || {}).name || (inv && inv.supplier) || "", chat: chatId, msg: msg.message_id,
-      obj: null, name: "", batch: null, diff: [], guess: sure ? 0 : -1,
-      cands: all.slice(0, 6).map((c) => ({ obj: c.o.id, name: c.o.name || "", batch: c.b.no })),
+      obj: null, name: "", batch: null, diff: [], guess: sure || (all[0] && all[0].ord && all.filter((c) => c.ord).length === 1) ? 0 : -1,
+      cands: all.slice(0, 6).map((c) => ({ obj: c.o.id, name: c.o.name || "", batch: c.b.no, draft: !C.isLive(c.o) })),
       items, cur, rate, total: numv(inv && inv.total), number: String((inv && inv.number) || "").slice(0, 40), date: (inv && inv.date) || "", at: now().toISOString() };
     // накладная на наш заказ (ответ на сообщение заказа или уверенная догадка совпала с отправленным заказом) — объект известен
-    const ords = (await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=id,lines")).filter((r) => r.lines && String(r.lines.chat) === chatId && r.lines.msg);
+    const ords = (await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=id,lines")).filter((r) => r.lines && String(r.lines.chat) === chatId && r.lines.msg && r.lines.obj);
     const rid = msg.reply_to_message && msg.reply_to_message.message_id;
     const g0 = sure ? L.cands[0] : null;
     const ord = (rid && ords.find((r) => Number(r.lines.msg) === Number(rid))) || (g0 && ords.find((r) => r.lines.obj === g0.obj && Number(r.lines.batch) === Number(g0.batch))) || null;
     if (ord) {
       const O = ord.lines;
-      let L2 = { ...L, obj: O.obj, name: O.name || "", batch: O.batch, diff: zkDiff(O.items, items), by: "zakaz", ord: ord.id };
+      let L2 = { ...L, obj: O.obj, name: O.name || "", batch: O.batch, diff: zkDiff(O.items, items), by: "zakaz", ord: ord.id, ordBy: O.byTg || null };
       const row2 = (await db.insert("requests", { mode: ZK_INV, source: "config", lines: L2 }))[0];
       if (!row2) return;
       L2 = await zkPost(row2.id, L2, z);
@@ -937,7 +942,18 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const note = zkNoteText(L);
     await grpNote(L.chat, L.msg, note);
     await grpSelf(z.exp, L.expMsg, cap + "\n" + note, "document");
+    await zkIdleWarn(L);
     return L;
+  }
+  // накладная пришла на объект, который ещё «Черновик» / «Согласован» / «Тендер»: в программе долг поставщику не считается — напомнить
+  async function zkIdleWarn(L) {
+    if (!L.obj || L.kind === "ret") return;
+    let o = null;
+    try { o = (await db.select("objects", "id=eq." + L.obj + "&select=id,name,status"))[0]; } catch (e) { return; }
+    if (!o || C.isLive(o)) return;
+    const to = [...new Set([...(L.pm || []).map((p) => String(p.tg)), ...(L.ordBy ? [String(L.ordBy)] : [])])];
+    const t = "⚠️ <b>" + esc(o.name || "") + "</b> hali «" + esc(C.stById(o.status || "draft").label) + "» holatida.\n" + esc(L.supName || "Postavshik") + " nakladnoyi keldi — postavshik qarzi dasturda hisoblanishi uchun obyekt statusini «В процессе» (yoki keyingisi)ga o'tkazing.";
+    for (const tgId of to) { try { await send(tgId, t, { reply_markup: { inline_keyboard: [[{ text: "🏠 Obyektni ochish", url: OBJ_URL + o.id }]] } }); } catch (e) {} }
   }
   // каждая накладная: сначала карточка в личный чат тем, кто выбирает объект (не в группу); в расходы — после их ответа
   async function zkAsk(id, L, z) {
@@ -949,7 +965,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const ret = L.kind === "ret";
     const cap = ret ? zkRetAskText(L, tot, g) : cut("🧾 <b>Nakladnoy</b> · " + esc(L.supName || "?") + (L.number ? " · №" + esc(L.number) : "") + (tot ? " · " + (L.cur === "uzs" ? sum(tot) : usd(tot)) : "") +
       (g ? "\nBot taxmini: 🏠 <b>" + esc(g.name) + "</b> · " + g.batch + "-postavka" : "") + "\n" + ((L.cands || []).length ? "Qaysi obyekt? Tanlang — keyin rasxodlar guruhiga yuboraman." : "Bu postavshikdan ochiq postavka topilmadi."), 1000);
-    const kb = { inline_keyboard: [...(L.cands || []).map((c, i) => [{ text: cut((i === L.guess ? "✅ " : ret ? "↩️ " : "🏠 ") + c.name + (ret ? " · " + dt(c.date) + " · " + usd(c.sum) : " · " + c.batch + "-postavka"), 60), callback_data: "zo:" + id + ":" + i }]),
+    const kb = { inline_keyboard: [...(L.cands || []).map((c, i) => [{ text: cut((i === L.guess ? "✅ " : ret ? "↩️ " : c.draft ? "📝 " : "🏠 ") + c.name + (ret ? " · " + dt(c.date) + " · " + usd(c.sum) : " · " + c.batch + "-postavka" + (c.draft ? " (qoralama)" : "")), 60), callback_data: "zo:" + id + ":" + i }]),
       [{ text: "✍️ Qo'lda kiritish", callback_data: "zm:" + id }],
       [{ text: ret ? "📤 Solishtirmasdan yuborish" : "📤 Obyektsiz yuborish", callback_data: "zu:" + id }, { text: "❌ Kerak emas", callback_data: "zn:" + id }]] };
     const pm = [];
@@ -1062,6 +1078,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (act === "zr" || act === "zs" || act === "zx" || act === "zi") return zkDropKb(cq, ans, act === "zr" ? "" : "Bu tugma endi ishlamaydi");
     const me = await whoAmI(cq.from && cq.from.id);
     if (!me) return ans("Akkauntingiz ulanmagan (Thermo bot orqali ulang)", true);
+    if (act === "zy") return zkStaffPick(cq, ans, me, id, n2);
     if (act === "zl" || act === "zk" || act === "zw" || act === "zb") return zkPriceCb(act, id, n2, cq, ans, me);
     if (act !== "zo" && act !== "zn" && act !== "zu" && act !== "zm") return ans();
     if (!/^[0-9a-f-]{36}$/i.test(id || "")) return ans();
@@ -1239,12 +1256,45 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       return edit((r.ok.length ? "✅ <b>Zakaz yuborildi</b>" : "⚠️ <b>Zakaz yuborilmadi</b>") + " · " + esc(r.name) + " · " + no + "-postavka" + (r.ok.length ? "\n📤 " + r.ok.map(esc).join(", ") : "") + (r.already.length ? "\n(avval yuborilgan: " + r.already.map(esc).join(", ") + ")" : "") + (r.miss.length ? "\n⚠️ Yuborilmadi: " + r.miss.map(esc).join(", ") : "") + (dl ? "\n" + dl : "") + "\nKim: " + esc(me.name));
     } catch (e) { return edit("⚠️ Yuborilmadi: " + esc(String(e.message || e)).slice(0, 300)); }
   }
+  // ---------- заказ, который сотрудник написал в группу поставщика сам (текстом или подписью к файлу) ----------
+  // похоже на список товаров → ищем поставку этого поставщика (и черновики): ясно — запоминаем молча; не ясно — спрашиваем автора в личке
+  async function zkStaffOrder(msg, z, supId, me) {
+    const text = String(msg.text || msg.caption || "").trim();
+    if (!text || text.startsWith("/") || !looksList(text)) return;
+    const items = parseList(text).filter((i) => /\p{L}{2,}/u.test(i.name)).slice(0, 150);
+    if (!items.length) return;
+    const chat = String(msg.chat.id);
+    const all = (await zkCands(supId, items, "")).filter((c) => c.s >= 0.3);
+    if (!all.length) return; // на заказ не похоже (или такой поставки нет) — молчим
+    const b0 = all[0], b1 = all[1];
+    const sure = b0.s >= 0.5 && (!b1 || b1.s < b0.s * 0.7);
+    const sups = await db.all("suppliers", "", "id,name");
+    const lines = { obj: sure ? b0.o.id : null, name: sure ? b0.o.name || "" : "", batch: sure ? b0.b.no : null, sup: supId, supName: (sups.find((x) => x.id === supId) || {}).name || "", chat, msg: msg.message_id,
+      items: items.map((i) => ({ name: i.name, qty: i.qty, unit: i.unit || "" })), at: now().toISOString(), by: me.name, byTg: String(me.tg), manual: true,
+      cands: sure ? [] : all.slice(0, 5).map((c) => ({ obj: c.o.id, name: c.o.name || "", batch: c.b.no, draft: !C.isLive(c.o) })) };
+    const row = (await db.insert("requests", { mode: ZK_ORD, source: "config", lines }))[0];
+    if (sure || !row) return;
+    const kb = [...lines.cands.map((c, i) => [{ text: cut((c.draft ? "📝 " : "🏠 ") + c.name + " · " + c.batch + "-postavka" + (c.draft ? " (qoralama)" : ""), 60), callback_data: "zy:" + row.id + ":" + i }]), [{ text: "❌ Bu zakaz emas", callback_data: "zy:" + row.id + ":x" }]];
+    try { await send(me.tg, "🛒 Siz <b>" + esc(lines.supName || "postavshik") + "</b> guruhiga zakaz yozdingiz (" + items.length + " poz.).\nQaysi obyekt uchun? Tanlasangiz, postavshik nakladnoyi kelganda bot uni shu obyektga o'zi bog'laydi.", { reply_markup: { inline_keyboard: kb } }); } catch (e) { /* человек ещё не открыл бота */ }
+  }
+  async function zkStaffPick(cq, ans, me, id, n2) {
+    const row = /^[0-9a-f-]{36}$/i.test(id || "") ? (await db.select("requests", "id=eq." + id + "&mode=eq." + ZK_ORD + "&select=id,lines"))[0] : null;
+    const m = cq.message || {};
+    const done = (t) => tg("editMessageText", { chat_id: m.chat.id, message_id: m.message_id, text: t, parse_mode: "HTML", reply_markup: { inline_keyboard: [] } }).catch(() => {});
+    if (!row) { await done("⌛️ Topilmadi."); return ans(); }
+    if (n2 === "x") { await db.del("requests", "id=eq." + row.id); await done("❌ Zakaz emas — eslab qolinmadi."); return ans(); }
+    const c = (row.lines.cands || [])[Number(n2)];
+    if (!c) return ans("Topilmadi", true);
+    await db.update("requests", "id=eq." + row.id, { lines: { ...row.lines, obj: c.obj, name: c.name, batch: c.batch, cands: [], pickedBy: me.name } });
+    await done("✅ Eslab qoldim: <b>" + esc(row.lines.supName || "") + "</b> zakazi → 🏠 <b>" + esc(c.name) + "</b> · " + c.batch + "-postavka" + (c.draft ? " (qoralama)" : "") + "\nNakladnoy kelganda shu obyektga bog'layman.");
+    return ans("Saqlandi");
+  }
   // ответ поставщика текстом (на заказ — reply, или в течение суток после заказа) → группа расходов + тому, кто заказал
   async function zkReply(msg, z, supId) {
     const text = String(msg.text || msg.caption || "").trim();
     if (!text || !z.exp) return;
     const chat = String(msg.chat.id), rid = msg.reply_to_message && msg.reply_to_message.message_id;
-    const rows = (await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=id,lines")).filter((r) => r.lines && String(r.lines.chat) === chat && r.lines.msg);
+    const rows = (await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=id,lines")).filter((r) => r.lines && String(r.lines.chat) === chat && r.lines.msg && r.lines.obj);
     let ord = rid ? rows.find((r) => Number(r.lines.msg) === Number(rid)) : null;
     if (!ord && !rid) ord = rows.find((r) => Date.parse(r.lines.at || 0) > now().getTime() - 864e5) || null;
     if (!ord) return;
@@ -1278,9 +1328,10 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const sup = z.sup[String(chat.id)];
     if (!sup) return;
     // накладную/заказ написал наш сотрудник (Jamoliddin и др., аккаунт привязан к боту) — это не документ поставщика: не разбираем и никому не шлём
-    const staff = !!(msg.from && (await whoAmI(msg.from.id)));
-    if (!(msg.photo || msg.document)) return staff || !msg.text ? undefined : zkReply(msg, z, sup);
-    if (staff) return;
+    const staff = msg.from ? await whoAmI(msg.from.id) : null;
+    // наш сотрудник сам написал заказ в группу поставщика (не через бота) — запоминаем, для какого объекта: потом накладная узнается
+    if (staff) return zkStaffOrder(msg, z, sup, staff);
+    if (!(msg.photo || msg.document)) return msg.text ? zkReply(msg, z, sup) : undefined;
     return zkDoc(msg, z, sup);
   }
   // ---------- отдельный бот смет ----------
