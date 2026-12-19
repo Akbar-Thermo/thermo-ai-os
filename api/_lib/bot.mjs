@@ -5,6 +5,7 @@
 import * as C from "./core.mjs";
 import { createHash } from "node:crypto";
 import { VOICES, DEF_VOICE } from "./voice.mjs";
+import * as A from "../../src/att.mjs";
 
 export const CFG_MODE = "te_tg";        // разрешённые группы — меняет руководитель (lines.allowed = [{ id, title }])
 export const PEND_MODE = "te_tgpend";   // группы, куда добавили бота, — пишет бот (lines.groups = [{ id, title, at }])
@@ -1372,6 +1373,104 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   }
 
   const looksList = (t) => String(t).split(/\n/).filter((x) => x.trim()).length >= 2 || (/\d/.test(t) && String(t).length >= 8);
+  // ---------- davomat: QR (/start K<kod>) → lokatsiya → «keldi» / «ketdi» (src/att.mjs, jadval attendance) ----------
+  async function attLoad() { const r = (await db.select("requests", "mode=eq." + A.ATT_MODE + "&select=id,lines"))[0] || null; return { row: r, cfg: A.attCfg(r && r.lines) }; }
+  const attTracked = (cfg, me) => !cfg.people.length || cfg.people.includes(String(me.user.id));
+  const ATT_KB = { keyboard: [[{ text: "📍 Lokatsiyani yuborish", request_location: true }]], resize_keyboard: true, one_time_keyboard: true };
+  const ATT_OFF = { remove_keyboard: true };
+  async function attToday(uid, day) { return db.select(A.ATT_TABLE, "user_id=eq." + uid + "&day=eq." + day + "&ok=eq.true&order=at.asc&select=kind,at"); }
+  async function attScan(msg, me, code) {
+    const chat = msg.chat.id;
+    const { cfg } = await attLoad();
+    if (!cfg.code || code !== cfg.code) return send(chat, "⛔️ QR kod eskirgan. Ofisdagi yangi QR kodni skaner qiling.");
+    if (!attTracked(cfg, me)) return send(chat, "ℹ️ Siz davomat ro'yxatida yo'qsiz. Rahbarga ayting.");
+    const day = tzDate(now()), list = await attToday(me.user.id, day);
+    const kind = !list.length || list[list.length - 1].kind === "out" ? "in" : "out";
+    try { await db.del("requests", "mode=eq." + A.ATT_PEND + "&lines->>tg=eq." + String(me.tg)); } catch (e) {}
+    await db.insert("requests", { mode: A.ATT_PEND, source: "config", lines: { tg: String(me.tg), user_id: me.user.id, kind, exp: new Date(now().getTime() + 10 * 60000).toISOString() } });
+    return send(chat, (kind === "in" ? "👋 <b>Keldim</b>" : "🏁 <b>Ketdim</b>") + " — pastdagi tugmani bosib lokatsiyani yuboring (10 daqiqa ichida).", { reply_markup: ATT_KB });
+  }
+  async function attLocation(msg, me) {
+    const chat = msg.chat.id, loc = msg.location;
+    const pend = (await db.select("requests", "mode=eq." + A.ATT_PEND + "&select=id,lines")).filter((r) => r.lines && r.lines.tg === String(me.tg));
+    const p = pend.find((r) => Date.parse(r.lines.exp || 0) > now().getTime());
+    if (!p) return false; // QR skaner qilinmagan — oddiy lokatsiya, davomat emas
+    if (msg.forward_origin || msg.forward_from || msg.forward_date) return send(chat, "⛔️ Lokatsiyani tugma orqali yuboring (forward qilingan qabul qilinmaydi).", { reply_markup: ATT_KB });
+    const { cfg } = await attLoad();
+    const at = now().toISOString(), day = tzDate(now()), kind = p.lines.kind;
+    const dist = cfg.office ? A.distM(cfg.office.lat, cfg.office.lon, loc.latitude, loc.longitude) : null;
+    const ok = dist == null || dist <= cfg.office.r;
+    const acc = loc.horizontal_accuracy != null ? Number(loc.horizontal_accuracy) : null;
+    await db.insert(A.ATT_TABLE, { user_id: me.user.id, name: me.name, tg: Number(me.tg), day, kind, at, lat: loc.latitude, lon: loc.longitude, acc, dist, ok, src: "qr" });
+    if (!ok) return send(chat, "❌ Siz ofisdan <b>" + C.fmtDot(dist) + " m</b> uzoqdasiz. Ofisga kelib QR kodni qayta skaner qiling.", { reply_markup: ATT_KB });
+    try { await db.del("requests", "id=eq." + p.id); } catch (e) {}
+    const m = A.tkMin(at), S = A.minOf(cfg.start), E = A.minOf(cfg.end);
+    let t;
+    if (kind === "in") t = "✅ <b>Keldingiz: " + A.hmOf(m) + "</b>" + (m > S + cfg.grace ? "\n⏰ Kechikish: " + A.durTxt(m - S) : "\nVaqtida 👍");
+    else {
+      const d = A.attDay(cfg, [...(await attToday(me.user.id, day))]);
+      t = "👋 <b>Ketdingiz: " + A.hmOf(m) + "</b>" + (d.work ? "\nBugun: " + A.durTxt(d.work) : "") + (m < E ? "\n⚠️ Ish vaqti " + cfg.end + " gacha — " + A.durTxt(E - m) + " erta" : "");
+    }
+    if (dist == null) t += "\n\nℹ️ Ofis joyi hali belgilanmagan — rahbar dasturda belgilasin (Боты → Посещаемость).";
+    else if (acc == null) t += "\n\nℹ️ Lokatsiya aniqligi kelmadi — keyingi safar «📍 Lokatsiyani yuborish» tugmasini bosing.";
+    await send(chat, t, { reply_markup: ATT_OFF });
+    return true;
+  }
+  const attCanSee = (cfg, me) => (cfg.to.length ? cfg.to.includes(String(me.user.id)) : false) || isFull(me.acc);
+  async function attReport(ym, today) {
+    const { cfg } = await attLoad();
+    const P = await people();
+    const recs = await db.select(A.ATT_TABLE, "day=gte." + ym + "-01&day=lte." + A.monthDays(ym).slice(-1)[0] + "&select=user_id,name,day,kind,at,ok,acc,src&order=at.asc");
+    const ids = cfg.people.length ? cfg.people : [...new Set([...recs.map((r) => String(r.user_id))])];
+    const ppl = ids.map((id) => { const u = P.users.find((x) => x.id === id); const r = recs.find((x) => String(x.user_id) === id); return { id, name: u ? P.nm(u) : (r && r.name) || "?" }; });
+    return { cfg, rep: A.attMonth(cfg, recs, ppl, ym, today), P };
+  }
+  async function attSendReport(chatIds, ym, today, title) {
+    const { cfg, rep } = await attReport(ym, today);
+    const text = (title ? title + "\n\n" : "") + A.attText(rep, esc);
+    let bytes = null;
+    if (upload) { try { bytes = await C.tableXlsxBytes("Davomat " + ym, A.attTable(rep, cfg)); } catch (e) { console.error("att xlsx:", e && e.message); } }
+    for (const c of chatIds) {
+      try {
+        await send(c, text.length > 4000 ? text.slice(0, 3990) + "\n…" : text);
+        if (bytes) await upload("sendDocument", { chat_id: c, caption: "📊 Davomat " + ym + " — Excel" }, { name: "Davomat_" + ym + ".xlsx", bytes, mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      } catch (e) { /* bot to'xtatilgan */ }
+    }
+  }
+  // shaxsiy chat: QR, lokatsiya, /davomat — boshqa narsa bo'lsa false
+  async function attPrivate(msg) {
+    const text = String(msg.text || "").trim();
+    const qr = /^\/start(?:@\w+)?\s+K([A-Za-z0-9]{6,32})$/.exec(text);
+    const isCmd = /^\/(davomat|davomad)(?:@\w+)?(?:\s+(\d{4}-\d{2}))?$/i.exec(text);
+    if (!qr && !msg.location && !isCmd) return false;
+    const me = await whoAmI(msg.from && msg.from.id);
+    if (!me) { if (qr) { await send(msg.chat.id, LOCKED); return true; } return false; }
+    if (qr) { await attScan(msg, me, qr[1]); return true; }
+    if (msg.location) return attLocation(msg, me);
+    const { cfg } = await attLoad();
+    if (!attCanSee(cfg, me)) { await send(msg.chat.id, "🔒 Bu bo'lim sizga ochilmagan."); return true; }
+    const day = tzDate(now()), ym = isCmd[2] || day.slice(0, 7);
+    await attSendReport([msg.chat.id], ym, ym === day.slice(0, 7) ? day : null, ym === day.slice(0, 7) ? "Joriy oy (bugungacha)" : "");
+    return true;
+  }
+  // cron: oy boshida o'tgan oy hisoboti; ish oxiridan 30 daqiqa keyin — «ketish belgilanmagan» eslatmasi
+  async function attTick() {
+    const { row, cfg } = await attLoad();
+    if (!row) return;
+    const day = tzDate(now()), hm = tzTime(now());
+    if (cfg.rep.on && day.slice(8) === "01" && isDue(hm, cfg.rep.time) && (await markOnce("att:month:" + day.slice(0, 7)))) {
+      const P = await people();
+      const list = P.all().filter((m) => attCanSee(cfg, m)).map((m) => m.tg);
+      const ym = A.prevMonth(day.slice(0, 7));
+      if (list.length) await attSendReport(list, ym, null, "📅 <b>Oy yakuni</b>");
+    }
+    const due = A.hmOf(A.minOf(cfg.end) + 30);
+    if (cfg.days.includes(dowOf(day)) && isDue(hm, due) && (await markOnce("att:open:" + day))) {
+      const recs = await db.select(A.ATT_TABLE, "day=eq." + day + "&ok=eq.true&select=user_id,tg,kind,at&order=at.asc");
+      const last = new Map(); recs.forEach((r) => last.set(String(r.user_id), r));
+      for (const r of last.values()) if (r.kind === "in" && r.tg) { try { await send(r.tg, "⏰ Bugun ketishingiz belgilanmadi. Ketayotganda ofisdagi QR kodni skaner qiling."); } catch (e) {} }
+    }
+  }
   async function unifiedPrivate(msg) {
     const text = String(msg.text || "").trim();
     if (!text) return false;
@@ -1400,6 +1499,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
         if (z.sup[String(chat.id)]) return onZakazMessage(msg);
         if (!msg.migrate_to_chat_id && String(chat.id) !== z.exp && !isAllowed(await cfg(), chat.id) && !z.groups.some((g) => String(g.id) === String(chat.id) && g.title === (chat.title || ""))) await zkPending(z, chat);
       } else if (chat.type === "private" && !(msg.from && msg.from.is_bot)) {
+        if (await attPrivate(msg)) return;
         if (await unifiedPrivate(msg)) return;
       }
     }
@@ -3056,6 +3156,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   async function tick() {
     const sent = [];
     try { await reminders(sent); } catch (e) { console.error("tg reminders:", e && e.message); }
+    if (unified) { try { await attTick(); } catch (e) { console.error("att tick:", e && e.message); } }
     const cf = await cfg();
     const rp = repCfg(cf.c && cf.c.lines);
     const day = tzDate(now()), hm = tzTime(now());

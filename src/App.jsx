@@ -3,6 +3,8 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useDeferr
 let XLSX_MOD = null;
 const loadXLSX = async () => XLSX_MOD || (XLSX_MOD = await import("xlsx"));
 import * as dbModule from "./db.js";
+import * as ATT from "./att.mjs";
+import QRCode from "qrcode";
 import { createPortal, flushSync } from "react-dom";
 // «сырой» клиент Supabase (db.js экспортирует его рядом с db) — нужен для постраничной загрузки (.range) и массового удаления (.in)
 const sb = dbModule.supabase || null;
@@ -842,6 +844,13 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .tb-stats>div{display:flex;flex-direction:column;padding:8px 12px;border-radius:10px;background:var(--panel2)}
 .tb-stats b{font-size:22px;line-height:1.2}
 .bot-old{opacity:.6}
+.att-qr{flex:none;background:#fff;border-radius:10px;padding:8px;box-sizing:border-box}
+.att-qr svg{width:100%;height:100%;display:block}
+.att-tbl-wrap{overflow-x:auto}
+.att-tbl td.r,.att-tbl th.r{text-align:right;white-space:nowrap}
+.att-days>td{background:var(--panel2)}
+.att-d{padding:5px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.att-dd{width:80px;font-size:12px;color:var(--mut)}
 .acc-mini{position:relative}
 .acc-me{display:flex;align-items:center;gap:6px}
 .acc-me-t{text-align:inherit;line-height:1.25}
@@ -15029,6 +15038,7 @@ function AdminTab({ data, reload, toast, currentUser, isBoss = true, seen = {}, 
    касса, сметы, заказы поставщикам, накладные, доставка. Старые «tg» (касса) и «smeta» только отвечают «бот переехал». */
 const BOT_TABS = [
   { id: "thermo", label: "Thermo Engineering_bot", hint: "сотрудники, группы, заказы, отчёты" },
+  { id: "att", label: "Посещаемость", hint: "QR + локация, отчёт за месяц" },
   { id: "ostatka", label: "Бот остатка", hint: "кто может считать остаток" },
 ];
 const BOT_OLD_TAB = { tg: "thermo", zakaz: "thermo", smeta: "thermo" };
@@ -15056,6 +15066,7 @@ function BotsTab({ data, reload, toast, isBoss = false, goTab = null }) {
           </button>)}
         </div>
         {sel === "thermo" && <ThermoBotCard data={data} reload={reload} toast={toast} users={users} roles={roles} uperms={uperms} />}
+        {sel === "att" && <AttCard data={data} reload={reload} toast={toast} users={users} />}
         {sel === "ostatka" && <OstatkaCard data={data} reload={reload} toast={toast} />}
       </div>
     </div>
@@ -15226,6 +15237,246 @@ function OstatkaCard({ data, reload, toast }) {
         {setupMsg && <span className="xs" style={{ marginRight: "auto" }}>{setupMsg}</span>}
         <button className="btn xs" disabled={busy} title="После того как токен бота поставлен в Supabase (секрет OSTATKA_BOT_TOKEN)" onClick={setup}>{botName ? "Переподключить бота" : "Подключить бота"}</button>
       </div>
+    </div>
+  );
+}
+/* Посещаемость (davomat): в офисе висит QR-код → сотрудник сканирует → Thermo Engineering_bot просит локацию →
+   если ближе радиуса к офису, пишет «пришёл» / «ушёл» (таблица attendance). Здесь: месяц по сотрудникам (дни, опоздания,
+   часы, к выплате), правка дня вручную, Excel; настройки — офис, график, кто отмечается, оклад, кому отчёт, QR для печати.
+   Расчёт — src/att.mjs (тот же код, что у бота: отчёт 1-го числа за прошлый месяц). */
+const ATT_DOW = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+const tkToday = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tashkent" });
+function AttQr({ url, size = 220 }) {
+  const [svg, setSvg] = useState("");
+  useEffect(() => { let on = true; if (!url) { setSvg(""); return; } QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M" }).then((x) => { if (on) setSvg(x); }).catch(() => setSvg("")); return () => { on = false; }; }, [url]);
+  return svg ? <div className="att-qr" style={{ width: size, height: size }} dangerouslySetInnerHTML={{ __html: svg }} /> : <div className="att-qr" style={{ width: size, height: size }} />;
+}
+function AttCard({ data, reload, toast, users = [] }) {
+  const reqs = data.requests || [];
+  const row = reqs.find((r) => r.mode === ATT.ATT_MODE) || null;
+  const cfg = ATT.attCfg(row && row.lines);
+  const botName = ((reqs.find((r) => r.mode === ZK_PEND_MODE) || {}).lines || {}).bot || "";
+  const linkRow = reqs.find((r) => r.mode === TG_USERS_MODE) || null;
+  const links = (linkRow && linkRow.lines && linkRow.lines.links) || {};
+  const linked = new Set(Object.values(links).map((l) => l && l.user_id).filter(Boolean));
+  const tgCfg = ((reqs.find((r) => r.mode === TG_MODE) || {}).lines) || {};
+  const staff = users.filter((u) => u.id !== tgCfg.bot_user && (!u.status || u.status === "active") && u.role !== "staff");
+  const nm = (u) => (u && (u.name || u.username)) || "—";
+  const today = tkToday();
+  const [ym, setYm] = useState(today.slice(0, 7));
+  const [recs, setRecs] = useState(null);
+  const [err, setErr] = useState("");
+  const [open, setOpen] = useState("");
+  const [edit, setEdit] = useState(null); // { u, day, inT, outT }
+  const [busy, setBusy] = useState(false);
+  const [showCfg, setShowCfg] = useState(!row || !cfg.office);
+  const load = async () => {
+    setErr("");
+    try {
+      const last = ATT.monthDays(ym).slice(-1)[0];
+      const r = sb ? await sb.from(ATT.ATT_TABLE).select("*").gte("day", ym + "-01").lte("day", last).order("at", { ascending: true }) : { data: [] };
+      if (r.error) throw new Error(r.error.message || String(r.error));
+      setRecs(r.data || []);
+    } catch (e) { setErr("Не удалось загрузить отметки: " + (e.message || e)); setRecs([]); }
+  };
+  useEffect(() => { load(); }, [ym]);
+  const ids = cfg.people.length ? cfg.people : [...new Set([...staff.filter((u) => linked.has(u.id)).map((u) => String(u.id)), ...(recs || []).map((r) => String(r.user_id))])];
+  const ppl = ids.map((id) => { const u = users.find((x) => String(x.id) === id); const r = (recs || []).find((x) => String(x.user_id) === id); return { id, name: u ? nm(u) : (r && r.name) || "?" }; });
+  const rep = recs ? ATT.attMonth(cfg, recs, ppl, ym, ym === today.slice(0, 7) ? today : ym < today.slice(0, 7) ? null : today) : null;
+  const h1 = (m) => (m ? (Math.round((m / 60) * 10) / 10).toString().replace(".", ",") + " ч" : "—");
+  const excel = async () => {
+    try { const bytes = await tableXlsxBytes("Davomat " + ym, ATT.attTable(rep, cfg)); downloadBlob("Davomat_" + ym + ".xlsx", new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); }
+    catch (e) { toast("Excel не получился: " + (e.message || e)); }
+  };
+  // правка дня вручную: все отметки этого дня заменяются на «пришёл/ушёл» (src = manual)
+  const saveDay = async () => {
+    const { u, day, inT, outT } = edit;
+    if (inT && !/^\d{2}:\d{2}$/.test(inT) || outT && !/^\d{2}:\d{2}$/.test(outT)) return toast("Время — в формате ЧЧ:ММ");
+    if (inT && outT && outT <= inT) return toast("«Ушёл» должно быть позже «Пришёл»");
+    setBusy(true);
+    try {
+      const d0 = await sb.from(ATT.ATT_TABLE).delete().eq("user_id", u.id).eq("day", day);
+      if (d0.error) throw new Error(d0.error.message);
+      const who = (CURRENT_USER && (CURRENT_USER.name || CURRENT_USER.username)) || "";
+      const mk = (kind, t) => ({ user_id: u.id, name: u.name, day, kind, at: new Date(day + "T" + t + ":00+05:00").toISOString(), ok: true, src: "manual", by_name: who });
+      const rows = [inT ? mk("in", inT) : null, outT ? mk("out", outT) : null].filter(Boolean);
+      if (rows.length) { const r = await sb.from(ATT.ATT_TABLE).insert(rows); if (r.error) throw new Error(r.error.message); }
+      await logAction("Посещаемость: правка", "attendance", u.name + " · " + day + " · " + (inT || "—") + "–" + (outT || "—"));
+      setEdit(null); toast("Сохранено"); await load();
+    } catch (e) { toast("Не сохранилось: " + (e.message || e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="att-wrap">
+      <div className="card sect att-card">
+        <div className="row" style={{ gap: 10, marginBottom: 10 }}>
+          <h3 style={{ marginRight: "auto" }}>Посещаемость</h3>
+          <input className="inp att-ym" type="month" style={{ width: 160 }} value={ym} max={today.slice(0, 7)} onChange={(e) => e.target.value && setYm(e.target.value)} />
+          <button className="btn xs" disabled={!rep || !rep.rows.length} onClick={excel}>Excel</button>
+        </div>
+        {rep && <div className="xs mut" style={{ marginBottom: 8 }}>График {cfg.start}–{cfg.end}, {cfg.days.map((d) => ATT_DOW[d]).join(" ")} · рабочих дней в месяце: {rep.workDays}{rep.pastDays !== rep.workDays ? " (прошло " + rep.pastDays + ")" : ""} · опоздание — позже {ATT.hmOf(ATT.minOf(cfg.start) + cfg.grace)}</div>}
+        {err && <div className="xs" style={{ color: "var(--bad)", marginBottom: 8 }}>{err}</div>}
+        {!recs ? <Skel rows={3} /> : !rep.rows.length ? <div className="sm mut" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>Пока никто не отмечался. Распечатайте QR-код (ниже) и повесьте в офисе.</div> : (
+          <div className="att-tbl-wrap"><table className="t att-tbl">
+            <thead><tr><th>Сотрудник</th><th className="r">Дней</th><th className="r">Пропуски</th><th className="r">Опоздания</th><th className="r">Ранний уход</th><th className="r">Часы</th><th className="r">К выплате</th></tr></thead>
+            <tbody>{rep.rows.map((r) => (
+              <React.Fragment key={r.id}>
+                <tr className="clk" onClick={() => setOpen(open === r.id ? "" : r.id)}>
+                  <td><b>{r.name}</b>{r.open ? <span className="xs" style={{ color: "var(--warn)" }}> · уход не отмечен: {r.open}</span> : null}</td>
+                  <td className="r">{r.present}</td>
+                  <td className="r" style={r.absent ? { color: "var(--bad)" } : null}>{r.absent || "—"}</td>
+                  <td className="r" style={r.lateN ? { color: "var(--warn)" } : null}>{r.lateN ? r.lateN + " · " + ATT.durTxt(r.lateMin).replace("soat", "ч").replace("daq", "мин") : "—"}</td>
+                  <td className="r">{r.earlyN ? r.earlyN + " · " + ATT.durTxt(r.earlyMin).replace("soat", "ч").replace("daq", "мин") : "—"}</td>
+                  <td className="r">{h1(r.hours)}</td>
+                  <td className="r">{r.salary ? <b>{fmt(r.due)}</b> : <span className="xs mut">оклад не указан</span>}</td>
+                </tr>
+                {open === r.id && <tr className="att-days"><td colSpan={7}>
+                  <div className="att-dlist">{r.days.filter((d) => d.inM != null || d.rejected || (d.workday && r.absentDays.includes(d.day))).map((d) => (
+                    <div key={d.day} className="row att-d" style={{ gap: 10 }}>
+                      <span className="mono att-dd">{d.day.slice(8)}.{d.day.slice(5, 7)} {ATT_DOW[ATT.dowOf(d.day)]}</span>
+                      {d.inM == null ? <Badge c="var(--bad)">не пришёл</Badge> : <span className="sm"><b>{ATT.hmOf(d.inM)}</b> — <b>{d.outM != null ? ATT.hmOf(d.outM) : "?"}</b> <span className="xs mut">{d.work ? h1(d.work) : ""}</span></span>}
+                      {d.late > 0 && <Badge c="var(--warn)">опоздал {d.late} мин</Badge>}
+                      {d.early > 0 && <Badge c="var(--warn)">ушёл раньше {d.early} мин</Badge>}
+                      {d.manual && <span className="xs mut">вручную</span>}
+                      {d.warn && <span className="xs" style={{ color: "var(--warn)" }} title="Telegram не прислал точность GPS — точку могли выбрать на карте">⚠ точность</span>}
+                      {d.rejected > 0 && <span className="xs" style={{ color: "var(--bad)" }} title="Отметка далеко от офиса — не засчитана">✕ далеко: {d.rejected}</span>}
+                      <button className="btn xs" style={{ marginLeft: "auto" }} onClick={() => setEdit({ u: { id: r.id, name: r.name }, day: d.day, inT: ATT.hmOf(d.inM), outT: ATT.hmOf(d.outM) })}>Изменить</button>
+                    </div>
+                  ))}
+                  <div className="row" style={{ marginTop: 6 }}><button className="btn xs" onClick={() => setEdit({ u: { id: r.id, name: r.name }, day: ym === today.slice(0, 7) ? today : ym + "-01", inT: cfg.start, outT: cfg.end })}>+ Отметить день вручную</button></div>
+                  </div>
+                </td></tr>}
+              </React.Fragment>
+            ))}</tbody>
+          </table></div>
+        )}
+      </div>
+      <AttQrCard cfg={cfg} row={row} botName={botName} reload={reload} toast={toast} />
+      <div className="card sect" style={{ marginTop: 12 }}>
+        <div className="row clk" onClick={() => setShowCfg(!showCfg)}><h3 style={{ marginRight: "auto" }}>Настройки</h3><span className="xs mut">{cfg.office ? "офис задан · радиус " + cfg.office.r + " м" : "офис не задан"} {showCfg ? "▲" : "▼"}</span></div>
+        {showCfg && <AttSettings cfg={cfg} row={row} staff={staff} linked={linked} recs={recs || []} reload={reload} toast={toast} />}
+      </div>
+      {edit && (
+        <Modal title={"Отметка · " + edit.u.name} onClose={() => setEdit(null)} w={420}>
+          <div className="grid" style={{ gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+            <Fld label="День"><input className="inp" type="date" value={edit.day} max={today} onChange={(e) => setEdit({ ...edit, day: e.target.value })} /></Fld>
+            <Fld label="Пришёл"><input className="inp" type="time" value={edit.inT} onChange={(e) => setEdit({ ...edit, inT: e.target.value })} /></Fld>
+            <Fld label="Ушёл"><input className="inp" type="time" value={edit.outT} onChange={(e) => setEdit({ ...edit, outT: e.target.value })} /></Fld>
+          </div>
+          <p className="xs mut">Все отметки этого дня заменятся. Оба поля пустые — день станет «не пришёл».</p>
+          <div className="row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 12 }}><button className="btn" onClick={() => setEdit(null)}>Отмена</button><button className="btn pri" disabled={busy} onClick={saveDay}>Сохранить</button></div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+async function attSaveCfg(row, patch) {
+  const r0 = await db.from("requests").select().eq("mode", ATT.ATT_MODE);
+  const cur = ((r0 && r0.data) || [])[0] || row;
+  const lines = { ...((cur && cur.lines && !Array.isArray(cur.lines) ? cur.lines : {}) || {}), ...patch };
+  const r = cur ? await db.from("requests").update({ lines }).eq("id", cur.id) : await db.from("requests").insert({ mode: ATT.ATT_MODE, source: "config", lines });
+  return !r.error;
+}
+function AttQrCard({ cfg, row, botName, reload, toast }) {
+  const [busy, setBusy] = useState(false);
+  const url = cfg.code && botName ? ATT.attLink(botName, cfg.code) : "";
+  const make = async () => {
+    if (cfg.code && !(await askConfirm({ title: "Сделать новый QR-код?", text: "Старый распечатанный код перестанет работать — повесьте новый.", ok: "Новый код" }))) return;
+    setBusy(true); const ok = await attSaveCfg(row, { code: ATT.attNewCode() }); setBusy(false);
+    if (!ok) return;
+    await logAction("Посещаемость: новый QR-код", "attendance", ""); await reload(["requests"]); toast("QR-код готов");
+  };
+  const print = async () => {
+    const svg = await QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+    const w = window.open("", "_blank"); if (!w) return toast("Браузер заблокировал окно печати");
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Davomat QR</title><style>body{font-family:-apple-system,Segoe UI,Inter,Arial,sans-serif;text-align:center;margin:40px}h1{font-size:44px;margin:0 0 8px}p{font-size:22px;margin:6px 0;color:#333}.q{width:420px;height:420px;margin:28px auto}.q svg{width:100%;height:100%}.s{font-size:16px;color:#777}</style></head><body>'
+      + '<h1>Davomat · Thermo Engineering</h1><p>Kelganda va ketayotganda skaner qiling</p><div class="q">' + svg + '</div>'
+      + '<p>1. Telefon kamerasi bilan skaner qiling</p><p>2. Telegramda <b>Start</b> ni bosing</p><p>3. «📍 Lokatsiyani yuborish» tugmasini bosing</p><p class="s">@' + botName + '</p>'
+      + '<script>setTimeout(function(){window.print()},300)<\/script></body></html>');
+    w.document.close();
+  };
+  return (
+    <div className="card sect att-qrcard" style={{ marginTop: 12 }}>
+      <div className="row" style={{ gap: 16, alignItems: "flex-start", flexWrap: "wrap" }}>
+        {url ? <AttQr url={url} size={170} /> : null}
+        <div style={{ flex: 1, minWidth: 220 }}>
+          <h3 style={{ marginTop: 0 }}>QR-код для офиса</h3>
+          <div className="sm mut" style={{ marginBottom: 8 }}>Сотрудник сканирует код телефоном → в Telegram открывается бот → нажимает «Start» и «📍 Lokatsiyani yuborish». Пришёл или ушёл — бот определяет сам (первая отметка за день — «пришёл»). Если дальше {cfg.office ? cfg.office.r : 150} м от офиса — не засчитывается. Отмечаются только сотрудники, подключённые к боту.</div>
+          {!botName && <div className="xs" style={{ color: "var(--warn)" }}>Имя бота ещё неизвестно — напишите боту любое сообщение.</div>}
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            {url && <button className="btn xs pri" onClick={print}>Распечатать</button>}
+            <button className="btn xs" disabled={busy} onClick={make}>{cfg.code ? "Новый код" : "Создать QR-код"}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+function AttSettings({ cfg, row, staff, linked, recs, reload, toast }) {
+  const [v, setV] = useState(() => ({ lat: cfg.office ? String(cfg.office.lat) : "", lon: cfg.office ? String(cfg.office.lon) : "", r: String(cfg.office ? cfg.office.r : 150),
+    start: cfg.start, end: cfg.end, grace: String(cfg.grace), days: cfg.days.slice(), people: cfg.people.slice(), to: cfg.to.slice(),
+    pay: Object.fromEntries(Object.entries(cfg.pay).map(([k, x]) => [k, String(x || "")])), repOn: cfg.rep.on, repT: cfg.rep.time }));
+  const [busy, setBusy] = useState(false);
+  const [geo, setGeo] = useState("");
+  const tog = (k, id) => setV((x) => ({ ...x, [k]: x[k].includes(id) ? x[k].filter((y) => y !== id) : [...x[k], id] }));
+  const here = () => {
+    if (!navigator.geolocation) return setGeo("Браузер не даёт геолокацию");
+    setGeo("Определяю…");
+    navigator.geolocation.getCurrentPosition((p) => { setV((x) => ({ ...x, lat: p.coords.latitude.toFixed(6), lon: p.coords.longitude.toFixed(6) })); setGeo("✓ взято (точность ~" + Math.round(p.coords.accuracy) + " м) — нажмите «Сохранить»"); },
+      (e) => setGeo("Не удалось: " + (e.message || e.code)), { enableHighAccuracy: true, timeout: 15000 });
+  };
+  const lastScan = [...recs].reverse().find((r) => r.src === "qr" && r.lat != null && r.acc != null);
+  const fromScan = () => { if (!lastScan) return; setV((x) => ({ ...x, lat: String(lastScan.lat), lon: String(lastScan.lon) })); setGeo("✓ взято из отметки: " + (lastScan.name || "") + " " + new Date(lastScan.at).toLocaleString("ru-RU") + " — нажмите «Сохранить»"); };
+  const save = async () => {
+    const lat = Number(String(v.lat).replace(",", ".")), lon = Number(String(v.lon).replace(",", "."));
+    const office = v.lat !== "" && v.lon !== "" && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon, r: Math.max(30, parseInt(v.r, 10) || 150) } : null;
+    if ((v.lat !== "" || v.lon !== "") && !office) return toast("Координаты офиса — числа, например 41.3456 и 69.2034");
+    if (!/^\d{2}:\d{2}$/.test(v.start) || !/^\d{2}:\d{2}$/.test(v.end) || v.end <= v.start) return toast("Проверьте время начала и конца работы");
+    const pay = {}; v.people.forEach((id) => { const n = Number(String(v.pay[id] || "").replace(/\s/g, "")); if (n > 0) pay[id] = n; });
+    setBusy(true);
+    const ok = await attSaveCfg(row, { office, start: v.start, end: v.end, grace: Math.max(0, parseInt(v.grace, 10) || 0), days: v.days.slice().sort(), people: v.people, pay, to: v.to, rep: { on: v.repOn, time: v.repT || "09:00" } });
+    setBusy(false);
+    if (!ok) return;
+    await logAction("Посещаемость: настройки", "attendance", (office ? "офис " + office.lat + "," + office.lon + " r" + office.r : "без офиса") + " · " + v.start + "–" + v.end + " · сотрудников: " + (v.people.length || "все подключённые"));
+    await reload(["requests"]); toast("Настройки посещаемости сохранены");
+  };
+  const H = ({ children }) => <div className="tg-h">{children}</div>;
+  return (
+    <div className="att-set" style={{ marginTop: 8 }}>
+      <H>Офис</H>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+        <input className="inp att-lat" style={{ width: 140 }} placeholder="Широта 41.3…" value={v.lat} onChange={(e) => setV({ ...v, lat: e.target.value })} />
+        <input className="inp att-lon" style={{ width: 140 }} placeholder="Долгота 69.2…" value={v.lon} onChange={(e) => setV({ ...v, lon: e.target.value })} />
+        <span className="sm">радиус</span><input className="inp" inputMode="numeric" style={{ width: 70 }} value={v.r} onChange={(e) => setV({ ...v, r: e.target.value.replace(/\D/g, "") })} /><span className="sm">м</span>
+        <button type="button" className="btn xs" onClick={here}>📍 Я сейчас в офисе</button>
+        {lastScan && <button type="button" className="btn xs" onClick={fromScan}>Из последней отметки</button>}
+        {v.lat && v.lon && <a className="xs" href={"https://maps.google.com/?q=" + v.lat + "," + v.lon} target="_blank" rel="noreferrer">на карте</a>}
+      </div>
+      {geo && <div className="xs mut" style={{ marginBottom: 6 }}>{geo}</div>}
+      <H>График</H>
+      <div className="row sm" style={{ gap: 8, flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+        с <input className="inp" type="time" style={{ width: 120 }} value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} />
+        до <input className="inp" type="time" style={{ width: 120 }} value={v.end} onChange={(e) => setV({ ...v, end: e.target.value })} />
+        · опоздание после <input className="inp" inputMode="numeric" style={{ width: 54 }} value={v.grace} onChange={(e) => setV({ ...v, grace: e.target.value.replace(/\D/g, "") })} /> мин
+        <span style={{ marginLeft: 8 }}>{[1, 2, 3, 4, 5, 6, 0].map((d) => <label key={d} className="clk" style={{ marginRight: 8 }}><input type="checkbox" checked={v.days.includes(d)} onChange={() => tog("days", d)} /> {ATT_DOW[d]}</label>)}</span>
+      </div>
+      <H>Кто отмечается и оклад</H>
+      <div style={{ padding: "4px 0", borderTop: "1px solid var(--line)" }}>
+        {staff.map((u) => { const id = String(u.id), on = v.people.includes(id); return (
+          <div key={id} className="row att-p" style={{ gap: 10, padding: "5px 0" }}>
+            <label className="row clk sm" style={{ gap: 8, marginRight: "auto" }}><input type="checkbox" checked={on} onChange={() => tog("people", id)} /> {u.name || u.username} <span className="xs mut">{roleLabel(u.role)}</span>{!linked.has(u.id) && <span className="xs" style={{ color: "var(--warn)" }}>· Telegram не подключён</span>}</label>
+            {on && <><input className="inp" inputMode="numeric" style={{ width: 130 }} placeholder="оклад, сум" value={v.pay[id] || ""} onChange={(e) => setV({ ...v, pay: { ...v.pay, [id]: e.target.value.replace(/[^\d]/g, "") } })} /><span className="xs mut">сум/мес</span></>}
+          </div>
+        ); })}
+        <div className="xs mut">{v.people.length ? "К выплате = оклад × часы в рабочее время ÷ (рабочие дни × часы графика)." : "Никто не выбран — отмечаются все, кто подключён к боту (оклад можно указать, отметив сотрудника)."}</div>
+      </div>
+      <H>Отчёт за месяц в Telegram</H>
+      <div style={{ padding: "6px 0", borderTop: "1px solid var(--line)" }}>
+        <label className="row clk sm" style={{ gap: 8 }}><input type="checkbox" checked={v.repOn} onChange={(e) => setV({ ...v, repOn: e.target.checked })} /> 1-го числа в <input className="inp" type="time" style={{ width: 120 }} value={v.repT} onChange={(e) => setV({ ...v, repT: e.target.value })} /> — итоги прошлого месяца и Excel</label>
+        <div className="xs mut" style={{ margin: "6px 0 4px" }}>Кому (кроме руководителей с полными правами); в любой день — команда /davomat в боте:</div>
+        <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>{staff.filter((u) => linked.has(u.id)).map((u) => <label key={u.id} className="row clk sm" style={{ gap: 6 }}><input type="checkbox" checked={v.to.includes(String(u.id))} onChange={() => tog("to", String(u.id))} /> {u.name || u.username}</label>)}</div>
+      </div>
+      <div className="row" style={{ justifyContent: "flex-end", marginTop: 10 }}><button className="btn xs pri att-save" disabled={busy} onClick={save}>Сохранить</button></div>
     </div>
   );
 }

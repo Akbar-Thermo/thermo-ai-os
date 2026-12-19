@@ -32,9 +32,11 @@ await build({
   entryPoints: [entry], outfile: out,
   bundle: true, format: "esm", platform: "neutral", target: "es2022", minify: true, charset: "utf8", legalComments: "none", jsx: "automatic", logLevel: "warning",
   external: ["node:*", "xlsx"],
-  alias: { react: stub, "react/jsx-runtime": stub, "react-dom": stub, "react-dom/client": stub, "@supabase/supabase-js": resolve(root, "scripts/nightly/supabase-stub.js") },
+  alias: { react: stub, "react/jsx-runtime": stub, "react-dom": stub, "react-dom/client": stub, "@supabase/supabase-js": resolve(root, "scripts/nightly/supabase-stub.js"), qrcode: resolve(root, "scripts/bot/qrcode-stub.js") },
   define: { "import.meta.env.VITE_SUPABASE_URL": '"http://localhost"', "import.meta.env.VITE_SUPABASE_ANON_KEY": '"x"', "process.env.NODE_ENV": '"production"' },
   plugins: [{ name: "core-from-source", setup(b) { b.onResolve({ filter: /\/core\.mjs$/ }, () => ({ path: resolve(root, "scripts/bot/core-entry.js") })); } },
+    // davomat hisobi — src/att.mjs (bot.mjs nusxasi supabase/functions/tg/_lib ichida bo'lsa ham)
+    { name: "att-from-source", setup(b) { b.onResolve({ filter: /\/att\.mjs$/ }, () => ({ path: resolve(root, "src/att.mjs") })); } },
     // «?raw»-импорты программы (страницы HTML, напр. «Расчёт отопления») боту не нужны — пустая строка
     { name: "raw-stub", setup(b) { b.onResolve({ filter: /\?raw$/ }, (a) => ({ path: a.path, namespace: "raw-stub" })); b.onLoad({ filter: /.*/, namespace: "raw-stub" }, () => ({ contents: "export default \"\";", loader: "js" })); } }],
   banner: { js: "// Thermo Telegram-бот (функция Supabase «tg») — собрано scripts/bot/build-edge.mjs, не править вручную\n" },
