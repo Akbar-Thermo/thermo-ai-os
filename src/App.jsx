@@ -833,6 +833,15 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .bots-seg .btn>span{display:flex;flex-direction:column;line-height:1.2}
 .bots-hint{opacity:.7;font-weight:500}
 .bots-det .card.sect{margin-top:0 !important}
+.bots-det .tb-wrap .seg+.card.sect{margin-top:12px !important}
+.tb-ic{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--acc);color:#fff;flex:none}
+.tb-jobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:14px 0 10px}
+.tb-job{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--panel2)}
+.tb-job-ic{font-size:18px;line-height:1.2}
+.tb-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
+.tb-stats>div{display:flex;flex-direction:column;padding:8px 12px;border-radius:10px;background:var(--panel2)}
+.tb-stats b{font-size:22px;line-height:1.2}
+.bot-old{opacity:.6}
 .acc-mini{position:relative}
 .acc-me{display:flex;align-items:center;gap:6px}
 .acc-me-t{text-align:inherit;line-height:1.25}
@@ -15016,20 +15025,22 @@ function AdminTab({ data, reload, toast, currentUser, isBoss = true, seen = {}, 
 }
 /* Раздел «Боты» (Управление): сверху — все боты плитками (работает / ошибки / остановлен, «Подключить», «Остановить»,
    обновляется сам раз в минуту), ниже — настройки одного выбранного бота (кто пользуется, группы и т.п.). */
+/* Декабрь 2026: один бот на всё — «Thermo bot» (@thermo_postavka_bot, функция «zakaz» в режиме unified):
+   касса, сметы, заказы поставщикам, накладные, доставка. Старые «tg» (касса) и «smeta» только отвечают «бот переехал». */
 const BOT_TABS = [
-  { id: "tg", label: "Основной бот", hint: "сотрудники, группы, заявки" },
-  { id: "zakaz", label: "Бот поставщиков", hint: "группы поставщиков, расходы" },
+  { id: "thermo", label: "Thermo bot", hint: "сотрудники, группы, заказы, отчёты" },
   { id: "ostatka", label: "Бот остатка", hint: "кто может считать остаток" },
 ];
+const BOT_OLD_TAB = { tg: "thermo", zakaz: "thermo", smeta: "thermo" };
 function BotsTab({ data, reload, toast, isBoss = false, goTab = null }) {
   const users = (data.users || []).filter((u) => !isStaff(u));
   const roles = useMemo(() => allRoles(data), [data.requests]);
   const uperms = useMemo(() => userPermsOf(data), [data.requests]);
-  const [sel, setSel] = useState(() => { try { const v = localStorage.getItem("te:bots-tab"); return BOT_TABS.some((t) => t.id === v) ? v : "tg"; } catch (e) { return "tg"; } });
+  const [sel, setSel] = useState(() => { try { const v = localStorage.getItem("te:bots-tab"); return BOT_TABS.some((t) => t.id === v) ? v : BOT_OLD_TAB[v] || "thermo"; } catch (e) { return "thermo"; } });
   const detRef = useRef(null);
   const pick = (id) => { setSel(id); try { localStorage.setItem("te:bots-tab", id); } catch (e) {} };
-  const open = (slug) => {
-    if (slug === "smeta") { if (goTab) goTab("products"); return; } // доступ к боту сметы — в «Товарах»
+  const open = (slug0) => {
+    const slug = BOT_OLD_TAB[slug0] || slug0;
     if (!BOT_TABS.some((t) => t.id === slug)) return;
     pick(slug); setTimeout(() => { if (detRef.current) detRef.current.scrollIntoView({ behavior: "smooth", block: "start" }); }, 60);
   };
@@ -15044,8 +15055,7 @@ function BotsTab({ data, reload, toast, isBoss = false, goTab = null }) {
             <Ic n="bot" /> <span><b>{t.label}</b><span className="xs bots-hint">{t.hint}</span></span>
           </button>)}
         </div>
-        {sel === "tg" && <TelegramCard data={data} reload={reload} toast={toast} users={users} roles={roles} uperms={uperms} />}
-        {sel === "zakaz" && <ZakazCard data={data} reload={reload} toast={toast} users={users} />}
+        {sel === "thermo" && <ThermoBotCard data={data} reload={reload} toast={toast} users={users} roles={roles} uperms={uperms} />}
         {sel === "ostatka" && <OstatkaCard data={data} reload={reload} toast={toast} />}
       </div>
     </div>
@@ -15058,7 +15068,9 @@ const BOT_STATE = {
   ok: ["✓ работает", "var(--ok)"], errors: ["⚠ ошибки", "var(--warn, #e0a100)"], stopped: ["⏸ остановлен", "var(--mut)"],
   elsewhere: ["⚠ подключён не туда", "var(--bad)"], no_token: ["нет токена", "var(--mut)"], bad_token: ["✕ токен неверный", "var(--bad)"],
 };
-const BOT_ACCESS = { tg: "сотрудники, группы, заявки", zakaz: "группы поставщиков и расходов", smeta: "доступ — в разделе «Товары»", ostatka: "кто может считать остаток" };
+const BOT_ACCESS = { zakaz: "касса, сметы, заказы поставщикам, накладные, доставка", ostatka: "кто может считать остаток" };
+// как показывать ботов из функции «bots»: единый бот — первым; старые — внизу, серыми, без кнопок
+const BOT_VIEW = { zakaz: { title: "Thermo bot", ord: 0 }, ostatka: { title: "Бот остатка", ord: 1 }, tg: { title: "Касса — старый бот", old: true, ord: 2 }, smeta: { title: "Сметы — старый бот", old: true, ord: 3 } };
 function BotsCard({ toast, onOpen = null }) {
   const [list, setList] = useState(null);
   const [err, setErr] = useState("");
@@ -15094,13 +15106,15 @@ function BotsCard({ toast, onOpen = null }) {
     setBusy("");
   };
   const ago = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 60000); return m < 60 ? m + " мин назад" : Math.round(m / 60) + " ч назад"; };
-  const L = list || [];
-  const nOk = L.filter((b) => b.state === "ok" && !(b.fn && b.fn.ok === false)).length, nBad = L.length - nOk;
+  const L = (list || []).map((b) => ({ ...b, ...(BOT_VIEW[b.slug] ? { title: BOT_VIEW[b.slug].title, old: !!BOT_VIEW[b.slug].old } : {}) }))
+    .sort((a, b) => ((BOT_VIEW[a.slug] || {}).ord ?? 9) - ((BOT_VIEW[b.slug] || {}).ord ?? 9));
+  const live = L.filter((b) => !b.old);
+  const nOk = live.filter((b) => b.state === "ok" && !(b.fn && b.fn.ok === false)).length, nBad = live.length - nOk;
   return (
     <div className="sect bots-card">
       <div className="row" style={{ marginBottom: 10, gap: 10 }}>
         <div className="sm" style={{ marginRight: "auto" }}>
-          {list ? <>Работают: <b style={{ color: "var(--ok)" }}>{nOk}</b> из {L.length}{nBad > 0 && <> · <b style={{ color: "var(--bad)" }}>требуют внимания: {nBad}</b></>}</> : !err ? "Проверяю ботов…" : null}
+          {list ? <>Работают: <b style={{ color: "var(--ok)" }}>{nOk}</b> из {live.length}{nBad > 0 && <> · <b style={{ color: "var(--bad)" }}>требуют внимания: {nBad}</b></>}</> : !err ? "Проверяю ботов…" : null}
           <span className="xs mut"> · обновляется само раз в минуту</span>
         </div>
         <button className="btn xs" disabled={!!busy} onClick={load}>{busy === "*" ? "Проверяю…" : "Проверить сейчас"}</button>
@@ -15108,10 +15122,20 @@ function BotsCard({ toast, onOpen = null }) {
       {err && <div className="xs" style={{ color: "var(--bad)", marginBottom: 8 }}>{err}</div>}
       <div className="bots-grid">
         {L.map((b) => {
+          if (b.old) return (
+            <div key={b.slug} className="bot-tile bot-old" style={{ "--bc": "var(--line2, #c7c7cc)" }}>
+              <div className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "flex-start" }}>
+                <span className="bot-ic"><Ic n="bot" /></span>
+                <div style={{ minWidth: 0, flex: 1 }}><b>{b.title}</b><div className="xs">{b.username ? <a href={"https://t.me/" + b.username} target="_blank" rel="noreferrer">@{b.username}</a> : <span className="mut">—</span>}</div></div>
+                <span className="bot-st" style={{ color: "var(--mut)" }}>↪ переехал</span>
+              </div>
+              <div className="xs mut bot-info">Отвечает «пишите в Thermo bot»; старые кнопки ещё работают. Можно удалить в @BotFather.</div>
+            </div>
+          );
           const [lbl, col] = BOT_STATE[b.state] || ["?", "var(--mut)"];
           const fnDown = b.fn && b.fn.ok === false;
           const c = fnDown ? "var(--bad)" : col;
-          const canOpen = onOpen && (b.slug === "smeta" || BOT_TABS.some((t) => t.id === b.slug));
+          const canOpen = onOpen && BOT_TABS.some((t) => t.id === (BOT_OLD_TAB[b.slug] || b.slug));
           return (
             <div key={b.slug} className="bot-tile" style={{ "--bc": c }}>
               <div className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "flex-start" }}>
@@ -15205,13 +15229,88 @@ function OstatkaCard({ data, reload, toast }) {
     </div>
   );
 }
+/* «Thermo bot» — единый бот (@thermo_postavka_bot): сверху — что он делает и последние заказы/доставки,
+   ниже — две карточки настроек: поставщики и заказы (te_zk), сотрудники/касса/отчёты (te_tg…). */
+const ZK_ORD_MODE = "te_zkord", ZK_TASK_MODE = "te_zktask";
+const THERMO_JOBS = [
+  ["📋", "Список мастера", "пересланный список → смета, товары по поставщикам"],
+  ["📤", "Заказ поставщикам", "в группу каждого поставщика, без повторов"],
+  ["🧾", "Накладные", "сам узнаёт объект (и черновик) → «Rasxodlar»"],
+  ["🚚", "Доставка", "лист доставщику: у кого забрать, куда отвезти"],
+  ["💸", "Касса", "расходы и приходы в группах, отчёты в личку"],
+];
+function ThermoBotCard({ data, reload, toast, users = [], roles = [], uperms = {} }) {
+  const reqs = data.requests || [];
+  const pend = ((reqs.find((r) => r.mode === ZK_PEND_MODE) || {}).lines) || {};
+  const botName = pend.bot || ((reqs.find((r) => r.mode === TG_PEND_MODE) || {}).lines || {}).bot || "";
+  const [part, setPart] = useState(() => { try { return localStorage.getItem("te:thermo-part") || "zk"; } catch (e) { return "zk"; } });
+  const pickPart = (x) => { setPart(x); try { localStorage.setItem("te:thermo-part", x); } catch (e) {} };
+  const dd = (s) => { const x = new Date(s); return isNaN(x) ? "" : x.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+  const ords = reqs.filter((r) => r.mode === ZK_ORD_MODE && r.lines).sort((a, b) => String(b.created_at || b.lines.at || "").localeCompare(String(a.created_at || a.lines.at || "")));
+  const tasks = reqs.filter((r) => r.mode === ZK_TASK_MODE && r.lines).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
+  const week = Date.now() - 7 * 864e5;
+  const nWeek = ords.filter((r) => Date.parse(r.created_at || r.lines.at || 0) > week).length;
+  const noObj = ords.filter((r) => !r.lines.obj).length;
+  const open = tasks.filter((t) => !t.lines.done).length;
+  // заказы одного объекта/поставки — одной строкой
+  const rows = []; const seen = new Map();
+  ords.forEach((r) => {
+    const L = r.lines, k = L.obj ? L.obj + ":" + L.batch : "r" + r.id;
+    if (!seen.has(k)) { seen.set(k, rows.length); rows.push({ k, obj: L.obj, name: L.name || "", batch: L.batch, at: r.created_at || L.at, sups: [], manual: !!L.manual, by: L.by || "" }); }
+    const g = rows[seen.get(k)]; if (L.supName && !g.sups.includes(L.supName)) g.sups.push(L.supName); if (!L.manual) g.manual = false;
+  });
+  const taskOf = (g) => tasks.find((t) => g.obj && t.lines.obj === g.obj && Number(t.lines.batch) === Number(g.batch));
+  return (
+    <div className="tb-wrap">
+      <div className="card sect tb-card">
+        <div className="row" style={{ gap: 12, flexWrap: "nowrap", alignItems: "center" }}>
+          <span className="tb-ic"><Ic n="bot" s={22} /></span>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h3 style={{ margin: 0 }}>Thermo bot</h3>
+            <div className="xs mut">Один бот на всё: касса, сметы, заказы поставщикам, накладные, доставка</div>
+          </div>
+          {botName && <a className="btn xs" href={"https://t.me/" + botName} target="_blank" rel="noreferrer">@{botName}</a>}
+        </div>
+        <div className="tb-jobs">
+          {THERMO_JOBS.map(([ic, t, h]) => <div key={t} className="tb-job"><span className="tb-job-ic">{ic}</span><div><b className="sm">{t}</b><div className="xs mut">{h}</div></div></div>)}
+        </div>
+        <div className="tb-stats">
+          <div><b>{nWeek}</b><span className="xs mut">заказов за 7 дней</span></div>
+          <div><b style={noObj ? { color: "var(--warn)" } : null}>{noObj}</b><span className="xs mut">без объекта</span></div>
+          <div><b style={open ? { color: "var(--acc)" } : null}>{open}</b><span className="xs mut">доставок в пути</span></div>
+        </div>
+        <div className="tg-h" style={{ marginTop: 6 }}>Последние заказы</div>
+        {!rows.length && <div className="sm mut" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>Заказов пока нет. В личном чате бота после поставки — «📤 Postavshiklarga zakaz».</div>}
+        {rows.slice(0, 8).map((g) => {
+          const t = taskOf(g);
+          const st = !g.obj ? ["объект не выбран", "var(--warn)"] : t ? (t.lines.done ? ["доставлено", "var(--ok)"] : ["у доставщика", "var(--acc)"]) : g.manual ? ["записан вручную", "var(--mut)"] : ["отправлен", "var(--acc)"];
+          return (
+            <div key={g.k} className="row tb-ord" style={{ gap: 10, padding: "7px 0", borderTop: "1px solid var(--line)", flexWrap: "nowrap" }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <b className="sm">{g.name || (g.obj ? "—" : "Заказ без объекта")}</b>{g.batch ? <span className="xs mut"> · {g.batch}-поставка</span> : null}
+                <div className="xs mut" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.sups.join(", ") || "поставщик ?"}{g.by ? " · " + g.by : ""} · {dd(g.at)}</div>
+              </div>
+              <Badge c={st[1]}>{st[0]}</Badge>
+            </div>
+          );
+        })}
+      </div>
+      <div className="seg tb-seg" role="tablist" style={{ marginTop: 16 }}>
+        <button type="button" role="tab" aria-selected={part === "zk"} className={part === "zk" ? "on" : ""} onClick={() => pickPart("zk")}>Поставщики и заказы</button>
+        <button type="button" role="tab" aria-selected={part === "tg"} className={part === "tg" ? "on" : ""} onClick={() => pickPart("tg")}>Сотрудники, касса, отчёты</button>
+      </div>
+      {part === "zk" ? <ZakazCard data={data} reload={reload} toast={toast} users={users} embedded />
+        : <TelegramCard data={data} reload={reload} toast={toast} users={users} roles={roles} uperms={uperms} embedded />}
+    </div>
+  );
+}
 /* Telegram-бот: группы, где он вносит расходы (бота добавили — группа появилась — «Разрешить»);
    аккаунт, под которым бот входит в программу; кто из сотрудников подключён (одноразовая ссылка — бот сам
    привязывает Telegram к аккаунту; в личном чате бот отвечает по правам аккаунта); отчёты по расписанию. */
 const TG_FULL = (a) => !!a && (a.base === "boss" || a.boss || PERMS.every((p) => p.id === "boss" || (a.perms && a.perms[p.id])));
 // Бот поставщиков: группа каждого поставщика (оттуда — накладные и прайсы) и группа расходов (туда — накладные с объектом);
 // «Объект выбирает»: если бот не уверен, чья накладная, — карточки выбора объекта уходят этим людям в личный чат бота
-function ZakazCard({ data, reload, toast, users = [] }) {
+function ZakazCard({ data, reload, toast, users = [], embedded = false }) {
   const reqs = data.requests || [];
   const cfgRow = reqs.find((r) => r.mode === ZK_MODE) || null, pendRow = reqs.find((r) => r.mode === ZK_PEND_MODE) || null;
   const cfg = (cfgRow && cfgRow.lines && !Array.isArray(cfgRow.lines) ? cfgRow.lines : {}) || {};
@@ -15223,9 +15322,13 @@ function ZakazCard({ data, reload, toast, users = [] }) {
   const tgCfg = ((reqs.find((r) => r.mode === TG_MODE) || {}).lines) || {};
   const linked = new Set(Object.values(links).map((l) => l && l.user_id).filter(Boolean));
   const pickers = users.filter((u) => linked.has(u.id) && u.id !== tgCfg.bot_user && (!u.status || u.status === "active") && u.role !== "staff");
+  const ord0 = Array.isArray(cfg.ord) ? cfg.ord.map(String) : [];
+  // кто отправляет заказ поставщикам: подключённые к Telegram + уже выбранные (Telegram ещё не подключили)
+  const orderers = users.filter((u) => u.id !== tgCfg.bot_user && (!u.status || u.status === "active") && u.role !== "staff" && u.role !== "driver" && (linked.has(u.id) || ord0.includes(String(u.id))));
   const init = () => { const m = {}; Object.entries(cfg.sup || {}).forEach(([c, sid]) => { m[c] = sid; }); if (cfg.exp) m[cfg.exp] = "__exp"; return m; };
   const [v, setV] = useState(init);
   const [pick, setPick] = useState(() => (Array.isArray(cfg.pick) ? cfg.pick.map(String) : []));
+  const [ord, setOrd] = useState(ord0);
   const [busy, setBusy] = useState(false);
   const save = async () => {
     const sup = {}; let exp = "";
@@ -15233,14 +15336,14 @@ function ZakazCard({ data, reload, toast, users = [] }) {
     setBusy(true);
     const r0 = await db.from("requests").select().eq("mode", ZK_MODE);
     const row = ((r0 && r0.data) || [])[0] || cfgRow;
-    const lines = { ...((row && row.lines && !Array.isArray(row.lines) ? row.lines : {}) || {}), sup, exp, pick };
+    const lines = { ...((row && row.lines && !Array.isArray(row.lines) ? row.lines : {}) || {}), sup, exp, pick, ord };
     const r = row ? await db.from("requests").update({ lines }).eq("id", row.id) : await db.from("requests").insert({ mode: ZK_MODE, source: "config", lines });
     setBusy(false);
     if (r.error) return;
     const sn = (id) => (sups.find((x) => x.id === id) || {}).name || "?";
     const un = (id) => { const u = users.find((x) => x.id === id); return (u && (u.name || u.username)) || id; };
-    await logAction("Бот поставщиков: группы", "telegram", Object.entries(sup).map(([c, id]) => ((groups.find((g) => String(g.id) === c) || {}).title || c) + " → " + sn(id)).join("; ") + (exp ? " · расходы: " + ((groups.find((g) => String(g.id) === exp) || {}).title || exp) : "") + " · объект выбирает: " + (pick.length ? pick.map(un).join(", ") : "руководители"));
-    await reload(["requests"]); toast("Настройки бота поставщиков сохранены");
+    await logAction("Бот поставщиков: группы", "telegram", Object.entries(sup).map(([c, id]) => ((groups.find((g) => String(g.id) === c) || {}).title || c) + " → " + sn(id)).join("; ") + (exp ? " · расходы: " + ((groups.find((g) => String(g.id) === exp) || {}).title || exp) : "") + " · объект выбирает: " + (pick.length ? pick.map(un).join(", ") : "руководители") + " · заказ отправляет: " + (ord.length ? ord.map(un).join(", ") : "как «объект выбирает»"));
+    await reload(["requests"]); toast("Настройки сохранены");
   };
   // убрать группу из списка (бота уже нет в ней) — и из настроек поставщика / расходов
   const dropGroup = async (g) => {
@@ -15261,9 +15364,12 @@ function ZakazCard({ data, reload, toast, users = [] }) {
   };
   const dupExp = Object.values(v).filter((x) => x === "__exp").length > 1;
   const togglePick = (id) => setPick((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const toggleOrd = (id) => setOrd((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const nSup = Object.values(v).filter((x) => x && x !== "__exp").length;
   return (
     <div className="card sect zk-card" style={{ marginTop: 16 }}>
-      <div className="row" style={{ marginBottom: 6 }}><h3 style={{ marginRight: "auto" }}>Бот поставщиков</h3>{botName && <a className="xs" href={"https://t.me/" + botName} target="_blank" rel="noreferrer">@{botName}</a>}</div>
+      <div className="row" style={{ marginBottom: 6 }}><h3 style={{ marginRight: "auto" }}>{embedded ? "Поставщики и заказы" : "Бот поставщиков"}</h3>{embedded ? <span className="xs mut">групп поставщиков: {nSup}</span> : botName && <a className="xs" href={"https://t.me/" + botName} target="_blank" rel="noreferrer">@{botName}</a>}</div>
+      {embedded && <div className="xs mut" style={{ marginBottom: 8 }}>Каждой группе — свой поставщик: туда бот отправляет заказ, оттуда берёт накладные, прайсы и ответы. «Группа расходов» — куда уходят накладные с объектом.</div>}
       {!groups.length && <div className="sm mut" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>Групп пока нет: добавьте бота в группы поставщиков и в группу расходов (админом) — группы появятся здесь.</div>}
       {groups.map((g) => (
         <div key={g.id} className="row zk-row" style={{ gap: 10, padding: "7px 0", borderTop: "1px solid var(--line)" }}>
@@ -15283,11 +15389,18 @@ function ZakazCard({ data, reload, toast, users = [] }) {
         ))}</div> : <div className="xs mut">Нет сотрудников, подключённых к Telegram-боту.</div>}
         {!pick.length && pickers.length > 0 && <div className="xs mut" style={{ marginTop: 4 }}>Никто не выбран — карточки получат руководители.</div>}
       </div>
+      <div className="zk-ord" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+        <div className="sm" style={{ marginBottom: 6 }}><b>Заказ поставщикам отправляет</b> <span className="xs mut">— кнопка «📤 Postavshiklarga zakaz» в личном чате бота работает только у них</span></div>
+        {orderers.length ? <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>{orderers.map((u) => (
+          <label key={u.id} className="row sm zk-ord-u" style={{ gap: 6, cursor: "pointer" }}><input type="checkbox" checked={ord.includes(String(u.id))} disabled={busy} onChange={() => toggleOrd(String(u.id))} />{u.name || u.username}{!linked.has(u.id) && <span className="xs" style={{ color: "var(--warn)" }}>· Telegram не подключён</span>}</label>
+        ))}</div> : <div className="xs mut">Нет сотрудников, подключённых к Telegram-боту.</div>}
+        {!ord.length && <div className="xs mut" style={{ marginTop: 4 }}>Никто не выбран — отправляют те, кто «выбирает объект», и руководители.</div>}
+      </div>
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 8, gap: 10 }}>{dupExp && <span className="xs" style={{ color: "var(--bad)" }}>Группа расходов — только одна</span>}<button className="btn xs pri zk-save" disabled={busy || dupExp} onClick={save}>Сохранить</button></div>
     </div>
   );
 }
-function TelegramCard({ data, reload, toast, users = [], roles = [], uperms = {} }) {
+function TelegramCard({ data, reload, toast, users = [], roles = [], uperms = {}, embedded = false }) {
   const reqs = data.requests || [];
   const cfgRow = reqs.find((r) => r.mode === TG_MODE) || null;
   const pendRow = reqs.find((r) => r.mode === TG_PEND_MODE) || null;
@@ -15390,8 +15503,8 @@ function TelegramCard({ data, reload, toast, users = [], roles = [], uperms = {}
   const H = ({ children }) => <div className="tg-h">{children}</div>;
   return (
     <div className="card sect tg-card" style={{ marginTop: 16 }}>
-      <div className="row" style={{ marginBottom: 6 }}><h3 style={{ marginRight: "auto" }}>Telegram-бот</h3>{botName && <a className="xs" href={"https://t.me/" + botName} target="_blank" rel="noreferrer">@{botName}</a>}</div>
-      <H>Группы</H>
+      <div className="row" style={{ marginBottom: 6 }}><h3 style={{ marginRight: "auto" }}>{embedded ? "Сотрудники, касса и отчёты" : "Telegram-бот"}</h3>{!embedded && botName && <a className="xs" href={"https://t.me/" + botName} target="_blank" rel="noreferrer">@{botName}</a>}</div>
+      <H>Группы кассы <span className="xs mut" style={{ fontWeight: 400 }}>— здесь бот вносит расходы и приходы</span></H>
       {allowed.map((g) => <Row key={"a" + g.id} g={g} on />)}
       {pending.map((g) => <Row key={"p" + g.id} g={g} />)}
       {!allowed.length && !pending.length && <div className="sm mut" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>Групп пока нет: добавьте бота в группу и сделайте его админом — группа появится здесь.</div>}
