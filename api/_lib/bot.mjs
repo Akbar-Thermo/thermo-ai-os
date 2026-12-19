@@ -491,6 +491,9 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const P = await people();
     const u = P.users.find((x) => x.id === row.lines.user_id);
     if (!u || (u.status && u.status !== "active")) return send(chatId, "⛔️ Bu akkaunt faol emas.");
+    // bu Telegram boshqa (faol) akkauntga ulangan — havolani boshqa odam ochib qo'ygan: qayta ulamaymiz, havola o'z egasi uchun qoladi
+    const cur = P.links[String(msg.from.id)], cu = cur && cur.user_id !== u.id ? P.users.find((x) => x.id === cur.user_id) : null;
+    if (cu && (!cu.status || cu.status === "active")) return send(chatId, "⛔️ Bu Telegram allaqachon <b>" + esc(P.nm(cu)) + "</b> akkauntiga ulangan.\nBu havola <b>" + esc(P.nm(u)) + "</b> uchun — uni o'sha odam o'z Telegramidan ochsin.\nAgar rostdan ham bu Telegram endi " + esc(P.nm(u)) + "niki bo'lsa, avval dasturda " + esc(P.nm(cu)) + " qatorida «Отключить» bosing.");
     const tgName = msg.from.username ? "@" + msg.from.username : nameOf(msg.from);
     const links = {};
     Object.entries(P.links).forEach(([k, v]) => { if (v && v.user_id !== u.id && k !== String(msg.from.id)) links[k] = v; });
