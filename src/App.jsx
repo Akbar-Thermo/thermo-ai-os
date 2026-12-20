@@ -2249,6 +2249,13 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
   .fw-tilt,.fw-tilt-back{rotate:none!important}
   .te.fine .inp,.te.fine .obj-q,.te.fine .lr-q{transition:none!important}
 }
+/* «Убегающая» кнопка «Войти» на экране входа (LoginScreen): пока не введены логин и пароль — узкая и уворачивается от мыши */
+.lg-run{position:relative;margin-top:14px}
+.lg-run-btn{display:flex;width:100%;margin:0 auto;justify-content:center;transition:transform .38s var(--spring-pop),width .5s var(--spring),background .18s,box-shadow .2s!important}
+.lg-run.on .lg-run-btn{width:150px}
+.lg-run-tip{text-align:center;margin:14px 0 0;opacity:0;transform:translateY(-4px);transition:opacity .25s,transform .35s var(--spring)}
+.lg-run-tip.show{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){.lg-run-btn{transform:none!important;transition:none!important}.lg-run.on .lg-run-btn{width:100%}}
 `;
 
 /* ============ DATA LAYER = Supabase (db из ./db.js) ============ */
@@ -16252,7 +16259,32 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
   const [show, setShow] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  /* «Убегающая» кнопка «Войти» (декабрь 2026): пока логин и пароль не введены, кнопка уворачивается от мыши;
+     чем больше заполнено, тем меньше она отбегает; всё заполнено — встаёт на место во всю ширину.
+     Только мышь (на телефоне/планшете — обычная кнопка), выключается при «Уменьшить движение». Enter работает всегда. */
+  const ready = !!(username.trim() && pw);
+  const fill = Math.min(1, Math.min(username.trim().length, 3) / 3 * 0.5 + Math.min(pw.length, 4) / 4 * 0.5);
+  const [fine] = useState(() => { try { return window.matchMedia("(pointer: fine)").matches && !reducedMotion(); } catch (e) { return false; } });
+  const runOn = fine && !ready && !busy;
+  const runWrap = useRef(null), runBtn = useRef(null);
+  const [run, setRun] = useState({ x: 0, y: 0 });
+  const [teased, setTeased] = useState(false);
+  useEffect(() => { if (!runOn) setRun({ x: 0, y: 0 }); }, [runOn]);
+  const onRunMove = (e) => {
+    if (!runOn || e.pointerType !== "mouse" || !runWrap.current || !runBtn.current) return;
+    const w = runWrap.current.getBoundingClientRect(), b = runBtn.current.getBoundingClientRect();
+    const cx = b.left + b.width / 2, cy = b.top + b.height / 2;          // где кнопка сейчас
+    const dx = e.clientX - cx, dy = e.clientY - cy;
+    if (Math.hypot(dx, dy) > 90) return;                                 // мышь далеко — стоим
+    const k = 1 - fill;                                                  // сколько ещё «не заслужил»
+    const maxX = Math.max(0, (w.width - b.width) / 2) * Math.max(0.12, k);
+    const x0 = w.left + w.width / 2;                                     // центр «дома» кнопки
+    const side = e.clientX >= x0 ? -1 : 1;                               // бежим на другую сторону от мыши
+    setRun({ x: Math.round(side * maxX * (0.6 + Math.random() * 0.4)), y: Math.round((dy > 0 ? -1 : 1) * 8 * k) });
+    if (!teased) setTeased(true);
+  };
   const submit = async () => {
+    if (!ready) { setErr("Введите логин и пароль"); return; }
     setBusy(true); setErr("");
     if (secure) {
       // вход проверяет сервер: пароль (хэш) не сравнивается в браузере, список аккаунтов сюда не загружается
@@ -16284,7 +16316,7 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
   return (
     <div className="te" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
       <style>{CSS}</style>
-      <div className="card" style={{ width: 360, boxShadow: "0 24px 60px rgba(18,24,27,.16)" }}>
+      <div className="card" style={{ width: 360, boxShadow: "0 24px 60px rgba(18,24,27,.16)" }} onPointerMove={onRunMove} onPointerLeave={() => setRun({ x: 0, y: 0 })}>
         <div className="logo" style={{ textAlign: "center", marginBottom: 4, color: "var(--txt)" }}>THERMO<span>•</span>ENGINEERING<small style={{ color: "var(--mut)" }}>procurement & finance OS</small></div>
         <h3 style={{ textAlign: "center", margin: "16px 0 14px" }}>Вход в систему</h3>
         {bootErr && (
@@ -16314,7 +16346,10 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
               style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--mut)", padding: 4 }}>{show ? <Ic n="eyeoff" s={18} /> : <Ic n="eye" s={18} />}</button>
           </div></Fld>
         </div>
-        <button className="btn pri" style={{ width: "100%", marginTop: 14 }} disabled={busy} onClick={submit}>{busy ? "Проверка…" : "Войти"}</button>
+        <div ref={runWrap} className={"lg-run" + (runOn ? " on" : "")}>
+          <button ref={runBtn} className="btn pri lg-run-btn" style={{ transform: `translate(${run.x}px, ${run.y}px)` }} disabled={busy} onClick={submit}>{busy ? "Проверка…" : "Войти"}</button>
+        </div>
+        {fine && <p className={"xs mut lg-run-tip" + (teased && runOn ? " show" : "")}>Сначала введите логин и пароль 🙂</p>}
         {(secure ? seed : users.some((u) => u.need_seed_pass)) && <p className="xs mut" style={{ textAlign: "center", marginTop: 12 }}>Первый вход: <b className="mono">admin</b> / <b className="mono">admin123</b> — затем смените пароль в «Аккаунты».</p>}
       </div>
     </div>
