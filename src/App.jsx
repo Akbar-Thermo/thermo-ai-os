@@ -2180,6 +2180,75 @@ table.t tr.it-unship:hover>td{background:color-mix(in srgb,var(--t-warn) 18%,tra
 tr.it-unship>td:nth-child(2){color:var(--warn)}
 .btn.ship-pend,.te.dark .btn.ship-pend{background:var(--t-warn)!important;color:#fff!important;font-weight:600!important}
 .btn.ship-pend:hover,.te.dark .btn.ship-pend:hover{background:var(--t-warn)!important;filter:brightness(1.06)}
+/* ==== Микро-взаимодействия (декабрь 2026, 10 штук). JS — installMotion(), HoldBtn, MarkDot, useFloatWin.
+   Всё выключается при «Уменьшить движение» (блок в конце). ==== */
+/* 1. Toggle Squash — галочка/кружок при нажатии сплющивается и пружиной возвращается */
+.te input[type=checkbox],.te input[type=radio]{transition:transform .45s var(--spring-pop)}
+.te input[type=checkbox]:active,.te input[type=radio]:active{transform:scale(1.22,.78);transition-duration:.08s}
+.te input[type=checkbox].sq-pop,.te input[type=radio].sq-pop{animation:apSquash .42s var(--spring-pop)}
+@keyframes apSquash{0%{transform:scale(1.22,.78)}55%{transform:scale(.9,1.12)}100%{transform:none}}
+/* 2. Hold to Confirm — «Удалить» в подтверждении: держать, пока полоса не заполнится (клавиатура — сразу) */
+.btn.hold{position:relative;overflow:hidden;isolation:isolate;-webkit-touch-callout:none;user-select:none;touch-action:manipulation}
+.btn.hold::before{content:"";position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--bad) 22%,transparent);transform:scaleX(0);transform-origin:left;transition:transform .35s var(--spring)}
+.btn.hold.holding::before{transform:scaleX(1);transition:transform var(--hold-ms,800ms) linear}
+.btn.hold.held{background:var(--bad)!important;color:#fff!important}
+.btn.hold.nudge{animation:apNudge .4s var(--spring-pop)}
+@keyframes apNudge{0%,100%{translate:0}25%{translate:-4px}50%{translate:4px}75%{translate:-2px}}
+.cfm-hold-tip{grid-column:1/-1;font-size:11.5px;color:var(--mut);margin-top:-2px;transition:color .2s}
+.cfm-hold-tip.on{color:var(--bad)}
+/* 3. Magnetic Button — главная кнопка чуть тянется за курсором (только мышь) */
+.te.fine .btn.pri{translate:var(--mx,0) var(--my,0)}
+.te.fine .btn.pri.mag{transition:background .18s,color .18s,box-shadow .2s,transform .5s var(--spring-pop),translate .18s ease-out!important}
+.te.fine .btn.pri:not(.mag){transition:background .18s,color .18s,box-shadow .2s,transform .5s var(--spring-pop),translate .55s var(--spring-pop)!important}
+/* 4. Tab Pill Glide — плитка segmented control / панели переезжает и на ходу чуть растягивается; на телефоне — и в нижней панели */
+.bnav.has-thumb>.bnav-it{z-index:1}
+.bnav-thumb{position:absolute;top:0;left:0;z-index:0;border-radius:12px;background:var(--acc-tint);pointer-events:none;transition:transform .45s var(--spring-pop),width .45s var(--spring-pop),height .3s var(--spring),opacity .15s}
+/* 5. Skeleton Handoff — «скелет» уходит, а настоящее содержимое проявляется снизу вверх, по очереди */
+@keyframes apHand{from{opacity:0;transform:translateY(8px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
+.skel-hand>*{animation:apHand .5s var(--spring) backwards}
+.skel-hand>:nth-child(2){animation-delay:.04s}.skel-hand>:nth-child(3){animation-delay:.08s}.skel-hand>:nth-child(4){animation-delay:.12s}
+.skel-hand>:nth-child(5){animation-delay:.16s}.skel-hand>:nth-child(n+6){animation-delay:.2s}
+tbody.skel-hand>*{animation-name:apFade}
+/* 6. Button to Progress — нажали «Сохранить», идёт запрос: внутри кнопки бежит полоса, в конце дозаполняется */
+.btn.btn-prog{position:relative;overflow:hidden;isolation:isolate}
+.btn.btn-prog::after{content:"";position:absolute;left:0;top:0;bottom:0;width:100%;z-index:-1;background:rgba(255,255,255,.28);transform-origin:left;transform:scaleX(0);animation:apProg 4s cubic-bezier(.1,.7,.2,1) forwards}
+.btn.btn-prog:not(.pri)::after{background:color-mix(in srgb,var(--acc) 18%,transparent)}
+.btn.btn-prog.done::after{animation:none;transform:scaleX(1);opacity:0;transition:transform .25s ease-out,opacity .35s .25s}
+@keyframes apProg{from{transform:scaleX(0)}to{transform:scaleX(.9)}}
+/* 7. Origin-Aware Menu — меню раскрывается из той точки, где кнопка (transform-origin ставит JS) */
+.dm-pop{transform-origin:var(--ox,0) var(--oy,0)}
+/* 8. Search Expand — поле поиска при фокусе плавно расширяется */
+.te.fine .inp:is([type=search],[placeholder^="Поиск"],[placeholder^="Найти"]){transition:max-width .5s var(--spring-pop),flex-basis .5s var(--spring-pop),background .18s,box-shadow .2s}
+.te.fine :not(.modal *):not(.mail-q)>.inp:is([type=search],[placeholder^="Поиск"],[placeholder^="Найти"])[style*="max-width"]:focus{max-width:min(440px,100%)!important}
+.te.fine :not(.modal *)>.inp:is([type=search],[placeholder^="Поиск"],[placeholder^="Найти"])[style*="flex"]:focus{flex-basis:440px!important}
+.te.fine .obj-q,.te.fine .lr-q{transition:flex-basis .5s var(--spring-pop),max-width .5s var(--spring-pop)}
+.te.fine .obj-q:focus-within{flex-basis:380px!important}
+/* 9. Velocity Tilt — плавающее окно (Заметки, Чат, Калькулятор) при перетаскивании наклоняется по скорости (rotate — JS) */
+body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 60px rgba(0,0,0,.28)!important}
+.fw-tilt-back{transition:rotate .6s var(--spring-pop)!important}
+/* 10. Liquid Heart — кружок-пометка заполняется цветом, как жидкость, с «всплеском» */
+.mark-dot{position:relative;display:inline-block;width:16px;height:16px;min-width:16px;border-radius:8px;border:1.5px solid var(--mkb,var(--line));background:transparent;cursor:pointer;vertical-align:middle;padding:0;flex-shrink:0;transition:border-color .2s,transform .45s var(--spring-pop)}
+.mark-dot:active{transform:scale(.8)}
+.mark-dot::before{content:"";position:absolute;inset:-.5px;border-radius:50%;background:var(--mk,transparent);clip-path:circle(0% at 50% 100%);transition:clip-path .25s ease-in}
+.mark-dot.on::before{clip-path:circle(75% at 50% 50%)}
+.mark-dot.on.pop::before{animation:apLiquid .55s var(--spring) both}
+.mark-dot::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--mk,transparent);opacity:0;pointer-events:none}
+.mark-dot.on.pop::after{animation:apBurst .55s ease-out}
+.mark-dot.on.pop{animation:apBeat .6s var(--spring-pop)}
+@keyframes apLiquid{0%{clip-path:circle(0% at 50% 110%)}45%{clip-path:ellipse(80% 38% at 40% 88%)}70%{clip-path:ellipse(90% 70% at 58% 70%)}100%{clip-path:circle(75% at 50% 50%)}}
+@keyframes apBurst{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(2.1)}}
+@keyframes apBeat{0%{transform:scale(1)}30%{transform:scale(1.28)}60%{transform:scale(.92)}100%{transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){
+  .te input[type=checkbox],.te input[type=radio],.mark-dot{transition:none!important;animation:none!important;transform:none!important}
+  .te input[type=checkbox]:active,.te input[type=radio]:active{transform:none!important}
+  .btn.hold::before,.btn.hold.holding::before{transition:none!important}
+  .btn.hold.nudge,.skel-hand>*,.mark-dot::before,.mark-dot.on.pop::after,.mark-dot.on.pop,.btn.btn-prog::after{animation:none!important}
+  .btn.btn-prog::after{transform:scaleX(.6)}
+  .te.fine .btn.pri{translate:none!important}
+  .bnav-thumb{transition:none!important}
+  .fw-tilt,.fw-tilt-back{rotate:none!important}
+  .te.fine .inp,.te.fine .obj-q,.te.fine .lr-q{transition:none!important}
+}
 `;
 
 /* ============ DATA LAYER = Supabase (db из ./db.js) ============ */
@@ -2480,6 +2549,11 @@ function installMotion() {
     if (!on || !on.offsetWidth) { th.style.opacity = "0"; th.dataset.ready = ""; return; }
     const tf = "translate(" + on.offsetLeft + "px," + on.offsetTop + "px)";
     if (!th.dataset.ready) { th.style.transition = "none"; }
+    // Tab Pill Glide: плитка переезжает к другому пункту — на ходу чуть растягивается и сплющивается (scale отдельно от transform)
+    if (th.dataset.ready && th.dataset.tf && th.dataset.tf !== tf && !reducedMotion() && th.animate) {
+      try { th.animate([{ scale: "1 1" }, { scale: "1.08 .88", offset: .35 }, { scale: "1 1" }], { duration: 480, easing: "cubic-bezier(.32,.72,0,1)" }); } catch (e) {}
+    }
+    th.dataset.tf = tf;
     th.style.width = on.offsetWidth + "px"; th.style.height = on.offsetHeight + "px"; th.style.transform = tf; th.style.opacity = "1";
     if (!th.dataset.ready) { void th.offsetWidth; th.style.transition = ""; th.dataset.ready = "1"; }
   };
@@ -2487,13 +2561,88 @@ function installMotion() {
     raf = 0;
     document.querySelectorAll(".te .seg").forEach((b) => place(b, ":scope > button.on, :scope > .btn.on, :scope > button[aria-selected=\"true\"]", "seg-thumb"));
     document.querySelectorAll(".te.rail .srail").forEach((b) => place(b, ".srail-it.on", "srail-thumb"));
+    document.querySelectorAll(".te .bnav").forEach((b) => place(b, ":scope > .bnav-it.on", "bnav-thumb"));
   };
   const kick = () => { if (!raf) raf = requestAnimationFrame(run); };
-  const mo = new MutationObserver(kick);
+  // Origin-Aware Menu: меню «⋯» раскрывается из точки кнопки, которая его открыла (а не всегда из левого верхнего угла)
+  const originOf = (pop) => {
+    const btn = document.querySelector('.dm-btn[aria-expanded="true"], .whm-btn[aria-expanded="true"]') || document.activeElement;
+    if (!btn || !btn.getBoundingClientRect || btn === document.body) return;
+    const b = btn.getBoundingClientRect(), p = pop.getBoundingClientRect();
+    if (!p.width) return;
+    const ox = Math.max(0, Math.min(p.width, b.left + b.width / 2 - p.left));
+    const oy = b.top + b.height / 2 < p.top ? -6 : b.top > p.bottom - 4 ? p.height + 6 : Math.max(0, Math.min(p.height, b.top + b.height / 2 - p.top));
+    pop.style.setProperty("--ox", Math.round(ox) + "px"); pop.style.setProperty("--oy", Math.round(oy) + "px");
+  };
+  // Skeleton Handoff: «скелет» убрали — содержимое на его месте проявляется по очереди
+  const hand = (box) => {
+    if (!box || !box.classList || reducedMotion()) return;
+    box.classList.remove("skel-hand"); void box.offsetWidth; box.classList.add("skel-hand");
+    setTimeout(() => box.classList.remove("skel-hand"), 900);
+  };
+  const mo = new MutationObserver((ms) => {
+    kick();
+    for (const m of ms) {
+      if (m.type !== "childList") continue;
+      m.addedNodes.forEach((n) => { if (n.nodeType === 1 && n.classList.contains("dm-pop")) originOf(n); });
+      // React может вставить новое и убрать «скелет» разными записями — смотрим, что на месте осталось содержимое
+      if (m.removedNodes.length && [...m.removedNodes].some((n) => n.nodeType === 1 && n.classList.contains("skel")) && m.target.firstElementChild && !m.target.querySelector(":scope > .skel")) hand(m.target);
+    }
+  });
   mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class", "aria-selected"] });
   window.addEventListener("resize", kick);
+  // Toggle Squash: после щелчка по галочке — пружинка (сплющилась → вытянулась → на место)
+  const onChange = (e) => {
+    const t = e.target;
+    if (!t || t.tagName !== "INPUT" || (t.type !== "checkbox" && t.type !== "radio") || reducedMotion()) return;
+    t.classList.remove("sq-pop"); void t.offsetWidth; t.classList.add("sq-pop");
+    t.addEventListener("animationend", () => t.classList.remove("sq-pop"), { once: true });
+  };
+  document.addEventListener("change", onChange, true);
+  // Magnetic Button: главная кнопка (синяя) чуть тянется за курсором мыши, отпускаешь — пружиной на место
+  let magEl = null;
+  const magOff = () => { if (magEl) { magEl.classList.remove("mag"); magEl.style.removeProperty("--mx"); magEl.style.removeProperty("--my"); magEl = null; } };
+  const onMove = (e) => {
+    if (e.pointerType !== "mouse" || reducedMotion() || document.body.classList.contains("fw-busy")) { magOff(); return; }
+    const b = e.target instanceof Element ? e.target.closest(".te.fine .btn.pri:not(.xs):not(:disabled)") : null;
+    if (b !== magEl) magOff();
+    if (!b || b.closest("table")) return;
+    magEl = b; b.classList.add("mag");
+    const r = b.getBoundingClientRect();
+    const k = 0.22, mx = Math.max(-6, Math.min(6, (e.clientX - (r.left + r.width / 2)) * k)), my = Math.max(-4, Math.min(4, (e.clientY - (r.top + r.height / 2)) * k));
+    b.style.setProperty("--mx", mx.toFixed(1) + "px"); b.style.setProperty("--my", my.toFixed(1) + "px");
+  };
+  document.addEventListener("pointermove", onMove, { passive: true });
+  document.addEventListener("pointerdown", magOff, true);
+  // Button to Progress: нажали кнопку — и пошёл запрос к базе: внутри кнопки бежит полоса, запрос закончился — дозаполняется
+  let progEl = null, progT = 0;
+  const progEnd = () => {
+    const b = progEl; progEl = null;
+    if (!b) return;
+    if (!b.isConnected) return;
+    b.classList.add("done");
+    setTimeout(() => b.classList.remove("btn-prog", "done"), 650);
+  };
+  const onBusy = (n) => { if (!n && progEl) progEnd(); };
+  BUSY_SUBS.add(onBusy);
+  const onClick = (e) => {
+    const b = e.target instanceof Element ? e.target.closest(".te .btn:is(.pri,.dng,.prog-ok)") : null;
+    if (!b || b.classList.contains("hold") || b.closest(".seg, .dm, .cfm-box, table")) return;
+    clearTimeout(progT);
+    progT = setTimeout(() => {
+      if (!BUSY_N || !b.isConnected) return;
+      if (progEl && progEl !== b) progEl.classList.remove("btn-prog", "done");
+      progEl = b; b.classList.remove("done"); b.classList.add("btn-prog");
+    }, 60);
+  };
+  document.addEventListener("click", onClick, true);
   kick();
-  return () => { mo.disconnect(); window.removeEventListener("resize", kick); if (raf) cancelAnimationFrame(raf); };
+  return () => {
+    mo.disconnect(); window.removeEventListener("resize", kick); if (raf) cancelAnimationFrame(raf);
+    document.removeEventListener("change", onChange, true);
+    document.removeEventListener("pointermove", onMove); document.removeEventListener("pointerdown", magOff, true);
+    document.removeEventListener("click", onClick, true); BUSY_SUBS.delete(onBusy); clearTimeout(progT);
+  };
 }
 // переход «вглубь» и «назад» (карточка объекта): страница въезжает справа / уезжает вправо, как навигация в iOS.
 // View Transitions браузера; где их нет или включено «Уменьшить движение» — как раньше, без анимации
@@ -4174,6 +4323,41 @@ function SelectPopupHost() {
     </div>
   );
 }
+// Hold to Confirm (декабрь 2026): удаление/сброс в окне-подтверждении — кнопку нужно подержать (0,8 с), пока полоса
+// не заполнится: случайный щелчок ничего не удалит. С клавиатуры (Enter / Y) — как раньше, сразу. hold: true — вручную.
+const holdNeeded = (c) => c.hold === true || (c.hold !== false && /удал|сброс/i.test(String(c.ok || "")));
+function HoldBtn({ label, onDone, btnRef, ms = 800 }) {
+  const [st, setSt] = useState(""); // "" | "holding" | "held"
+  const t = useRef(0);
+  useEffect(() => () => clearTimeout(t.current), []);
+  const start = (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) {}
+    setSt("holding");
+    clearTimeout(t.current);
+    t.current = setTimeout(() => { setSt("held"); try { if (navigator.vibrate) navigator.vibrate(12); } catch (er) {} setTimeout(onDone, 120); }, ms);
+  };
+  // отпустили раньше времени — полоса уезжает назад, кнопка «качает головой»
+  const stop = (e) => {
+    if (st !== "holding") return;
+    clearTimeout(t.current); setSt("");
+    const el = e && e.currentTarget;
+    if (el && el.classList && !reducedMotion()) { el.classList.remove("nudge"); void el.offsetWidth; el.classList.add("nudge"); }
+  };
+  return (
+    <>
+      <button ref={btnRef} type="button" className={"btn dng hold" + (st ? " " + st : "")} style={{ "--hold-ms": ms + "ms" }}
+        onPointerDown={start} onPointerUp={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
+        onAnimationEnd={(e) => e.currentTarget.classList.remove("nudge")}
+        // щелчок мышью/пальцем без удержания не удаляет; нажатие с клавиатуры (detail = 0) — сразу
+        onClick={(e) => { if (e.detail === 0) onDone(); }}>
+        {label}
+      </button>
+      <div className={"cfm-hold-tip" + (st === "holding" ? " on" : "")}>{st === "holding" ? "Держите…" : "Удерживайте «" + label + "», чтобы подтвердить"}</div>
+    </>
+  );
+}
 function ConfirmHost() {
   const [c, setC] = useState(null);
   const kRef = useRef(null);
@@ -4217,7 +4401,9 @@ function ConfirmHost() {
         ) : (
           <div className="cfm-b">
             <button ref={noRef} className="btn" onClick={() => done(false)}>{c.cancel || "Нет, исправить"}</button>
-            <button ref={okRef} className="btn dng" onClick={() => done(true)}>{c.ok || "Да, сохранить"}</button>
+            {holdNeeded(c)
+              ? <HoldBtn btnRef={okRef} label={c.ok} onDone={() => done(true)} />
+              : <button ref={okRef} className="btn dng" onClick={() => done(true)}>{c.ok || "Да, сохранить"}</button>}
           </div>
         )}
       </div>
@@ -6423,9 +6609,13 @@ function useObjMarks() {
   return [m, toggle, clear];
 }
 function MarkDot({ value, onClick }) {
+  // Liquid Heart (декабрь 2026): цвет заливается в кружок, как жидкость, с «всплеском» — только при нажатии, не при открытии списка
   const mark = LINE_MARKS.find((m) => m.id === (value || ""));
-  return <button type="button" className="mark-dot" title="Выделить строку цветом" onClick={onClick}
-    style={{ width: 16, height: 16, minWidth: 16, borderRadius: 8, border: "1.5px solid " + (mark && mark.dot ? (mark.id === "w" ? "#9a9a9a" : mark.dot) : "var(--line)"), background: mark && mark.dot ? mark.dot : "transparent", cursor: "pointer", verticalAlign: "middle", padding: 0, flexShrink: 0 }} />;
+  const on = !!(mark && mark.dot);
+  const [pop, setPop] = useState(false);
+  return <button type="button" className={"mark-dot" + (on ? " on" : "") + (pop && on ? " pop" : "")} title="Выделить строку цветом" aria-pressed={on}
+    onClick={(e) => { setPop(true); onClick(e); }} onAnimationEnd={(e) => { if (e.animationName === "apBeat") setPop(false); }}
+    style={on ? { "--mk": mark.dot, "--mkb": mark.id === "w" ? "#9a9a9a" : mark.dot } : undefined} />;
 }
 // wh — приход на склад из Excel-накладной поставщика: есть колонка «Цена» (закуп), кнопки и тексты — про приход
 function RequestExcelImport({ products, onClose, onAdd, preset = null, wh = false }) {
@@ -14100,12 +14290,28 @@ function useFloatWin(key, { minW = 320, minH = 260, def = null } = {}) {
     if (mode === "size") { last.w = Math.round(box.width); last.h = Math.round(box.height); }
     e.preventDefault(); e.stopPropagation();
     document.body.classList.add("fw-busy");
+    // Velocity Tilt: окно при перетаскивании наклоняется по скорости мыши (как карточка в руке), отпустили — пружиной ровно
+    const tiltEl = mode === "move" && !reducedMotion() ? ref.current : null;
+    let px = e.clientX, pt = performance.now(), tilt = 0;
+    let tiltRaf = 0;
+    const decay = () => { if (performance.now() - pt > 40 && Math.abs(tilt) > 0.05) { tilt *= 0.82; tiltEl.style.rotate = tilt.toFixed(2) + "deg"; } tiltRaf = requestAnimationFrame(decay); };
+    if (tiltEl) { tiltEl.classList.remove("fw-tilt-back"); tiltEl.classList.add("fw-tilt"); tiltRaf = requestAnimationFrame(decay); }
     const mv = (ev) => {
+      if (tiltEl) {
+        const now = performance.now(), dt = Math.max(8, now - pt);
+        const v = (ev.clientX - px) / dt; // px/мс
+        tilt = tilt * 0.6 + Math.max(-7, Math.min(7, v * 6)) * 0.4;
+        tiltEl.style.rotate = tilt.toFixed(2) + "deg";
+        px = ev.clientX; pt = now;
+      }
       if (mode === "move") last = { ...last, x: Math.round(Math.min(Math.max(box.left + ev.clientX - sx, 80 - box.width), window.innerWidth - 120)), y: Math.round(Math.min(Math.max(box.top + ev.clientY - sy, 0), window.innerHeight - 60)) };
       else last = { ...last, w: Math.round(Math.min(Math.max(box.width + ev.clientX - sx, minW), window.innerWidth - box.left - 8)), h: Math.round(Math.min(Math.max(box.height + ev.clientY - sy, minH), window.innerHeight - box.top - 8)) };
       setSt(last);
     };
-    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); document.body.classList.remove("fw-busy"); save(last); };
+    const up = () => {
+      window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); document.body.classList.remove("fw-busy"); save(last);
+      if (tiltEl) { cancelAnimationFrame(tiltRaf); tiltEl.classList.remove("fw-tilt"); tiltEl.classList.add("fw-tilt-back"); tiltEl.style.rotate = ""; setTimeout(() => tiltEl.classList.remove("fw-tilt-back"), 650); }
+    };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   };
   const reset = () => { const d = def && wide() ? def() : null; setSt(d); save(null); };
