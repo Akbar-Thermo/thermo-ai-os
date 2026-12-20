@@ -5980,6 +5980,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
   const [delBusy, setDelBusy] = useState(false);
   const [pay, setPay] = useState(null);
   const [openId, setOpenId] = useState(null); // страница поставщика (как у объекта): оплата и акт-сверка — внутри
+  const [supMarks, toggleSupMark, clearSupMarks] = useSupMarks();
   const [q, setQ] = useState("");
   const [bF, setBF] = useState(""); // фильтр по расчётам: debt — мы должны · zero — долга нет · over — мы переплатили
   const prodCnt = useMemo(() => { const m = {}; products.forEach((p) => { if (p.supplier_id) m[p.supplier_id] = (m[p.supplier_id] || 0) + 1; }); return m; }, [products]);
@@ -6061,6 +6062,10 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
       <div className="row sect ph">
         <h2 style={{ marginRight: "auto" }}>{pmode ? "Поставщики — перечисление" : "Поставщики"} <span className="mut sm">({suppliers.length})</span></h2>
         {setPmode && <PerechToggle on={pmode} set={(v) => { setOpenId(null); setPmode(v); }} />}
+        {(() => { const ids = suppliers.filter((x) => supMarks[x.id]).map((x) => x.id); return ids.length ? (
+          <button className="btn xs objf-unmark" title="Убрать красную пометку у всех поставщиков сразу (пометки видны только вам на этом устройстве)" onClick={() => { clearSupMarks(ids); toast("Пометки сняты: " + ids.length); }}>
+            <span className="objf-unmark-dot" /> Снять пометки: {ids.length}
+          </button>) : null; })()}
         <input className="inp" style={{ maxWidth: 220 }} placeholder="Поиск поставщика…" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn pri" onClick={() => setEdit({ status: "active" })}>+ Поставщик</button>
       </div>
@@ -6104,7 +6109,10 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
           <tbody>
             {shown.map(({ s, st, di }) => (
               <tr key={s.id} className="clk" title="Открыть: оплата и акт-сверка" onClick={() => setOpenId(s.id)} style={{ opacity: s.status === "inactive" ? 0.55 : 1 }}>
-                <td><div style={{ fontWeight: 600 }}>{s.name}{s.status === "inactive" && <> <Badge c="#9a9a9a">неактивен</Badge></>}</div>{(s.contact || s.phone || prodCnt[s.id]) && <div className="xs mut">{[s.contact, s.phone, prodCnt[s.id] ? "товаров: " + prodCnt[s.id] : ""].filter(Boolean).join(" · ")}</div>}</td>
+                <td><div className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "flex-start" }}>
+                  <span onClick={(e) => e.stopPropagation()} style={{ paddingTop: 2 }} title="Пометка для себя — видна только вам на этом устройстве"><MarkDot value={supMarks[s.id] || ""} onClick={() => toggleSupMark(s.id)} /></span>
+                  <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600 }}>{s.name}{s.status === "inactive" && <> <Badge c="#9a9a9a">неактивен</Badge></>}</div>{(s.contact || s.phone || prodCnt[s.id]) && <div className="xs mut">{[s.contact, s.phone, prodCnt[s.id] ? "товаров: " + prodCnt[s.id] : ""].filter(Boolean).join(" · ")}</div>}</div>
+                </div></td>
                 <td className="num">{fmt(st.purchases)}</td>
                 <td className="num" style={{ color: "var(--ok)" }}>{fmt(st.paid)}</td>
                 <td className="num" style={{ color: balColor(st.balance), fontWeight: 700 }} title={st.balance < 0 ? "переплата (аванс поставщику)" : ""}>{signedMoney(st.balance)}</td>
@@ -6606,13 +6614,15 @@ const LINE_MARKS = [
 // кружок-пометка строки (нет → красный → белый → нет)
 const nextMark = (cur) => LINE_MARKS[(LINE_MARKS.findIndex((m) => m.id === (cur || "")) + 1) % LINE_MARKS.length].id;
 // пометка объекта в списке «Объекты»: только красный / нет, хранится на этом устройстве у этого сотрудника — в базу не пишется
-const objMarkKey = () => "te:objmark:" + ((CURRENT_USER && CURRENT_USER.id) || "");
-const objMarksGet = () => { try { return JSON.parse(localStorage.getItem(objMarkKey()) || "{}") || {}; } catch (e) { return {}; } };
-function useObjMarks() {
-  const [m, setM] = useState(objMarksGet);
-  const toggle = (id) => setM((prev) => { const n = { ...prev }; if (n[id]) delete n[id]; else n[id] = "r"; try { localStorage.setItem(objMarkKey(), JSON.stringify(n)); } catch (e) {} return n; });
-  // снять пометки сразу у списка объектов (ids) — одной кнопкой
-  const clear = (ids) => setM((prev) => { const n = { ...prev }; ids.forEach((id) => delete n[id]); try { localStorage.setItem(objMarkKey(), JSON.stringify(n)); } catch (e) {} return n; });
+// то же для поставщиков (kind = "sup", декабрь 2026) — свой ключ, пометки объектов не трогаются
+const objMarkKey = (kind = "obj") => "te:" + kind + "mark:" + ((CURRENT_USER && CURRENT_USER.id) || "");
+const objMarksGet = (kind = "obj") => { try { return JSON.parse(localStorage.getItem(objMarkKey(kind)) || "{}") || {}; } catch (e) { return {}; } };
+const useSupMarks = () => useObjMarks("sup");
+function useObjMarks(kind = "obj") {
+  const [m, setM] = useState(() => objMarksGet(kind));
+  const toggle = (id) => setM((prev) => { const n = { ...prev }; if (n[id]) delete n[id]; else n[id] = "r"; try { localStorage.setItem(objMarkKey(kind), JSON.stringify(n)); } catch (e) {} return n; });
+  // снять пометки сразу у списка (ids) — одной кнопкой
+  const clear = (ids) => setM((prev) => { const n = { ...prev }; ids.forEach((id) => delete n[id]); try { localStorage.setItem(objMarkKey(kind), JSON.stringify(n)); } catch (e) {} return n; });
   return [m, toggle, clear];
 }
 function MarkDot({ value, onClick }) {
