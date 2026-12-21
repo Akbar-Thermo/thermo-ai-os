@@ -2222,7 +2222,8 @@ tbody.skel-hand>*{animation-name:apFade}
 .te.fine :not(.modal *):not(.mail-q)>.inp:is([type=search],[placeholder^="Поиск"],[placeholder^="Найти"])[style*="max-width"]:focus{max-width:min(440px,100%)!important}
 .te.fine :not(.modal *)>.inp:is([type=search],[placeholder^="Поиск"],[placeholder^="Найти"])[style*="flex"]:focus{flex-basis:440px!important}
 .te.fine .obj-q,.te.fine .lr-q{transition:flex-basis .5s var(--spring-pop),max-width .5s var(--spring-pop)}
-.te.fine .obj-q:focus-within{flex-basis:380px!important}
+/* Только в строке (.row): в колонке (.obj-find в «Объектах», окна) flex-basis = ВЫСОТА — поле вытягивалось на ~380px, лупа и статусы уезжали вниз */
+.te.fine .row > .obj-q:focus-within{flex-basis:380px!important}
 /* 9. Velocity Tilt — плавающее окно (Заметки, Чат, Калькулятор) при перетаскивании наклоняется по скорости (rotate — JS) */
 body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 60px rgba(0,0,0,.28)!important}
 .fw-tilt-back{transition:rotate .6s var(--spring-pop)!important}
