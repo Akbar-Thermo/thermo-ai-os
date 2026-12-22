@@ -2284,11 +2284,12 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
 /* «Убегающая» кнопка «Войти» на экране входа (LoginScreen): пока не введены логин и пароль (и пока печатают пароль) — узкая, прыгает от мыши, поймать нельзя */
 .lg-run{position:relative;margin-top:14px;height:34px;transition:height .45s var(--spring)}
 .lg-run.on{height:120px}
-.lg-run-btn{position:relative;z-index:5;display:flex;width:100%;margin:0 auto;justify-content:center;transition:transform .32s var(--spring),width .5s var(--spring),background .18s,box-shadow .2s!important}
+.lg-run-btn{position:relative;z-index:5;display:flex;width:100%;margin:0 auto;justify-content:center;transition:translate .3s cubic-bezier(.25,.8,.25,1),width .45s cubic-bezier(.25,.8,.25,1),background .18s,box-shadow .2s!important}
+.lg-run.on .lg-run-btn,.lg-run.on .lg-run-btn:active{transform:none!important}
 .lg-run.on .lg-run-btn{width:140px}
 .lg-run-tip{text-align:center;margin:10px 0 0;opacity:0;transform:translateY(-4px);transition:opacity .25s,transform .35s var(--spring)}
 .lg-run-tip.show{opacity:1;transform:none}
-@media(prefers-reduced-motion:reduce){.lg-run-btn{transform:none!important;transition:none!important}.lg-run.on .lg-run-btn{width:100%}.lg-run.on{height:34px}}
+@media(prefers-reduced-motion:reduce){.lg-run-btn{translate:none!important;transition:none!important}.lg-run.on .lg-run-btn{width:100%}.lg-run.on{height:34px}}
 `;
 
 /* ============ DATA LAYER = Supabase (db из ./db.js) ============ */
@@ -16350,42 +16351,45 @@ function RunBtn({ ready, watch = "", busy, onClick, tip, children }) {
   }, [watch]);
   const [fine] = useState(() => { try { return window.matchMedia("(pointer: fine)").matches && !reducedMotion(); } catch (e) { return false; } });
   const runOn = fine && !busy && (!ready || typing);
-  const wrap = useRef(null), btn = useRef(null);
-  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const wrap = useRef(null), btn = useRef(null), posRef = useRef({ x: 0, y: 0 });
+  const [pos, setPosSt] = useState({ x: 0, y: 0 });
+  const setPos = (v) => { posRef.current = v; setPosSt(v); };
   const [teased, setTeased] = useState(false);
-  const dodge = (px, py) => {
+  // геометрия: «дом» кнопки и границы площадки; считаем по месту, КУДА кнопка едет (не по анимации) — так она не дрожит
+  const geo = () => {
     const w = wrap.current, bt = btn.current;
-    if (!w || !bt) return;
+    if (!w || !bt) return null;
     const W = w.getBoundingClientRect(), bw = bt.offsetWidth, bh = bt.offsetHeight;
-    const hx = W.left + W.width / 2, hy = W.top + bh / 2;                // центр «дома» кнопки
-    // куда можно: только внутри площадки под полями (.lg-run.on)
-    const xMin = bw / 2 - W.width / 2, xMax = W.width / 2 - bw / 2;
-    const yMax = Math.max(0, W.height - bh);
-    let best = null, bestD = -1;
-    for (let i = 0; i < 24; i++) {
-      const x = xMin + Math.random() * (xMax - xMin), y = Math.random() * yMax;
-      // расстояние от мыши до ближайшего края кнопки на новом месте
-      const ex = Math.max(0, Math.abs(px - (hx + x)) - bw / 2), ey = Math.max(0, Math.abs(py - (hy + y)) - bh / 2);
-      const d = Math.hypot(ex, ey) * (0.85 + Math.random() * 0.3);
-      if (d > bestD) { bestD = d; best = { x: Math.round(x), y: Math.round(y) }; }
+    return { hx: W.left + W.width / 2, hy: W.top + bh / 2, bw, bh, xMin: bw / 2 - W.width / 2, xMax: W.width / 2 - bw / 2, yMax: Math.max(0, W.height - bh) };
+  };
+  const gap = (g, px, py, x, y) => Math.hypot(Math.max(0, Math.abs(px - (g.hx + x)) - g.bw / 2), Math.max(0, Math.abs(py - (g.hy + y)) - g.bh / 2));
+  const dodge = (px, py) => {
+    const g = geo(); if (!g) return;
+    // место — самое дальнее от мыши из сетки точек площадки (без случайности: при мелком движении мыши цель та же)
+    const cur = posRef.current;
+    let best = cur, bestD = -1;
+    for (let i = 0; i <= 8; i++) for (let j = 0; j <= 3; j++) {
+      const x = Math.round(g.xMin + (g.xMax - g.xMin) * i / 8), y = Math.round(g.yMax * j / 3);
+      const d = gap(g, px, py, x, y) - Math.hypot(x - cur.x, y - cur.y) * 0.001;
+      if (d > bestD) { bestD = d; best = { x, y }; }
     }
-    if (best) setPos(best);
+    if (best.x !== cur.x || best.y !== cur.y) setPos(best);
     setTeased(true);
   };
   useEffect(() => {
     if (!runOn) { setPos({ x: 0, y: 0 }); return; }
     const onMove = (e) => {
-      if (e.pointerType !== "mouse" || !btn.current) return;
-      const r = btn.current.getBoundingClientRect();                     // где кнопка сейчас (и на ходу)
-      const ex = Math.max(0, r.left - e.clientX, e.clientX - r.right), ey = Math.max(0, r.top - e.clientY, e.clientY - r.bottom);
-      if (Math.hypot(ex, ey) < 48) dodge(e.clientX, e.clientY);
+      if (e.pointerType !== "mouse") return;
+      const g = geo(); if (!g) return;
+      const c = posRef.current;
+      if (gap(g, e.clientX, e.clientY, c.x, c.y) < 36) dodge(e.clientX, e.clientY);
     };
     document.addEventListener("pointermove", onMove, { passive: true });
     return () => document.removeEventListener("pointermove", onMove);
   }, [runOn]);
   return <>
     <div ref={wrap} className={"lg-run" + (runOn ? " on" : "")}>
-      <button ref={btn} className="btn pri lg-run-btn" style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }} disabled={busy}
+      <button ref={btn} className="btn pri lg-run-btn" style={{ translate: `${pos.x}px ${pos.y}px` }} disabled={busy}
         onPointerDown={(e) => { if (runOn && e.pointerType === "mouse") { e.preventDefault(); dodge(e.clientX, e.clientY); } }}
         onClick={(e) => { if (runOn && e.detail > 0) return; onClick(); }}>{children}</button>
     </div>
