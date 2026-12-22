@@ -737,23 +737,24 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 @keyframes busybar{0%{left:-35%;width:35%}60%{left:100%;width:35%}100%{left:100%;width:35%}}
 .busybar{position:fixed;top:0;left:0;right:0;height:3px;z-index:5000;overflow:hidden;pointer-events:none;background:rgba(37,99,235,.15)}
 .busybar>i{position:absolute;top:0;height:3px;background:var(--acc);border-radius:2px;animation:busybar 1.1s ease-in-out infinite}
-.busywrap{position:fixed;inset:0;z-index:5000;display:flex;align-items:center;justify-content:center;pointer-events:none;background:rgba(10,12,14,.42);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);animation:busyfade .25s ease-out}
+/* «Подождите…» — как заставка при F5 (декабрь 2026): тёмный экран, белый знак TE, под ним белая полоса загрузки;
+   запрос закончился — полоса добегает до конца, экран гаснет (как .intro.out) */
+.busywrap{position:fixed;inset:0;z-index:5000;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;background:rgba(0,0,0,.86);backdrop-filter:blur(14px) saturate(120%);-webkit-backdrop-filter:blur(14px) saturate(120%);animation:busyfade .3s ease-out both}
+.busywrap.out{animation:busyLift .45s cubic-bezier(.32,.72,0,1) both}
+.busy-mark{width:110px;height:110px;animation:busyMark .8s cubic-bezier(.22,1,.36,1) .05s both}
+.busy-bar{width:150px;height:4px;margin-top:56px;border-radius:2px;background:rgba(255,255,255,.22);overflow:hidden;animation:busyfade .4s ease .2s both}
+.busy-bar i{display:block;height:100%;width:100%;border-radius:2px;background:#fff;transform-origin:left;transform:scaleX(.06);animation:busyLoad 7s cubic-bezier(.15,.7,.25,1) .25s both}
+.busywrap.out .busy-bar i{animation:none;transform:scaleX(1);transition:transform .22s ease-out}
 @keyframes busyfade{from{opacity:0}to{opacity:1}}
 @keyframes busypop{from{opacity:0;transform:scale(.92) translateY(8px)}to{opacity:1;transform:none}}
 @keyframes busyspin{to{transform:rotate(360deg)}}
 @keyframes busyspinr{to{transform:rotate(-360deg)}}
 @keyframes busypulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.9);opacity:.75}}
 @keyframes busydot{0%,80%,100%{opacity:.2;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
-.busyte{display:flex;flex-direction:column;align-items:center;animation:busyIn .35s cubic-bezier(.16,1,.3,1) both}
-.busyte svg{overflow:visible;filter:drop-shadow(0 6px 24px rgba(0,0,0,.45))}
-.busyte path{fill:#fff;fill-opacity:0;stroke:#fff;stroke-width:3;stroke-linejoin:round;stroke-dasharray:100;stroke-dashoffset:100;animation:busyDraw 2.2s cubic-bezier(.65,0,.35,1) infinite}
-.busyte path.be{animation-delay:.18s}
-.busyline{position:relative;width:110px;height:3px;margin-top:6px;overflow:hidden;border-radius:2px;background:rgba(255,255,255,.12)}
-.busyline i{position:absolute;top:0;left:0;height:100%;width:45%;background:var(--acc);border-radius:2px;animation:busySweep 1.1s cubic-bezier(.65,0,.35,1) infinite alternate}
-@keyframes busyIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
-@keyframes busyDraw{0%{stroke-dashoffset:100;fill-opacity:0}40%{stroke-dashoffset:0;fill-opacity:0}55%{fill-opacity:1}80%{stroke-dashoffset:0;fill-opacity:1}100%{stroke-dashoffset:-100;fill-opacity:0}}
-@keyframes busySweep{from{transform:translateX(-10%)}to{transform:translateX(132%)}}
-@media(prefers-reduced-motion:reduce){.busyte path{animation:none;stroke-dashoffset:0;fill-opacity:1}.busyline i{animation-duration:3s}}
+@keyframes busyLift{0%{opacity:1}100%{opacity:0;transform:scale(1.03)}}
+@keyframes busyMark{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes busyLoad{0%{transform:scaleX(.06)}100%{transform:scaleX(.92)}}
+@media(prefers-reduced-motion:reduce){.busywrap,.busywrap.out,.busy-mark,.busy-bar,.busy-bar i{animation-duration:.01s;animation-delay:0s}}
 .busycard{display:flex;flex-direction:column;align-items:center;gap:16px;padding:28px 38px 24px;border-radius:var(--r-xl);background:var(--panel);border:1px solid var(--line);box-shadow:0 28px 80px rgba(0,0,0,.4),0 0 0 1px rgba(37,99,235,.08);animation:busypop .28s cubic-bezier(.2,.9,.3,1.2)}
 .busyring{position:relative;width:84px;height:84px}
 .busyring .r1{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,rgba(37,99,235,.15) 90deg,var(--acc) 330deg,transparent 360deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));animation:busyspin .9s linear infinite}
@@ -4183,31 +4184,34 @@ const SEL_SETTER = typeof HTMLSelectElement !== "undefined" ? Object.getOwnPrope
 function BusyIndicator() {
   const [n, setN] = useState(BUSY_N);
   const [show, setShow] = useState(false);
+  const [out, setOut] = useState(false); // запрос закончился — заставка гаснет, как при F5
   const [slow, setSlow] = useState(false);
   useEffect(() => { BUSY_SUBS.add(setN); return () => BUSY_SUBS.delete(setN); }, []);
   useEffect(() => {
-    if (!n) { setShow(false); setSlow(false); return; }
+    if (!n) {
+      setSlow(false);
+      if (!show) return undefined;
+      setOut(true);
+      const t = setTimeout(() => { setShow(false); setOut(false); }, 460);
+      return () => clearTimeout(t);
+    }
+    setOut(false);
     const t1 = setTimeout(() => setShow(true), 300);
     const t2 = setTimeout(() => setSlow(true), 8000);
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [n > 0]);
-  if (!show || !n) return null;
+  if (!show) return null;
   return (
-    <>
-      <div className="busybar"><i /></div>
-      <div className="busywrap" role="status" aria-live="polite" aria-label={slow ? "Связь медленная — данные ещё загружаются" : "Подождите, система работает"}>
-        {/* только знак «TE»: буквы прорисовываются контуром, заливаются, под ними пробегает красная линия — по кругу */}
-        <div className="busyte">
-          <svg viewBox="0 0 300 260" width="150" height="130">
-            <g transform="translate(150 128) scale(0.96) translate(-143 -126.5)">
-              <path className="bt" pathLength="100" d="M39 26H240A28 28 0 0 1 268 54V56H124V193L95 227V56H18Z" />
-              <path className="be" pathLength="100" d="M145 85H263L244 115H175V154H262L244 181H145Z" />
-            </g>
-          </svg>
-          <div className="busyline"><i /></div>
-        </div>
-      </div>
-    </>
+    <div className={"busywrap" + (out ? " out" : "")} role="status" aria-live="polite" aria-label={slow ? "Связь медленная — данные ещё загружаются" : "Подождите, система работает"}>
+      {/* как заставка при F5: белый знак TE и полоса загрузки под ним */}
+      <svg className="busy-mark" viewBox="0 0 300 300" aria-hidden="true">
+        <g transform="translate(150 150) scale(0.96) translate(-143 -126.5)">
+          <path d="M39 26H240A28 28 0 0 1 268 54V56H124V193L95 227V56H18Z" fill="#fff" />
+          <path d="M145 85H263L244 115H175V154H262L244 181H145Z" fill="#fff" />
+        </g>
+      </svg>
+      <div className="busy-bar"><i /></div>
+    </div>
   );
 }
 function SelectPopupHost() {
