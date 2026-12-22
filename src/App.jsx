@@ -2252,12 +2252,13 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
   .te.fine .inp,.te.fine .obj-q,.te.fine .lr-q{transition:none!important}
 }
 /* «Убегающая» кнопка «Войти» на экране входа (LoginScreen): пока не введены логин и пароль (и пока печатают пароль) — узкая, прыгает от мыши, поймать нельзя */
-.lg-run{position:relative;margin-top:14px}
+.lg-run{position:relative;margin-top:14px;height:34px;transition:height .45s var(--spring)}
+.lg-run.on{height:120px}
 .lg-run-btn{position:relative;z-index:5;display:flex;width:100%;margin:0 auto;justify-content:center;transition:transform .32s var(--spring),width .5s var(--spring),background .18s,box-shadow .2s!important}
-.lg-run.on .lg-run-btn{width:150px}
-.lg-run-tip{text-align:center;margin:14px 0 0;opacity:0;transform:translateY(-4px);transition:opacity .25s,transform .35s var(--spring)}
+.lg-run.on .lg-run-btn{width:140px}
+.lg-run-tip{text-align:center;margin:10px 0 0;opacity:0;transform:translateY(-4px);transition:opacity .25s,transform .35s var(--spring)}
 .lg-run-tip.show{opacity:1;transform:none}
-@media(prefers-reduced-motion:reduce){.lg-run-btn{transform:none!important;transition:none!important}.lg-run.on .lg-run-btn{width:100%}}
+@media(prefers-reduced-motion:reduce){.lg-run-btn{transform:none!important;transition:none!important}.lg-run.on .lg-run-btn{width:100%}.lg-run.on{height:34px}}
 `;
 
 /* ============ DATA LAYER = Supabase (db из ./db.js) ============ */
@@ -16267,6 +16268,63 @@ function AccSwitch({ cur, onClose, onAdd, onLogout }) {
     </Modal>
   );
 }
+/* «Убегающая» кнопка (декабрь 2026) — «Войти» на экране входа и на экране облачного пароля.
+   Пока поля не заполнены — и пока человек печатает пароль (watch меняется) — кнопка уворачивается от мыши, поймать её нельзя:
+   при приближении прыгает в самое дальнее от мыши место площадки под полями (за край карточки не выходит, к краю прижать
+   не получится); щелчок мышью по ней в это время ничего не делает. Всё заполнено и пауза ~1 с — встаёт на место во всю ширину.
+   Enter в полях работает всегда. Только мышь (на телефоне/планшете — обычная кнопка), выключается при «Уменьшить движение». */
+function RunBtn({ ready, watch = "", busy, onClick, tip, children }) {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    if (!watch) { setTyping(false); return; }
+    setTyping(true);
+    const t = setTimeout(() => setTyping(false), 1100);
+    return () => clearTimeout(t);
+  }, [watch]);
+  const [fine] = useState(() => { try { return window.matchMedia("(pointer: fine)").matches && !reducedMotion(); } catch (e) { return false; } });
+  const runOn = fine && !busy && (!ready || typing);
+  const wrap = useRef(null), btn = useRef(null);
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const [teased, setTeased] = useState(false);
+  const dodge = (px, py) => {
+    const w = wrap.current, bt = btn.current;
+    if (!w || !bt) return;
+    const W = w.getBoundingClientRect(), bw = bt.offsetWidth, bh = bt.offsetHeight;
+    const hx = W.left + W.width / 2, hy = W.top + bh / 2;                // центр «дома» кнопки
+    // куда можно: только внутри площадки под полями (.lg-run.on)
+    const xMin = bw / 2 - W.width / 2, xMax = W.width / 2 - bw / 2;
+    const yMax = Math.max(0, W.height - bh);
+    let best = null, bestD = -1;
+    for (let i = 0; i < 24; i++) {
+      const x = xMin + Math.random() * (xMax - xMin), y = Math.random() * yMax;
+      // расстояние от мыши до ближайшего края кнопки на новом месте
+      const ex = Math.max(0, Math.abs(px - (hx + x)) - bw / 2), ey = Math.max(0, Math.abs(py - (hy + y)) - bh / 2);
+      const d = Math.hypot(ex, ey) * (0.85 + Math.random() * 0.3);
+      if (d > bestD) { bestD = d; best = { x: Math.round(x), y: Math.round(y) }; }
+    }
+    if (best) setPos(best);
+    setTeased(true);
+  };
+  useEffect(() => {
+    if (!runOn) { setPos({ x: 0, y: 0 }); return; }
+    const onMove = (e) => {
+      if (e.pointerType !== "mouse" || !btn.current) return;
+      const r = btn.current.getBoundingClientRect();                     // где кнопка сейчас (и на ходу)
+      const ex = Math.max(0, r.left - e.clientX, e.clientX - r.right), ey = Math.max(0, r.top - e.clientY, e.clientY - r.bottom);
+      if (Math.hypot(ex, ey) < 48) dodge(e.clientX, e.clientY);
+    };
+    document.addEventListener("pointermove", onMove, { passive: true });
+    return () => document.removeEventListener("pointermove", onMove);
+  }, [runOn]);
+  return <>
+    <div ref={wrap} className={"lg-run" + (runOn ? " on" : "")}>
+      <button ref={btn} className="btn pri lg-run-btn" style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }} disabled={busy}
+        onPointerDown={(e) => { if (runOn && e.pointerType === "mouse") { e.preventDefault(); dodge(e.clientX, e.clientY); } }}
+        onClick={(e) => { if (runOn && e.detail > 0) return; onClick(); }}>{children}</button>
+    </div>
+    {fine && tip && <p className={"xs mut lg-run-tip" + (teased && runOn && !ready ? " show" : "")}>{tip}</p>}
+  </>;
+}
 function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = false, note = "" }) {
   const [saved, setSaved] = useState(() => accList());
   const [username, setUsername] = useState("");
@@ -16274,56 +16332,7 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
   const [show, setShow] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  /* «Убегающая» кнопка «Войти» (декабрь 2026): пока логин и пароль не введены — и пока человек печатает пароль —
-     кнопка уворачивается от мыши, и поймать её нельзя: при приближении она прыгает в самое дальнее от мыши место
-     (по карточке и пустому полю вокруг неё, ниже полей ввода), к краю прижать не получится; щелчок мышью по ней в это время
-     ничего не делает. Пароль введён и пауза ~1 с — встаёт на место во всю ширину. Enter работает всегда.
-     Только мышь (на телефоне/планшете — обычная кнопка), выключается при «Уменьшить движение». */
   const ready = !!(username.trim() && pw);
-  const [pwTyping, setPwTyping] = useState(false);
-  useEffect(() => {
-    if (!pw) { setPwTyping(false); return; }
-    setPwTyping(true);
-    const t = setTimeout(() => setPwTyping(false), 1100);
-    return () => clearTimeout(t);
-  }, [pw]);
-  const [fine] = useState(() => { try { return window.matchMedia("(pointer: fine)").matches && !reducedMotion(); } catch (e) { return false; } });
-  const runOn = fine && !busy && (!ready || pwTyping);
-  const runWrap = useRef(null), runBtn = useRef(null), runPos = useRef({ x: 0, y: 0 });
-  const [run, setRunSt] = useState({ x: 0, y: 0 });
-  const setRun = (v) => { runPos.current = v; setRunSt(v); };
-  const [teased, setTeased] = useState(false);
-  const dodge = (px, py) => {
-    const w = runWrap.current, bt = runBtn.current;
-    if (!w || !bt) return;
-    const W = w.getBoundingClientRect(), bw = bt.offsetWidth, bh = bt.offsetHeight;
-    const hx = W.left + W.width / 2, hy = W.top + bh / 2;                // центр «дома» кнопки
-    const vw = window.innerWidth, vh = window.innerHeight, pad = 14;
-    // куда можно: вбок — по всей ширине окна, вниз — до 130px, вверх — нельзя (там поля ввода)
-    const xMin = pad + bw / 2 - hx, xMax = vw - pad - bw / 2 - hx;
-    const yMin = 0, yMax = Math.max(0, Math.min(130, vh - pad - bh / 2 - hy));
-    let best = null, bestD = -1;
-    for (let i = 0; i < 24; i++) {
-      const x = xMin + Math.random() * (xMax - xMin), y = yMin + Math.random() * (yMax - yMin);
-      // расстояние от мыши до ближайшего края кнопки на новом месте
-      const ex = Math.max(0, Math.abs(px - (hx + x)) - bw / 2), ey = Math.max(0, Math.abs(py - (hy + y)) - bh / 2);
-      const d = Math.hypot(ex, ey) * (0.85 + Math.random() * 0.3);
-      if (d > bestD) { bestD = d; best = { x: Math.round(x), y: Math.round(y) }; }
-    }
-    if (best) setRun(best);
-    setTeased(true);
-  };
-  useEffect(() => {
-    if (!runOn) { setRun({ x: 0, y: 0 }); return; }
-    const onMove = (e) => {
-      if (e.pointerType !== "mouse" || !runBtn.current) return;
-      const r = runBtn.current.getBoundingClientRect();              // где кнопка сейчас (и на ходу)
-      const ex = Math.max(0, r.left - e.clientX, e.clientX - r.right), ey = Math.max(0, r.top - e.clientY, e.clientY - r.bottom);
-      if (Math.hypot(ex, ey) < 70) dodge(e.clientX, e.clientY);
-    };
-    document.addEventListener("pointermove", onMove, { passive: true });
-    return () => document.removeEventListener("pointermove", onMove);
-  }, [runOn]);
   const submit = async () => {
     if (!ready) { setErr("Введите логин и пароль"); return; }
     setBusy(true); setErr("");
@@ -16357,7 +16366,7 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
   return (
     <div className="te" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
       <style>{CSS}</style>
-      <div className="card" style={{ width: 360, boxShadow: "0 24px 60px rgba(18,24,27,.16)" }}>
+      <div className="card lg-card" style={{ width: 440, maxWidth: "calc(100vw - 24px)", padding: "30px 34px", boxShadow: "0 24px 60px rgba(18,24,27,.16)" }}>
         <div className="logo" style={{ textAlign: "center", marginBottom: 4, color: "var(--txt)" }}>THERMO<span>•</span>ENGINEERING<small style={{ color: "var(--mut)" }}>procurement & finance OS</small></div>
         <h3 style={{ textAlign: "center", margin: "16px 0 14px" }}>Вход в систему</h3>
         {bootErr && (
@@ -16387,12 +16396,7 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
               style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--mut)", padding: 4 }}>{show ? <Ic n="eyeoff" s={18} /> : <Ic n="eye" s={18} />}</button>
           </div></Fld>
         </div>
-        <div ref={runWrap} className={"lg-run" + (runOn ? " on" : "")}>
-          <button ref={runBtn} className="btn pri lg-run-btn" style={{ transform: `translate(${run.x}px, ${run.y}px)` }} disabled={busy}
-            onPointerDown={(e) => { if (runOn && e.pointerType === "mouse") { e.preventDefault(); dodge(e.clientX, e.clientY); } }}
-            onClick={(e) => { if (runOn && e.detail > 0) return; submit(); }}>{busy ? "Проверка…" : "Войти"}</button>
-        </div>
-        {fine && <p className={"xs mut lg-run-tip" + (teased && runOn && !ready ? " show" : "")}>Сначала введите логин и пароль</p>}
+        <RunBtn ready={ready} watch={pw} busy={busy} onClick={submit} tip="Сначала введите логин и пароль">{busy ? "Проверка…" : "Войти"}</RunBtn>
         {(secure ? seed : users.some((u) => u.need_seed_pass)) && <p className="xs mut" style={{ textAlign: "center", marginTop: 12 }}>Первый вход: <b className="mono">admin</b> / <b className="mono">admin123</b> — затем смените пароль в «Аккаунты».</p>}
       </div>
     </div>
@@ -16776,6 +16780,7 @@ function CloudGate({ user, onOk, onLogout }) {
   useEffect(() => { load(); }, [user.id]);
   const submit = async () => {
     if (busy) return;
+    if (!pw) { setSt({ ...st, err: "Введите облачный пароль" }); return; }
     setBusy(true);
     if (st.has) {
       if ((await cloudHash(user.id, pw)) === st.hash) { await logAction("Облачный пароль введён", "user:" + user.username, ""); onOk(); return; }
@@ -16795,7 +16800,7 @@ function CloudGate({ user, onOk, onLogout }) {
   return (
     <div className="te" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
       <style>{CSS}</style>
-      <div className="card cloud-gate" style={{ width: 380, boxShadow: "0 24px 60px rgba(18,24,27,.16)" }}>
+      <div className="card cloud-gate lg-card" style={{ width: 440, maxWidth: "calc(100vw - 24px)", padding: "30px 34px", boxShadow: "0 24px 60px rgba(18,24,27,.16)" }}>
         <div style={{ textAlign: "center", color: "var(--mut)" }}><Ic n="lock" s={36} /></div>
         <h3 style={{ textAlign: "center", margin: "8px 0 4px" }}>{st.has ? "Облачный пароль" : "Создайте облачный пароль"}</h3>
         <p className="sm mut" style={{ textAlign: "center", marginBottom: 12 }}>{user.name || user.username}{st.has ? "" : " — второй пароль для входа, только ваш (как в Telegram)"}</p>
@@ -16808,7 +16813,7 @@ function CloudGate({ user, onOk, onLogout }) {
             <button type="button" onClick={() => setShow(!show)} style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--mut)", padding: 4 }}>{show ? <Ic n="eyeoff" s={18} /> : <Ic n="eye" s={18} />}</button>
           </div></Fld>
           {!st.has && <Fld label="Повторите"><input type={show ? "text" : "password"} className="inp mono" value={pw2} onChange={(e) => setPw2(e.target.value)} onKeyDown={key} /></Fld>}
-          <button className="btn pri" style={{ width: "100%", marginTop: 12 }} disabled={busy || !pw} onClick={submit}>{busy ? "Проверка…" : st.has ? "Войти" : "Сохранить и войти"}</button>
+          <RunBtn ready={st.has ? !!pw : !!(pw && pw2)} watch={pw + "\u0001" + pw2} busy={busy} onClick={submit} tip="Сначала введите облачный пароль">{busy ? "Проверка…" : st.has ? "Войти" : "Сохранить и войти"}</RunBtn>
           {st.has && <p className="xs mut" style={{ textAlign: "center", marginTop: 10 }}>Забыли облачный пароль? Руководитель может сбросить его в «Аккаунты».</p>}
         </>}
         <button className="btn xs" style={{ display: "block", margin: "12px auto 0" }} onClick={() => onLogout("")}>Выйти</button>
