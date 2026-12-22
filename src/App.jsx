@@ -1145,48 +1145,162 @@ table.dayrep-t.ops th:first-child{width:110px}
 .chat-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);opacity:.55;flex:none}
 .chat-dot.on{background:#2fd06b;opacity:1;box-shadow:0 0 0 2px rgba(47,208,107,.2)}
 .online-mark{display:inline-flex;align-items:center;gap:6px}
-.chat-win{position:fixed;right:16px;bottom:16px;z-index:940;width:min(780px,calc(100vw - 32px));height:min(600px,calc(100dvh - 32px));display:grid;grid-template-columns:250px 1fr;border-radius:var(--r-xl);background:var(--panel);border:1px solid var(--line2);box-shadow:0 30px 80px rgba(0,0,0,.45);overflow:hidden;overscroll-behavior:contain}
-.chat-list{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--panel2)}
-.chat-head{display:flex;align-items:center;gap:8px;padding:12px 12px 10px;border-bottom:1px solid var(--line);min-height:58px}
-.chat-head>b{font-size:var(--fs-xl);margin-right:auto}
-.chat-items{overflow:auto;padding:6px;display:flex;flex-direction:column;gap:2px}
-.chat-it{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:var(--r-md);background:none;color:var(--txt);text-align:left;cursor:pointer;font:inherit}
-.chat-it:hover{background:var(--panel)}
-.chat-it.on{background:var(--acc-tint)}
-.chat-av{position:relative;width:34px;height:34px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--panel);border:1px solid var(--line);font-size:12px;font-weight:700}
-.chat-av .chat-dot{position:absolute;right:-1px;bottom:-1px;border:2px solid var(--panel2);width:11px;height:11px;box-shadow:none}
-.chat-it-t{display:flex;flex-direction:column;min-width:0;flex:1}
-.chat-it-t b{font-size:var(--fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chat-it-t span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chat-conv{display:flex;flex-direction:column;min-height:0;min-width:0}
-.chat-conv-t{display:flex;flex-direction:column;min-width:0;margin-right:auto}
-.chat-conv-t b{font-size:var(--fs-md);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chat-back{display:none}
-.chat-msgs{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
-.chat-empty{margin:auto;text-align:center;max-width:300px}
-.chat-day{text-align:center;margin:8px 0 2px}
-.chat-day span{font-size:var(--fs-xs);color:var(--mut);background:var(--panel2);border:1px solid var(--line);border-radius:var(--r-pill);padding:2px 10px}
-.chat-m{align-self:flex-start;max-width:78%;padding:7px 10px 5px;border-radius:14px 14px 14px 4px;background:var(--panel2);border:1px solid var(--line)}
-.chat-m.me{align-self:flex-end;border-radius:14px 14px 4px 14px;background:var(--acc-tint);border-color:var(--acc-ring)}
-.chat-a{font-size:var(--fs-xs);font-weight:700;color:var(--acc);margin-bottom:2px}
-.chat-t{white-space:pre-wrap;word-break:break-word;font-size:var(--fs-sm);line-height:1.4}
-.chat-tm{display:flex;align-items:center;justify-content:flex-end;gap:6px;font-size:10px;color:var(--mut);margin-top:2px}
-.chat-del{border:0;background:none;color:var(--mut);cursor:pointer;padding:0 2px;font-size:11px;opacity:0;transition:opacity .15s}
-.chat-m:hover .chat-del,.te.touch .chat-del{opacity:.8}
-.chat-del:hover{color:var(--bad)}
-.chat-comp{display:flex;gap:8px;align-items:flex-end;padding:10px 12px 12px;border-top:1px solid var(--line)}
-.chat-comp textarea.inp{flex:1;min-width:0;resize:none;min-height:40px;max-height:140px;font-family:var(--sans);font-size:var(--fs-sm);line-height:1.4;padding:9px 11px}
-.chat-comp .btn{height:40px}
+/* ===== Чат — как «Сообщения» Apple (декабрь 2026) ===== */
+.chat-win{--cb-me:#007aff;--cb-them:#e9e9eb;--cb-them-t:#000;--cbg:var(--panel);position:fixed;right:16px;bottom:16px;z-index:940;width:min(820px,calc(100vw - 32px));height:min(640px,calc(100dvh - 32px));display:grid;grid-template-columns:270px 1fr;border-radius:14px;background:var(--panel);border:.5px solid var(--line2);box-shadow:0 30px 80px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.06);overflow:hidden;overscroll-behavior:contain}
+.te.dark .chat-win{--cb-me:#0a84ff;--cb-them:#3a3a3c;--cb-them-t:#fff}
+.chat-list{display:flex;flex-direction:column;min-height:0;border-right:.5px solid var(--line);background:color-mix(in srgb,var(--panel2) 70%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.chat-head{display:flex;align-items:center;gap:8px;padding:10px 12px;min-height:52px}
+.chat-list .chat-head{border-bottom:0}
+.chat-list .chat-head>b{justify-self:center;font-size:15px;font-weight:700}
+.chat-ib{justify-self:start;width:30px;height:30px;border-radius:50%;border:0;background:none;color:var(--mut);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.chat-ib:hover{background:var(--fill);color:var(--txt)}
+.chat-search{position:relative;margin:0 10px 8px}
+.chat-search svg{position:absolute;left:9px;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none}
+.chat-search .inp{width:100%;height:30px;padding-left:28px;border-radius:8px;background:var(--fill);border:0;font-size:13px}
+.chat-items{overflow:auto;padding:0 8px 8px;display:flex;flex-direction:column;gap:1px;overscroll-behavior:contain}
+.chat-it{position:relative;display:flex;align-items:center;gap:10px;width:100%;padding:8px 8px 8px 16px;border:0;border-radius:10px;background:none;color:var(--txt);text-align:left;cursor:pointer;font:inherit}
+.chat-it:hover{background:var(--fill)}
+.chat-it.on{background:var(--acc);color:#fff}
+.chat-it.on .chat-it-s,.chat-it.on .chat-it-tm{color:rgba(255,255,255,.82)}
+.chat-udot{position:absolute;left:4px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:transparent}
+.chat-it.un .chat-udot{background:var(--acc)}
+.chat-it.on.un .chat-udot{background:#fff}
+.chat-av{position:relative;width:40px;height:40px;flex:none;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#a5abb8,#858994);color:#fff;font-size:14px;font-weight:600;letter-spacing:.2px}
+.chat-av.grp{background:linear-gradient(180deg,#6fb4ff,#007aff)}
+.chat-av.sm{width:30px;height:30px;font-size:11px}
+.chat-av.xs{width:26px;height:26px;font-size:10px}
+.chat-av.lg{width:64px;height:64px;font-size:22px}
+.chat-av .chat-dot{position:absolute;right:-1px;bottom:-1px;border:2px solid var(--panel);width:12px;height:12px;box-shadow:none}
+.chat-it-t{display:flex;flex-direction:column;min-width:0;flex:1;gap:1px}
+.chat-it-r{display:flex;align-items:baseline;gap:6px}
+.chat-it-r b{flex:1;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-it-tm{font-size:12px;color:var(--mut);flex:none}
+.chat-it-s{font-size:13px;color:var(--mut);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.chat-it-s.typ{font-style:italic}
+.chat-conv{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--cbg)}
+.chat-chead{justify-content:center;border-bottom:.5px solid var(--line);background:color-mix(in srgb,var(--panel) 85%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);min-height:64px;padding:8px 12px}
+.chat-conv-t{display:flex;flex-direction:column;align-items:center;min-width:0;flex:1;gap:1px}
+.chat-conv-t b{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.chat-st{font-size:11px;color:var(--mut)}
+.chat-st.typ{color:var(--acc)}
+.chat-back{display:none;border:0;background:none;color:var(--acc);padding:4px;cursor:pointer;position:absolute;left:6px}
+.chat-x2{position:absolute;right:12px}
+.chat-msgs{flex:1;overflow:auto;padding:12px 16px 8px;display:flex;flex-direction:column;overscroll-behavior:contain}
+.chat-empty{margin:auto;text-align:center;max-width:300px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.chat-empty b{font-size:15px}
+.chat-day{text-align:center;margin:14px 0 6px;font-size:11px;color:var(--mut);font-weight:500}
+.chat-row{display:flex;align-items:flex-end;gap:6px;margin-top:2px}
+.chat-row.first{margin-top:8px}
+.chat-row.me{justify-content:flex-end}
+.chat-row-av{width:26px;flex:none}
+.chat-col{display:flex;flex-direction:column;align-items:flex-start;max-width:72%;min-width:0}
+.chat-row.me .chat-col{align-items:flex-end}
+.chat-a{font-size:11px;color:var(--mut);margin:0 0 2px 12px}
+.chat-bw{display:flex;align-items:center;gap:4px;max-width:100%}
+.chat-m{position:relative;min-width:0;max-width:100%;padding:7px 12px;border-radius:18px;background:var(--cb-them);color:var(--cb-them-t);font-size:14px;line-height:1.35;border:0;transition:filter .15s}
+.chat-m.me{background:var(--cb-me);color:#fff}
+.chat-row:not(.first) .chat-m:not(.me){border-top-left-radius:6px}
+.chat-row:not(.last) .chat-m:not(.me){border-bottom-left-radius:6px}
+.chat-row.me:not(.first) .chat-m{border-top-right-radius:6px}
+.chat-row.me:not(.last) .chat-m{border-bottom-right-radius:6px}
+.chat-row.last .chat-m:not(.media):not(.del)::before{content:"";position:absolute;bottom:0;left:-7px;width:20px;height:18px;background:inherit;border-bottom-right-radius:15px;z-index:0}
+.chat-row.last .chat-m:not(.media):not(.del)::after{content:"";position:absolute;bottom:0;left:-10px;width:10px;height:18px;background:var(--cbg);border-bottom-right-radius:10px;z-index:0}
+.chat-row.me.last .chat-m:not(.media):not(.del)::before{left:auto;right:-7px;border-bottom-right-radius:0;border-bottom-left-radius:15px}
+.chat-row.me.last .chat-m:not(.media):not(.del)::after{left:auto;right:-10px;border-bottom-right-radius:0;border-bottom-left-radius:10px}
+.chat-m>*{position:relative;z-index:1}
+.chat-m.del{background:transparent!important;color:var(--mut)!important;border:1px dashed var(--line2);font-style:italic;font-size:13px}
+.chat-m.media{padding:0;background:transparent!important}
+.chat-t{white-space:pre-wrap;word-break:break-word}
+.chat-row.flash .chat-m,.chat-row.flash.chat-row .chat-m{animation:chatFlash 1.1s ease}
+@keyframes chatFlash{0%,100%{filter:none}30%{filter:brightness(.82)}}
+.chat-tm{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--mut);margin:3px 6px 0}
+.chat-tick{color:var(--mut);letter-spacing:-2px}
+.chat-tick.rd{color:var(--acc)}
+.chat-read{font-size:11px;color:var(--mut);margin:2px 6px 0;font-weight:500}
+.chat-acts{display:inline-flex;gap:2px;opacity:0;pointer-events:none;transition:opacity .15s}
+.chat-acts button{width:26px;height:26px;border-radius:50%;border:0;background:var(--fill);color:var(--mut);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.chat-acts button:hover{color:var(--txt)}
+.chat-acts button.dng:hover{color:var(--bad)}
+.chat-row:hover .chat-acts,.chat-row.sel .chat-acts{opacity:1;pointer-events:auto}
+.te.touch .chat-row:hover:not(.sel) .chat-acts{opacity:0;pointer-events:none}
+.chat-row.sel .chat-m{filter:brightness(.9)}
+.chat-row.editing .chat-m{outline:2px solid var(--acc);outline-offset:2px}
+.chat-q{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;margin:0 0 5px;padding:4px 8px;border:0;border-left:3px solid currentColor;border-radius:6px;background:rgba(0,0,0,.07);color:inherit;font:inherit;text-align:left;cursor:pointer;opacity:.92}
+.chat-m.me .chat-q{background:rgba(255,255,255,.18)}
+.chat-q b{font-size:12px}
+.chat-q span{font-size:12px;opacity:.85;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal}
+.chat-imgs{display:grid;gap:3px;border-radius:18px;overflow:hidden;max-width:280px}
+.chat-m:not(.media) .chat-imgs{margin:-2px -7px 5px;border-radius:13px}
+.chat-imgs.n2,.chat-imgs.n4{grid-template-columns:1fr 1fr}
+.chat-imgs.n3{grid-template-columns:1fr 1fr 1fr}
+.chat-imgs img{display:block;width:100%;max-height:320px;object-fit:cover;cursor:zoom-in;background:var(--fill)}
+.chat-imgs.n2 img,.chat-imgs.n3 img,.chat-imgs.n4 img{aspect-ratio:1;height:auto}
+.chat-imgs.n1 img{min-width:120px}
+.chat-file,.chat-ref{display:flex;align-items:center;gap:10px;width:100%;min-width:200px;margin:2px 0 4px;padding:8px 10px;border:0;border-radius:12px;background:rgba(0,0,0,.06);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.chat-m.me .chat-file,.chat-m.me .chat-ref{background:rgba(255,255,255,.18)}
+.chat-file:hover,.chat-ref:hover{filter:brightness(.95)}
+.chat-file-ic,.chat-ref-ic{width:34px;height:34px;flex:none;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;background:var(--panel);color:var(--acc)}
+.chat-file-t,.chat-ref-t{display:flex;flex-direction:column;min-width:0;flex:1}
+.chat-file-t b,.chat-ref-t b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-file-t span,.chat-ref-t span{font-size:11px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-typing{display:inline-flex;gap:4px;padding:11px 14px;border-radius:18px;background:var(--cb-them);margin-top:6px}
+.chat-typing i{width:7px;height:7px;border-radius:50%;background:var(--mut);animation:chatTyp 1.2s infinite ease-in-out}
+.chat-typing i:nth-child(2){animation-delay:.15s}.chat-typing i:nth-child(3){animation-delay:.3s}
+@keyframes chatTyp{0%,60%,100%{opacity:.35;transform:none}30%{opacity:1;transform:translateY(-3px)}}
+.chat-comp{position:relative;display:flex;flex-direction:column;gap:6px;padding:8px 12px 12px;border-top:0}
+.chat-bar{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 10px;border-radius:10px;background:var(--fill);font-size:12px;color:var(--acc)}
+.chat-bar>span{flex:1;min-width:0;display:flex;flex-direction:column;color:var(--txt)}
+.chat-bar>span b{font-size:12px;color:var(--acc)}
+.chat-bar>span span{color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-pend{display:flex;gap:6px;flex-wrap:wrap}
+.chat-pf{position:relative;display:inline-flex;align-items:center;gap:6px;max-width:220px;height:44px;padding:0 26px 0 10px;border-radius:10px;background:var(--fill);font-size:12px}
+.chat-pf span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-pf.img{width:56px;height:56px;padding:0;overflow:hidden}
+.chat-pf.img img{width:100%;height:100%;object-fit:cover}
+.chat-pf.wait{width:56px;height:56px;padding:0;justify-content:center}
+.chat-pf.ref{color:var(--acc)}
+.chat-pf button{position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:10px;line-height:18px;cursor:pointer;padding:0}
+.chat-comp-r{display:flex;align-items:flex-end;gap:8px}
+.chat-plus-w{position:relative;flex:none}
+.chat-plus{width:32px;height:32px;margin-bottom:2px;border-radius:50%;border:0;background:var(--fill);color:var(--mut);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .2s var(--spring-pop,ease)}
+.chat-plus.on{transform:rotate(45deg);color:var(--acc)}
+.chat-plus-m{position:absolute;left:0;bottom:40px;z-index:5;min-width:190px;padding:5px;border-radius:12px;background:color-mix(in srgb,var(--panel) 88%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:.5px solid var(--line2);box-shadow:0 12px 40px rgba(0,0,0,.25);transform-origin:bottom left;animation:apPop .25s var(--spring-pop,ease) backwards}
+.chat-plus-m button{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border:0;border-radius:7px;background:none;color:var(--txt);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.chat-plus-m button:hover{background:var(--acc);color:#fff}
+.chat-inp{flex:1;min-width:0;display:flex;align-items:flex-end;gap:6px;padding:4px 4px 4px 12px;border:1px solid var(--line2);border-radius:19px;background:var(--panel)}
+.chat-inp:focus-within{border-color:var(--acc)}
+.chat-inp textarea{flex:1;min-width:0;resize:none;border:0;outline:none;background:none;color:var(--txt);font:inherit;font-size:14px;line-height:1.4;padding:4px 0;max-height:140px}
+.chat-send{width:28px;height:28px;flex:none;border-radius:50%;border:0;background:var(--line2);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s,transform .15s}
+.chat-send.on{background:var(--acc)}
+.chat-send:not(:disabled):active{transform:scale(.9)}
+.chat-send .spin{width:12px;height:12px;border-color:rgba(255,255,255,.4);border-top-color:#fff}
+.chat-pick{position:absolute;left:12px;right:12px;bottom:64px;z-index:6;display:flex;flex-direction:column;gap:8px;max-height:min(360px,60%);padding:10px;border-radius:14px;background:color-mix(in srgb,var(--panel) 92%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:.5px solid var(--line2);box-shadow:0 18px 50px rgba(0,0,0,.28);animation:apPop .28s var(--spring-pop,ease) backwards}
+.chat-pick-h{display:flex;align-items:center;justify-content:space-between}
+.chat-pick-l{overflow:auto;display:flex;flex-direction:column;gap:1px;overscroll-behavior:contain}
+.chat-pick-l button{display:flex;flex-direction:column;align-items:flex-start;padding:7px 10px;border:0;border-radius:8px;background:none;color:var(--txt);font:inherit;text-align:left;cursor:pointer}
+.chat-pick-l button b{font-size:13px;font-weight:600}
+.chat-pick-l button span{font-size:11px;color:var(--mut)}
+.chat-pick-l button:hover{background:var(--acc);color:#fff}
+.chat-pick-l button:hover span{color:rgba(255,255,255,.8)}
+.chat-drop{position:absolute;inset:8px;z-index:7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--acc);border-radius:14px;background:color-mix(in srgb,var(--acc) 10%,var(--panel));color:var(--acc);pointer-events:none}
+.chat-lb{position:fixed;inset:0;z-index:2000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:rgba(0,0,0,.86);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);animation:busyfade .2s ease both}
+.chat-lb img{max-width:100%;max-height:calc(100% - 64px);border-radius:8px;box-shadow:0 20px 60px rgba(0,0,0,.5);animation:apPop .3s var(--spring-pop,ease) backwards}
+.chat-lb-bar{display:flex;align-items:center;gap:8px;color:#fff;font-size:13px}
+.chat-lb-bar span{max-width:40vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.8}
 @media(max-width:640px){
 .chat-win{inset:0;width:auto;height:auto;border-radius:0;border:0;grid-template-columns:1fr}
 .chat-win .chat-conv{display:none}
 .chat-win.conv .chat-list{display:none}
 .chat-win.conv .chat-conv{display:flex}
 .chat-back{display:inline-flex}
-.chat-head{padding-top:calc(12px + env(safe-area-inset-top,0px))}
-.chat-comp{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+.chat-head{padding-top:calc(10px + env(safe-area-inset-top,0px))}
+.chat-comp{padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.chat-col{max-width:80%}
+.chat-msgs{padding:10px 10px 6px}
 }
 @media(min-width:641px){.chat-x2{display:none}}
+.te.touch .chat-inp textarea,.te.touch .chat-search .inp,.te.touch .chat-pick .inp{font-size:16px}
+@media(prefers-reduced-motion:reduce){.chat-typing i,.chat-row.flash .chat-m{animation:none}}
 .npanel-comp-foot .btn{border-radius:var(--r-md)}
 .npanel-search{position:relative}
 .npanel-search .inp{width:100%;padding-left:32px;border-radius:var(--r-md);height:36px}
@@ -3817,6 +3931,14 @@ function NoAutofillGuard() {
 const BADGE_TONE = { "#fff": "--t-strong", "#ffffff": "--t-strong", "#9a9a9a": "--t-neutral", "#d6d6d6": "--t-neutral", "#ffb020": "--t-warn", "#ff707b": "--t-bad", "#ff4d5e": "--t-bad", "#3ddc7d": "--t-ok", "#4db8ff": "--t-info" };
 /* Иконки — один набор (контурные, в стиле Lucide), вместо эмодзи. <Ic n="truck" /> — размер по тексту (1.1em) или s={20} */
 const IC = {"xmark": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>", "warn": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "archive": "<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\"/><path d=\"M10 12h4\"/>", "gear": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "bot": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>", "chevL": "<path d=\"m15 18-6-6 6-6\"/>", "chevR": "<path d=\"m9 18 6-6-6-6\"/>", "truck": "<path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/>", "sheet": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h2\"/><path d=\"M14 13h2\"/><path d=\"M8 17h2\"/><path d=\"M14 17h2\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/>", "upload": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"17 8 12 3 7 8\"/><line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\"/>", "down": "<path d=\"M12 5v14\"/><path d=\"m19 12-7 7-7-7\"/>", "up": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/><path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\"/><path d=\"M7 3v4a1 1 0 0 0 1 1h7\"/>", "note": "<path d=\"M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z\"/><path d=\"M15 3v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h8\"/><path d=\"M8 17h5\"/>", "calc": "<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\"/><line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\"/><path d=\"M16 10h.01\"/><path d=\"M12 10h.01\"/><path d=\"M8 10h.01\"/><path d=\"M12 14h.01\"/><path d=\"M8 14h.01\"/><path d=\"M12 18h.01\"/><path d=\"M8 18h.01\"/>", "warehouse": "<path d=\"M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z\"/><path d=\"M6 18h12\"/><path d=\"M6 14h12\"/><rect width=\"12\" height=\"12\" x=\"6\" y=\"10\"/>", "search": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "pin": "<path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "eyeoff": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49\"/><path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\"/><path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\"/><path d=\"m2 2 20 20\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "cash": "<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/>", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/>", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>", "moon": "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/>", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\"/><path d=\"M12 22V12\"/><path d=\"m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7\"/><path d=\"m7.5 4.27 9 5.15\"/>", "wrench": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>", "link": "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>", "clipboard": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/>", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>", "eraser": "<path d=\"m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21\"/><path d=\"M22 21H7\"/><path d=\"m5 11 9 9\"/>", "hourglass": "<path d=\"M5 22h14\"/><path d=\"M5 2h14\"/><path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\"/><path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\"/>", "undo": "<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>", "menu": "<line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\"/><line x1=\"4\" x2=\"20\" y1=\"6\" y2=\"6\"/><line x1=\"4\" x2=\"20\" y1=\"18\" y2=\"18\"/>", "chat": "<path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>", "dash": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/>", "plusSq": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M8 12h8\"/><path d=\"M12 8v8\"/>", "inbox": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>", "factory": "<path d=\"M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/><path d=\"M17 18h1\"/><path d=\"M12 18h1\"/><path d=\"M7 18h1\"/>", "flame": "<path d=\"M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z\"/>", "swap": "<path d=\"m16 3 4 4-4 4\"/><path d=\"M20 7H4\"/><path d=\"m8 21-4-4 4-4\"/><path d=\"M4 17h16\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>"};
+Object.assign(IC, {
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
+  belloff: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742"/><path d="m2 2 20 20"/><path d="M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05"/>',
+});
 const Ic = ({ n, s, style, title, className = "" }) => <svg className={"ic " + className} width={s || "1.1em"} height={s || "1.1em"} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden={title ? undefined : "true"} role={title ? "img" : undefined} style={style} dangerouslySetInnerHTML={{ __html: (title ? "<title>" + title + "</title>" : "") + (IC[n] || "") }} />;
 const Badge = ({ c, children }) => {
   const col = String(c || "").startsWith("var(") ? c : BADGE_TONE[String(c || "").toLowerCase()] ? "var(" + BADGE_TONE[String(c).toLowerCase()] + ")" : c;
@@ -5082,6 +5204,8 @@ function ProductsTab({ data, reload, toast, pmode = false, setPmode = null, allP
   const { products, suppliers } = data;
   const narrow = useNarrow(900); // телефон и планшет стоя: колонки код/бренд/поставщик — строкой под названием
   const [q, setQ] = useState("");
+  // ссылка на товар из чата — найти его в списке
+  useEffect(() => { const h = (e) => { const p = (data.products || []).find((x) => x.id === (e.detail && e.detail.id)); setQ((p && p.name) || (e.detail && e.detail.name) || ""); }; window.addEventListener("te-prod-find", h); return () => window.removeEventListener("te-prod-find", h); }, [data.products]);
   const [sfs, setSfs] = useState([]); // поставщики (можно несколько) и бренды внутри них — как в поиске товара
   const [sbr, setSbr] = useState({});
   const [brandF, setBrandF] = useState("");
@@ -14422,7 +14546,7 @@ const FwGrip = ({ fw }) => <div className="fw-grip" title="Потяните, ч�
    te_chat — одно сообщение: { from, author, to: "" — общий чат, иначе id получателя, text }.
    Личные сообщения программа показывает только двоим. При включённой защите базы «от кого» ставит сама база.
    В общую загрузку данных (reload) эти записи не попадают — их читает только useTeamChat. */
-const ONLINE_MS = 150000, SEEN_EVERY = 45000, CHAT_POLL = 6000, CHAT_POLL_IDLE = 25000, CHAT_KEEP = 500, CHAT_MAX = 2000;
+const ONLINE_MS = 150000, SEEN_EVERY = 45000, CHAT_POLL = 3000, CHAT_POLL_IDLE = 25000, CHAT_KEEP = 500, CHAT_MAX = 2000;
 const tms = (x) => { const t = Date.parse(x || ""); return isNaN(t) ? 0 : t; };
 const isOnline = (at, now = Date.now()) => !!at && now - tms(at) < ONLINE_MS;
 function lastSeenText(at, now = Date.now()) {
@@ -14444,14 +14568,17 @@ function useTeamChat(me, active) {
   const meId = (me && me.id) || null;
   const [seen, setSeen] = useState({}); // user_id → lines записи te_seen
   const [msgs, setMsgs] = useState([]); // сообщения, видимые мне (старые → новые)
+  const [ready, setReady] = useState(false); // первая загрузка сообщений прошла (для звука/уведомлений)
   const mine = useRef(null); // моя запись te_seen { id, lines }
   const lastTs = useRef(""); // created_at самого нового полученного сообщения
+  const lastEd = useRef(0); // время последней правки (изменено / удалено), которую мы видели
+  const typAt = useRef(0);
   const wq = useRef(Promise.resolve());
   const act = useRef(active); act.current = active;
   const kick = useRef(null);
   const vis = (L) => !!L && (L.from === meId || !L.to || L.to === meId);
 
-  // запись «в сети» / прочитано — по очереди, чтобы отметка «прочитано» не затёрлась отметкой «в сети»
+  // запись «в сети» / прочитано / «печатает» — по очереди, чтобы отметки не затирали друг друга
   const writeSeen = (patch) => {
     wq.current = wq.current.then(async () => {
       if (!sb || !meId) return;
@@ -14475,6 +14602,20 @@ function useTeamChat(me, active) {
     if (mine.current) m[meId] = mine.current.lines;
     setSeen(m);
   };
+  const merge = (rows, first) => setMsgs((old) => {
+    const base = first ? [] : old;
+    const byId = new Map(base.map((x, i) => [x.id, i]));
+    let out = base, changed = !!first;
+    rows.forEach((x) => {
+      if (byId.has(x.id)) {
+        const i = byId.get(x.id);
+        if (JSON.stringify(out[i].lines) !== JSON.stringify(x.lines)) { if (out === base) out = base.slice(); out[i] = x; changed = true; }
+      } else { if (out === base) out = base.slice(); byId.set(x.id, out.length); out.push(x); changed = true; }
+    });
+    if (!changed) return old;
+    out = out.slice().sort((a, b) => tms(a.created_at) - tms(b.created_at));
+    return out.length > CHAT_KEEP ? out.slice(-CHAT_KEEP) : out;
+  });
   const loadMsgs = async (full) => {
     const first = full || !lastTs.current;
     let q = sb.from("requests").select("id,created_at,lines").eq("mode", CHAT_MODE);
@@ -14484,19 +14625,21 @@ function useTeamChat(me, active) {
     const all = r.data || [];
     if (first) all.reverse();
     if (all.length) lastTs.current = all.reduce((a, x) => (tms(x.created_at) > tms(a) ? x.created_at : a), lastTs.current || all[0].created_at);
-    const rows = all.filter((x) => vis(x.lines));
-    setMsgs((old) => {
-      const base = first ? [] : old;
-      const ids = new Set(base.map((x) => x.id));
-      const add = rows.filter((x) => !ids.has(x.id));
-      if (!first && !add.length) return old;
-      const out = base.concat(add).sort((a, b) => tms(a.created_at) - tms(b.created_at));
-      return out.length > CHAT_KEEP ? out.slice(-CHAT_KEEP) : out;
-    });
+    let rows = all.filter((x) => vis(x.lines));
+    // правки и удаления (сообщение не удаляется из базы, а помечается) — приходят отдельным запросом
+    if (!first) {
+      const since = new Date(Math.max(0, (lastEd.current || Date.now()) - 120000)).toISOString();
+      const e = await sb.from("requests").select("id,created_at,lines").eq("mode", CHAT_MODE).gt("lines->>ed", since).limit(200);
+      if (!e.error) rows = rows.concat((e.data || []).filter((x) => vis(x.lines)));
+    }
+    rows.forEach((x) => { const t = tms(x.lines && x.lines.ed); if (t > lastEd.current) lastEd.current = t; });
+    if (!lastEd.current) lastEd.current = Date.now();
+    merge(rows, first);
+    if (first) setReady(true);
   };
 
   useEffect(() => {
-    setSeen({}); setMsgs([]); mine.current = null; lastTs.current = "";
+    setSeen({}); setMsgs([]); setReady(false); mine.current = null; lastTs.current = ""; lastEd.current = 0;
     if (!meId || !sb) return;
     let stop = false, n = 0, timer = null;
     const run = async () => {
@@ -14504,8 +14647,8 @@ function useTeamChat(me, active) {
       if (stop) return;
       try {
         if (n === 0) { await loadSeen(); await writeSeen(); }
-        else if (n % 2 === 0) await loadSeen();
-        await loadMsgs(n > 0 && n % 15 === 0); // время от времени — заново целиком (удалённые сообщения исчезают)
+        else if (act.current || n % 2 === 0) await loadSeen(); // открыт чат — «в сети», «печатает», «прочитано» каждый раз
+        await loadMsgs(n > 0 && n % 80 === 0); // изредка — заново целиком
       } catch (e) {}
       n++;
       if (!stop) timer = setTimeout(run, act.current && !document.hidden ? CHAT_POLL : CHAT_POLL_IDLE);
@@ -14527,7 +14670,7 @@ function useTeamChat(me, active) {
     if (!since) return u;
     msgs.forEach((m) => {
       const L = m.lines || {};
-      if (L.from === meId) return;
+      if (L.from === meId || L.del) return;
       const k = chatKey(L, meId);
       if (tms(m.created_at) > Math.max(since, tms(read[k]))) { u[k] = (u[k] || 0) + 1; u.total++; }
     });
@@ -14538,23 +14681,50 @@ function useTeamChat(me, active) {
     if (!last) return;
     writeSeen((old) => ({ read: { ...(old.read || {}), [k]: last.created_at } }));
   };
-  const send = async (k, text) => {
-    const t = String(text || "").trim().slice(0, CHAT_MAX);
-    if (!t || !sb || !meId) return false;
-    const r = await sb.from("requests").insert({ mode: CHAT_MODE, source: "chat", lines: { from: meId, author: (me.name || me.username || "").trim(), to: k === "all" ? "" : k, text: t } }).select("id,created_at,lines");
+  // «печатает…» — не чаще раза в 3 с; k — кому пишу ("all" или id собеседника)
+  const typing = (k) => {
+    const now = Date.now();
+    if (now - typAt.current < 3000) return;
+    typAt.current = now;
+    writeSeen({ typing: { k, at: new Date(now).toISOString() } });
+  };
+  // p: { text, reply, att, ref }
+  const send = async (k, p) => {
+    const P = typeof p === "string" ? { text: p } : p || {};
+    const t = String(P.text || "").trim().slice(0, CHAT_MAX);
+    const att = (P.att || []).filter(Boolean);
+    if ((!t && !att.length && !P.ref) || !sb || !meId) return false;
+    const lines = { from: meId, author: (me.name || me.username || "").trim(), to: k === "all" ? "" : k, text: t };
+    if (P.reply) lines.reply = P.reply;
+    if (att.length) lines.att = att;
+    if (P.ref) lines.ref = P.ref;
+    const r = await sb.from("requests").insert({ mode: CHAT_MODE, source: "chat", lines }).select("id,created_at,lines");
     if (r.error || !r.data || !r.data[0]) { console.error("[chat]", r.error && r.error.message); return false; }
     const row = r.data[0];
     setMsgs((old) => (old.some((x) => x.id === row.id) ? old : old.concat(row)));
-    writeSeen((old) => ({ read: { ...(old.read || {}), [k]: row.created_at } }));
+    typAt.current = 0;
+    writeSeen((old) => ({ typing: null, read: { ...(old.read || {}), [k]: row.created_at } }));
     return true;
   };
+  const patchMsg = async (id, f) => {
+    const m = msgs.find((x) => x.id === id);
+    if (!m || !sb) return false;
+    const lines = { ...(m.lines || {}), ...f(m.lines || {}), ed: new Date().toISOString() };
+    const r = await sb.from("requests").update({ lines }).eq("id", id).eq("mode", CHAT_MODE).select("id,created_at,lines");
+    if (r.error || !r.data || !r.data[0]) { console.error("[chat]", r.error && r.error.message); return false; }
+    merge([r.data[0]], false);
+    return true;
+  };
+  const edit = (id, text) => patchMsg(id, () => ({ text: String(text || "").trim().slice(0, CHAT_MAX), edited: true }));
+  // удалить = пометить «удалено» (у всех исчезает сразу); файлы сообщения стираются из базы
   const remove = async (id) => {
-    const r = await sb.from("requests").delete().eq("id", id).eq("mode", CHAT_MODE);
-    if (r.error) return false;
-    setMsgs((old) => old.filter((x) => x.id !== id));
-    return true;
+    const m = msgs.find((x) => x.id === id);
+    const ids = ((m && m.lines && m.lines.att) || []).map((a) => a.id).filter(Boolean);
+    const ok = await patchMsg(id, () => ({ del: true, text: "", att: [], ref: null, reply: null }));
+    if (ok && ids.length) { try { await sb.from("chat_files").delete().in("id", ids); } catch (e) {} ids.forEach((x) => CHAT_FILES.delete(x)); }
+    return ok;
   };
-  return { meId, seen, msgs, unread, markRead, send, remove };
+  return { meId, seen, msgs, ready, unread, markRead, send, edit, remove, typing };
 }
 // точка и подпись «в сети» / «был(а) …»
 function OnlineMark({ at, self = false }) {
@@ -14567,85 +14737,413 @@ function chatDay(x) {
   const diff = Math.round((day(now) - day(d)) / 86400000);
   return diff === 0 ? "Сегодня" : diff === 1 ? "Вчера" : d.toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" });
 }
-// окно чата: слева — общий чат и люди (кто в сети), справа — переписка. Не закрывает программу: можно работать дальше
-function ChatWin({ team, data, me, start, onClose, toast }) {
+// окно чата — как «Сообщения» Apple: слева список (поиск, последнее сообщение), справа переписка пузырями.
+// Фото и файлы (таблица chat_files), ответ на сообщение, правка, удаление, «прочитано», «печатает…», ссылка на объект или товар.
+const CHAT_FILES = new Map(); // id файла → dataURL (что уже скачано)
+const CHAT_FILE_MAX = 10 * 1024 * 1024;
+const CHAT_NOTIFY = { open: false, cur: null }; // что сейчас открыто в окне чата (для звука и уведомлений)
+const chatMuted = () => { try { return localStorage.getItem("te:chatmute") === "1"; } catch (e) { return false; } };
+const fileToDataURL = (f) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(f); });
+const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+async function imgShrink(src, max, q) {
+  const img = await loadImg(src);
+  const w0 = img.naturalWidth || 1, h0 = img.naturalHeight || 1, k = Math.min(1, max / Math.max(w0, h0));
+  const w = Math.max(1, Math.round(w0 * k)), h = Math.max(1, Math.round(h0 * k));
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+  return { url: c.toDataURL("image/jpeg", q), w, h, w0, h0 };
+}
+const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1).replace(".0", "") + " МБ" : n >= 1024 ? Math.round(n / 1024) + " КБ" : (n || 0) + " Б");
+// подготовить файл к отправке: фото сжимаются (до 2000 px), у фото — маленькая копия прямо в сообщении
+async function chatPrepFile(f) {
+  if (f.size > CHAT_FILE_MAX) throw new Error("«" + f.name + "» больше 10 МБ");
+  const isImg = /^image\/(png|jpe?g|webp|gif|bmp)$/i.test(f.type || "");
+  let data = await fileToDataURL(f), type = f.type || "application/octet-stream", name = f.name || "файл", size = f.size, th = null, w = 0, h = 0;
+  if (isImg) {
+    const t = await imgShrink(data, 360, 0.62); th = t.url; w = t.w0; h = t.h0;
+    if (!/gif/i.test(type) && (f.size > 700 * 1024 || Math.max(t.w0, t.h0) > 2000)) {
+      const big = await imgShrink(data, 2000, 0.85); data = big.url; type = "image/jpeg"; size = Math.round(big.url.length * 0.75); w = big.w; h = big.h;
+      if (!/\.jpe?g$/i.test(name)) name = name.replace(/\.[^.]+$/, "") + ".jpg";
+    }
+  }
+  return { key: Math.random().toString(36).slice(2), name, type, size, data, th, w, h, img: isImg };
+}
+async function chatUpload(p) {
+  const r = await sb.from("chat_files").insert({ name: p.name, type: p.type, size: p.size, data: p.data }).select("id");
+  if (r.error || !r.data || !r.data[0]) throw new Error((r.error && r.error.message) || "файл не загружен");
+  CHAT_FILES.set(r.data[0].id, p.data);
+  return { id: r.data[0].id, name: p.name, type: p.type, size: p.size, ...(p.th ? { th: p.th, w: p.w, h: p.h } : {}) };
+}
+async function chatFileData(id) {
+  if (CHAT_FILES.has(id)) return CHAT_FILES.get(id);
+  const r = await sb.from("chat_files").select("data").eq("id", id).limit(1);
+  const d = !r.error && r.data && r.data[0] && r.data[0].data;
+  if (d) CHAT_FILES.set(id, d);
+  return d || null;
+}
+async function chatDownload(a, toast) {
+  const d = await chatFileData(a.id);
+  if (!d) { toast && toast("Файл не найден — возможно, сообщение удалили"); return; }
+  const blob = await (await fetch(d)).blob();
+  const u = URL.createObjectURL(blob), el = document.createElement("a");
+  el.href = u; el.download = a.name || "файл"; document.body.appendChild(el); el.click(); el.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 4000);
+}
+// звук нового сообщения (два коротких тона, без файла)
+let CHAT_AC = null;
+function chatChime() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    CHAT_AC = CHAT_AC || new AC();
+    if (CHAT_AC.state === "suspended") CHAT_AC.resume();
+    const t0 = CHAT_AC.currentTime + 0.01;
+    [[1046.5, 0], [1568, 0.11]].forEach(([f, d]) => {
+      const o = CHAT_AC.createOscillator(), g = CHAT_AC.createGain();
+      o.type = "sine"; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.16, t0 + d + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.32);
+      o.connect(g); g.connect(CHAT_AC.destination); o.start(t0 + d); o.stop(t0 + d + 0.34);
+    });
+  } catch (e) {}
+}
+if (typeof window !== "undefined") window.addEventListener("pointerdown", () => { try { const AC = window.AudioContext || window.webkitAudioContext; if (AC && !CHAT_AC) CHAT_AC = new AC(); if (CHAT_AC && CHAT_AC.state === "suspended") CHAT_AC.resume(); } catch (e) {} }, { once: true, capture: true });
+// краткий текст сообщения (список слева, уведомление, цитата)
+function chatPreview(L) {
+  if (!L) return "";
+  if (L.del) return "Сообщение удалено";
+  const att = L.att || [], img = att.filter((a) => a.th).length, fl = att.length - img;
+  const t = String(L.text || "").replace(/\s+/g, " ").trim();
+  if (t) return t;
+  if (img) return img > 1 ? "Фото: " + img : "Фото";
+  if (fl) return "Файл: " + (att[0].name || "");
+  if (L.ref) return (L.ref.k === "obj" ? "Объект: " : "Товар: ") + (L.ref.name || "");
+  return "";
+}
+// звук и уведомление о новом сообщении (если окно чата с этим человеком не открыто или программа свёрнута)
+function useChatNotify(team, me, onOpen) {
+  const known = useRef(null);
+  const openRef = useRef(onOpen); openRef.current = onOpen;
+  useEffect(() => {
+    if (!team.ready || !me) return;
+    if (known.current === null) { known.current = new Set(team.msgs.map((m) => m.id)); return; }
+    const fresh = team.msgs.filter((m) => !known.current.has(m.id));
+    if (!fresh.length) return;
+    fresh.forEach((m) => known.current.add(m.id));
+    const inc = fresh.filter((m) => { const L = m.lines || {}; return L.from !== me.id && !L.del && Date.now() - tms(m.created_at) < 10 * 60000; });
+    const hidden = document.hidden || !document.hasFocus();
+    const show = inc.filter((m) => hidden || !CHAT_NOTIFY.open || CHAT_NOTIFY.cur !== chatKey(m.lines || {}, me.id));
+    if (!show.length) return;
+    if (!chatMuted()) chatChime();
+    if (!hidden || typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    const m = show[show.length - 1], L = m.lines || {}, k = chatKey(L, me.id);
+    try {
+      const n = new Notification((L.author || "Сообщение") + (k === "all" ? " · Общий чат" : ""), { body: chatPreview(L).slice(0, 160), tag: "te-chat-" + k, icon: "/icon-192.png", silent: true });
+      n.onclick = () => { try { window.focus(); } catch (e) {} n.close(); openRef.current && openRef.current(k); };
+    } catch (e) {}
+  }, [team.msgs, team.ready]);
+}
+const chatTime = (x) => new Date(x).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+function chatListTime(x) {
+  if (!x) return "";
+  const d = new Date(x), now = new Date();
+  const day = (v) => { const y = new Date(v); y.setHours(0, 0, 0, 0); return y.getTime(); };
+  const diff = Math.round((day(now) - day(d)) / 86400000);
+  return diff === 0 ? chatTime(x) : diff === 1 ? "Вчера" : diff < 7 ? d.toLocaleDateString("ru-RU", { weekday: "short" }) : d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+}
+const CHAT_TYPING_MS = 7000;
+function ChatWin({ team, data, me, start, onClose, toast, onOpenRef }) {
   const [cur, setCur] = useState(start || "all");
   const [pane, setPane] = useState(start ? "conv" : "list"); // на узком экране — список или переписка
   const [drafts, setDrafts] = useState({});
   const [sending, setSending] = useState(false);
-  const boxRef = useRef(null), taRef = useRef(null);
+  const [lq, setLq] = useState(""); // поиск в списке
+  const [pend, setPend] = useState([]); // файлы к отправке
+  const [prep, setPrep] = useState(0);
+  const [ref, setRef] = useState(null); // ссылка на объект / товар к отправке
+  const [reply, setReply] = useState(null); // ответ на сообщение
+  const [editId, setEditId] = useState(null);
+  const [sel, setSel] = useState(null); // выбранное сообщение (на телефоне — показать действия)
+  const [plus, setPlus] = useState(false);
+  const [pick, setPick] = useState(null); // "obj" | "prod" — выбор ссылки
+  const [pq, setPq] = useState("");
+  const [lb, setLb] = useState(null); // просмотр фото { a, src }
+  const [drag, setDrag] = useState(false);
+  const [muted, setMuted] = useState(chatMuted);
+  const [perm, setPerm] = useState(() => (typeof Notification === "undefined" ? "none" : Notification.permission));
+  const [, tick] = useState(0);
+  const boxRef = useRef(null), taRef = useRef(null), fileRef = useRef(null), nearBottom = useRef(true);
+  const meId = me.id;
   useEffect(() => { if (start) { setCur(start); setPane("conv"); } }, [start]);
-  const people = useMemo(() => chatPeople(data, me.id).slice().sort((a, b) => (isOnline(team.seen[b.id] && team.seen[b.id].at) - isOnline(team.seen[a.id] && team.seen[a.id].at)) || String(a.name || a.username).localeCompare(String(b.name || b.username))), [data.users, data.requests, team.seen, me.id]);
-  const onlineCnt = people.filter((u) => isOnline(team.seen[u.id] && team.seen[u.id].at)).length + 1;
-  const conv = useMemo(() => team.msgs.filter((m) => chatKey(m.lines || {}, me.id) === cur), [team.msgs, cur, me.id]);
-  const who = cur === "all" ? null : (data.users || []).find((u) => u.id === cur);
+  useEffect(() => { CHAT_NOTIFY.open = true; return () => { CHAT_NOTIFY.open = false; CHAT_NOTIFY.cur = null; }; }, []);
+  useEffect(() => { CHAT_NOTIFY.cur = pane === "conv" || window.innerWidth > 640 ? cur : null; }, [cur, pane]);
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 2500); return () => clearInterval(t); }, []); // «печатает…» гаснет само
   const nameOf = (u) => (u && (u.name || u.username)) || "—";
-  // новые сообщения в открытой переписке — прочитаны; прокрутка вниз
-  useEffect(() => { if (team.unread[cur] && !document.hidden) team.markRead(cur); }, [team.unread[cur], cur]);
-  useEffect(() => { const el = boxRef.current; if (el) el.scrollTop = el.scrollHeight; }, [conv.length, cur, pane]);
-  useEffect(() => { const k = (e) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
-  const pick = (k) => { setCur(k); setPane("conv"); setTimeout(() => taRef.current && taRef.current.focus(), 30); };
+  const people = useMemo(() => chatPeople(data, meId), [data.users, data.requests, meId]);
+  const userById = useMemo(() => { const m = new Map(); (data.users || []).forEach((u) => m.set(u.id, u)); return m; }, [data.users]);
+  const lastOf = useMemo(() => { const m = {}; team.msgs.forEach((x) => { m[chatKey(x.lines || {}, meId)] = x; }); return m; }, [team.msgs, meId]);
+  const seenAt = (id) => team.seen[id] && team.seen[id].at;
+  const list = useMemo(() => {
+    const w = searchWords(lq);
+    const rows = [{ k: "all", title: "Общий чат" }, ...people.map((u) => ({ k: u.id, title: nameOf(u), u }))]
+      .filter((r) => !w.length || w.every((x) => r.title.toLowerCase().replace(/ё/g, "е").includes(x)));
+    return rows.sort((a, b) => (a.k === "all" ? -1 : b.k === "all" ? 1 : 0) || tms(lastOf[b.k] && lastOf[b.k].created_at) - tms(lastOf[a.k] && lastOf[a.k].created_at) || (isOnline(seenAt(b.k)) - isOnline(seenAt(a.k))) || a.title.localeCompare(b.title, "ru"));
+  }, [people, lastOf, lq, team.seen]);
+  const onlineCnt = people.filter((u) => isOnline(seenAt(u.id))).length + 1;
+  const conv = useMemo(() => team.msgs.filter((m) => chatKey(m.lines || {}, meId) === cur), [team.msgs, cur, meId]);
+  const who = cur === "all" ? null : userById.get(cur) || null;
+  // кто сейчас печатает здесь
+  const typers = (cur === "all" ? people : who ? [who] : []).filter((u) => {
+    const t = team.seen[u.id] && team.seen[u.id].typing;
+    return t && Date.now() - tms(t.at) < CHAT_TYPING_MS && (cur === "all" ? t.k === "all" : t.k === meId);
+  });
+  // новые сообщения в открытой переписке — прочитаны
+  useEffect(() => { if (team.unread[cur] && !document.hidden && (pane === "conv" || window.innerWidth > 640)) team.markRead(cur); }, [team.unread[cur], cur, pane]);
+  // прокрутка вниз: при открытии, при своём сообщении и если и так были внизу
+  const lastMine = conv.length && (conv[conv.length - 1].lines || {}).from === meId;
+  useLayoutEffect(() => { const el = boxRef.current; if (el) { el.scrollTop = el.scrollHeight; nearBottom.current = true; } }, [cur, pane]);
+  useLayoutEffect(() => { const el = boxRef.current; if (el && (nearBottom.current || lastMine)) el.scrollTop = el.scrollHeight; }, [conv.length, typers.length]);
+  const onScroll = () => { const el = boxRef.current; if (el) nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120; };
+  const closeExtras = () => { if (lb) { setLb(null); return true; } if (pick) { setPick(null); return true; } if (plus) { setPlus(false); return true; } if (editId) { cancelEdit(); return true; } if (reply) { setReply(null); return true; } if (sel) { setSel(null); return true; } return false; };
+  useEffect(() => { const k = (e) => { if (e.key === "Escape" && !topModal()) { if (!closeExtras()) onClose(); } }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); });
+  const focusTa = () => setTimeout(() => taRef.current && taRef.current.focus(), 30);
+  const choose = (k) => { setCur(k); setPane("conv"); setReply(null); setSel(null); if (editId) cancelEdit(); setPick(null); setPlus(false); focusTa(); };
   const txt = drafts[cur] || "";
-  const doSend = async () => {
-    if (!txt.trim() || sending) return;
-    setSending(true);
-    const ok = await team.send(cur, txt);
-    setSending(false);
-    if (ok) setDrafts((d) => ({ ...d, [cur]: "" })); else toast && toast("Сообщение не отправлено — проверьте интернет");
+  const setTxt = (v) => setDrafts((d) => ({ ...d, [cur]: v }));
+  const cancelEdit = () => { setEditId(null); setDrafts((d) => ({ ...d, [cur]: d["__keep"] || "" })); };
+  const startEdit = (m) => { setReply(null); setSel(null); setDrafts((d) => ({ ...d, __keep: d[cur] || "", [cur]: (m.lines || {}).text || "" })); setEditId(m.id); focusTa(); };
+  const startReply = (m) => { const L = m.lines || {}; if (editId) cancelEdit(); setSel(null); setReply({ id: m.id, author: L.from === meId ? "Вы" : L.author || "—", from: L.from, text: chatPreview(L).slice(0, 140) }); focusTa(); };
+  const addFiles = async (files) => {
+    const arr = Array.from(files || []); if (!arr.length) return;
+    setPrep((n) => n + arr.length);
+    for (const f of arr) {
+      try { const p = await chatPrepFile(f); setPend((x) => (x.length >= 10 ? x : x.concat(p))); }
+      catch (e) { toast && toast(String((e && e.message) || e)); }
+      finally { setPrep((n) => n - 1); }
+    }
+    focusTa();
   };
-  const item = (k, title, sub, av, dot) => (
-    <button type="button" key={k} className={"chat-it" + (cur === k ? " on" : "")} onClick={() => pick(k)}>
-      <span className="chat-av">{av}{dot != null && <i className={"chat-dot" + (dot ? " on" : "")} />}</span>
-      <span className="chat-it-t"><b>{title}</b><span className="xs mut">{sub}</span></span>
-      {team.unread[k] > 0 && <span className="chat-badge">{team.unread[k]}</span>}
-    </button>
-  );
+  const doSend = async () => {
+    if (sending || prep) return;
+    if (editId) {
+      if (!txt.trim()) return;
+      setSending(true);
+      const ok = await team.edit(editId, txt);
+      setSending(false);
+      if (ok) cancelEdit(); else toast && toast("Не удалось изменить сообщение");
+      return;
+    }
+    if (!txt.trim() && !pend.length && !ref) return;
+    setSending(true);
+    try {
+      const att = [];
+      for (const p of pend) att.push(await chatUpload(p));
+      const ok = await team.send(cur, { text: txt, reply: reply ? { id: reply.id, author: reply.author === "Вы" ? (me.name || me.username || "") : reply.author, text: reply.text } : null, att, ref });
+      if (ok) { setTxt(""); setPend([]); setRef(null); setReply(null); nearBottom.current = true; }
+      else toast && toast("Сообщение не отправлено — проверьте интернет");
+    } catch (e) { toast && toast("Файл не отправлен: " + String((e && e.message) || e)); }
+    setSending(false);
+    focusTa();
+  };
+  const delMsg = async (m) => {
+    setSel(null);
+    if (!(await askConfirm({ title: "Удалить сообщение?", text: "Оно исчезнет у всех.", ok: "Удалить", cancel: "Нет" }))) return;
+    if (!(await team.remove(m.id)) && toast) toast("Не удалось удалить");
+  };
+  const copyMsg = (m) => { setSel(null); try { navigator.clipboard.writeText((m.lines || {}).text || ""); toast && toast("Скопировано"); } catch (e) {} };
+  const jump = (id) => {
+    const el = boxRef.current && boxRef.current.querySelector('[data-mid="' + id + '"]');
+    if (!el) { toast && toast("Сообщение уже не в списке"); return; }
+    el.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+    el.classList.remove("flash"); void el.offsetWidth; el.classList.add("flash");
+  };
+  const openImg = async (a) => { setLb({ a, src: a.th }); const d = await chatFileData(a.id); if (d) setLb((x) => (x && x.a.id === a.id ? { a, src: d } : x)); };
+  const toggleMute = async () => {
+    if (perm === "default" && typeof Notification !== "undefined") {
+      try { const p = await Notification.requestPermission(); setPerm(p); if (p === "granted") { try { localStorage.setItem("te:chatmute", "0"); } catch (e) {} setMuted(false); toast && toast("Уведомления включены"); return; } } catch (e) {}
+    }
+    const nx = !muted; setMuted(nx); try { localStorage.setItem("te:chatmute", nx ? "1" : "0"); } catch (e) {}
+    toast && toast(nx ? "Звук сообщений выключен" : "Звук сообщений включён");
+  };
+  // читатели моего сообщения
+  const readers = (m) => {
+    const L = m.lines || {}, t = tms(m.created_at);
+    if (!L.to) return people.filter((u) => tms(((team.seen[u.id] || {}).read || {}).all) >= t);
+    const s = team.seen[L.to];
+    return s && tms((s.read || {})[meId]) >= t ? [userById.get(L.to)].filter(Boolean) : [];
+  };
+  const pickRows = useMemo(() => {
+    if (!pick) return [];
+    const w = searchWords(pq), norm = (s) => String(s || "").toLowerCase().replace(/ё/g, "е");
+    if (pick === "obj") {
+      return (data.objects || []).filter((o) => !w.length || w.every((x) => norm(o.name + " " + (o.client || "") + " " + (o.address || "")).includes(x)))
+        .sort((a, b) => (isArchived(a) - isArchived(b)) || tms(b.updated_at || b.created_at) - tms(a.updated_at || a.created_at)).slice(0, 30)
+        .map((o) => ({ k: "obj", id: o.id, name: o.name || "Объект", sub: [o.client, isArchived(o) ? "архив" : ""].filter(Boolean).join(" · ") }));
+    }
+    return (data.products || []).filter((p) => !w.length || w.every((x) => norm(p.name + " " + (p.code || "") + " " + (p.brand || "") + " " + (p.size || "")).includes(x)))
+      .slice(0, 30).map((p) => ({ k: "prod", id: p.id, name: [p.name, p.size].filter(Boolean).join(" "), sub: [p.code, p.brand].filter(Boolean).join(" · ") }));
+  }, [pick, pq, data.objects, data.products]);
+  const item = (r) => {
+    const last = lastOf[r.k], L = (last && last.lines) || {}, un = team.unread[r.k] || 0;
+    const on = r.u ? isOnline(seenAt(r.k)) : null;
+    const typ = r.k !== "all" && team.seen[r.k] && team.seen[r.k].typing && Date.now() - tms(team.seen[r.k].typing.at) < CHAT_TYPING_MS && team.seen[r.k].typing.k === meId;
+    const sub = typ ? "печатает…" : last ? (L.from === meId ? "Вы: " : r.k === "all" && L.author ? L.author.split(" ")[0] + ": " : "") + chatPreview(L) : r.k === "all" ? "в сети: " + onlineCnt : lastSeenText(seenAt(r.k));
+    return (
+      <button type="button" key={r.k} className={"chat-it" + (cur === r.k ? " on" : "") + (un ? " un" : "")} onClick={() => choose(r.k)}>
+        <span className="chat-udot" aria-hidden="true" />
+        <span className={"chat-av" + (r.k === "all" ? " grp" : "")}>{r.k === "all" ? <Ic n="users" s={17} /> : mInitials(r.title)}{on != null && on && <i className="chat-dot on" />}</span>
+        <span className="chat-it-t">
+          <span className="chat-it-r"><b>{r.title}</b><span className="chat-it-tm">{last ? chatListTime(last.created_at) : ""}</span></span>
+          <span className={"chat-it-s" + (typ ? " typ" : "")}>{sub}</span>
+        </span>
+      </button>
+    );
+  };
+  // сообщения: группы подряд от одного человека (до 4 мин) — как в «Сообщениях»
+  const rows = [];
   let lastDay = "";
+  conv.forEach((m, i) => {
+    const L = m.lines || {}, d = chatDay(m.created_at);
+    const prev = conv[i - 1], next = conv[i + 1];
+    const same = (a, b) => a && b && (a.lines || {}).from === (b.lines || {}).from && chatDay(a.created_at) === chatDay(b.created_at) && Math.abs(tms(a.created_at) - tms(b.created_at)) < 240000;
+    if (d !== lastDay) { rows.push({ day: d + " " + chatTime(m.created_at), key: "d" + m.id }); lastDay = d; }
+    rows.push({ m, L, first: !same(prev, m) || chatDay(prev.created_at) !== d, last: !same(m, next) });
+  });
+  let lastMineId = null; for (let i = conv.length - 1; i >= 0; i--) { const L = conv[i].lines || {}; if (L.from === meId) { lastMineId = conv[i].id; break; } }
+  const status = who ? (typers.length ? "печатает…" : lastSeenText(seenAt(who.id))) : typers.length ? typers.map((u) => nameOf(u).split(" ")[0]).join(", ") + " печата" + (typers.length > 1 ? "ют…" : "ет…") : "в сети: " + onlineCnt + " · видят все";
+  const canSend = editId ? !!txt.trim() : !!(txt.trim() || pend.length || ref);
+  const bell = muted ? "belloff" : "bell";
   return (
-    <div className={"chat-win" + (pane === "conv" ? " conv" : "")} role="dialog" aria-label="Чат">
+    <div className={"chat-win" + (pane === "conv" ? " conv" : "")} role="dialog" aria-label="Чат" data-wheel-trap>
       <aside className="chat-list">
-        <div className="chat-head"><span /><b>Чат</b><button type="button" className="npanel-x" onClick={onClose} title="Закрыть (Esc)">✕</button></div>
+        <div className="chat-head">
+          <button type="button" className="chat-ib" title={perm === "default" ? "Включить уведомления о новых сообщениях" : muted ? "Включить звук сообщений" : "Выключить звук сообщений"} onClick={toggleMute}><Ic n={bell} s={16} /></button>
+          <b>Чат</b>
+          <button type="button" className="npanel-x" onClick={onClose} title="Закрыть (Esc)">✕</button>
+        </div>
+        <div className="chat-search"><Ic n="search" s={14} /><input className="inp" placeholder="Поиск" value={lq} onChange={(e) => setLq(e.target.value)} /></div>
         <div className="chat-items">
-          {item("all", "Общий чат", "в сети: " + onlineCnt, <Ic n="users" s={16} />, null)}
-          {people.map((u) => item(u.id, nameOf(u), lastSeenText(team.seen[u.id] && team.seen[u.id].at), mInitials(nameOf(u)), isOnline(team.seen[u.id] && team.seen[u.id].at)))}
+          {list.map(item)}
           {!people.length && <p className="xs mut" style={{ padding: "8px 10px" }}>Других аккаунтов пока нет</p>}
         </div>
       </aside>
-      <section className="chat-conv">
-        <div className="chat-head">
-          <button type="button" className="btn xs chat-back" onClick={() => setPane("list")} title="К списку">‹</button>
-          <span className="chat-conv-t"><b>{who ? nameOf(who) : "Общий чат"}</b><span className="xs mut">{who ? lastSeenText(team.seen[who.id] && team.seen[who.id].at) : "видят все сотрудники"}</span></span>
+      <section className={"chat-conv" + (drag ? " drag" : "")}
+        onDragOver={(e) => { if (Array.from(e.dataTransfer.types || []).includes("Files")) { e.preventDefault(); setDrag(true); } }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDrag(false); }}
+        onDrop={(e) => { if (e.dataTransfer.files && e.dataTransfer.files.length) { e.preventDefault(); setDrag(false); addFiles(e.dataTransfer.files); } }}>
+        <div className="chat-head chat-chead">
+          <button type="button" className="chat-back" onClick={() => setPane("list")} title="К списку"><Ic n="chevL" s={20} /></button>
+          <span className="chat-conv-t">
+            <span className={"chat-av sm" + (who ? "" : " grp")}>{who ? mInitials(nameOf(who)) : <Ic n="users" s={14} />}{who && isOnline(seenAt(who.id)) && <i className="chat-dot on" />}</span>
+            <b>{who ? nameOf(who) : "Общий чат"}</b>
+            <span className={"chat-st" + (typers.length ? " typ" : "")}>{status}</span>
+          </span>
           <button type="button" className="npanel-x chat-x2" onClick={onClose} title="Закрыть (Esc)">✕</button>
         </div>
-        <div className="chat-msgs" ref={boxRef}>
-          {!conv.length && <div className="chat-empty sm mut">{who ? "Напишите первое сообщение — его увидит только " + nameOf(who) : "Сообщений пока нет"}</div>}
-          {conv.map((m) => {
-            const L = m.lines || {}, my = L.from === me.id, d = chatDay(m.created_at);
-            const sep = d !== lastDay; lastDay = d;
+        <div className="chat-msgs" ref={boxRef} onScroll={onScroll} onClick={(e) => { if (sel && !e.target.closest(".chat-m")) setSel(null); }}>
+          {!conv.length && <div className="chat-empty">
+            <span className={"chat-av lg" + (who ? "" : " grp")}>{who ? mInitials(nameOf(who)) : <Ic n="users" s={26} />}</span>
+            <b>{who ? nameOf(who) : "Общий чат"}</b>
+            <span className="sm mut">{who ? "Напишите первое сообщение — его увидит только " + nameOf(who) : "Сообщения здесь видят все сотрудники"}</span>
+          </div>}
+          {rows.map((r) => {
+            if (r.day) return <div key={r.key} className="chat-day">{r.day}</div>;
+            const { m, L } = r, my = L.from === meId, att = L.att || [], imgs = att.filter((a) => a.th), files = att.filter((a) => !a.th);
+            const onlyMedia = !L.del && !L.text && !L.reply && !L.ref && !files.length && imgs.length > 0;
+            const rd = my && !L.del && m.id === lastMineId ? readers(m) : null;
+            const actions = !L.del && (
+              <span className="chat-acts">
+                <button type="button" title="Ответить" onClick={() => startReply(m)}><Ic n="undo" s={14} /></button>
+                {!!L.text && <button type="button" title="Скопировать текст" onClick={() => copyMsg(m)}><Ic n="copy" s={14} /></button>}
+                {my && !!L.text && <button type="button" title="Изменить" onClick={() => startEdit(m)}><Ic n="pencil" s={14} /></button>}
+                {my && <button type="button" className="dng" title="Удалить у всех" onClick={() => delMsg(m)}><Ic n="trash" s={14} /></button>}
+              </span>
+            );
             return (
-              <React.Fragment key={m.id}>
-                {sep && <div className="chat-day"><span>{d}</span></div>}
-                <div className={"chat-m" + (my ? " me" : "")}>
-                  {!my && cur === "all" && <div className="chat-a">{L.author || "—"}</div>}
-                  <div className="chat-t">{L.text}</div>
-                  <div className="chat-tm">{new Date(m.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
-                    {my && <button type="button" className="chat-del" title="Удалить сообщение" onClick={async () => {
-                      if (!(await askConfirm({ title: "Удалить сообщение?", text: "Оно исчезнет у всех.", ok: "Удалить", cancel: "Нет" }))) return;
-                      if (!(await team.remove(m.id)) && toast) toast("Не удалось удалить");
-                    }}>✕</button>}
+              <div key={m.id} data-mid={m.id} className={"chat-row" + (my ? " me" : "") + (r.first ? " first" : "") + (r.last ? " last" : "") + (sel === m.id ? " sel" : "") + (editId === m.id ? " editing" : "")}>
+                {!my && cur === "all" && <span className="chat-row-av">{r.last ? <span className="chat-av xs">{mInitials(L.author)}</span> : null}</span>}
+                <div className="chat-col">
+                  {!my && cur === "all" && r.first && <div className="chat-a">{L.author || "—"}</div>}
+                  <div className="chat-bw">
+                    {my && actions}
+                    <div className={"chat-m" + (my ? " me" : "") + (L.del ? " del" : "") + (onlyMedia ? " media" : "")} onClick={(e) => { if (e.target.closest("button,a,img,.chat-ref,.chat-q,.chat-file")) return; if (document.querySelector(".te.touch")) setSel(sel === m.id ? null : m.id); }} onDoubleClick={() => !L.del && startReply(m)}>
+                      {L.del ? <span className="chat-t">Сообщение удалено</span> : <>
+                        {L.reply && <button type="button" className="chat-q" onClick={() => jump(L.reply.id)}><b>{L.reply.author === (me.name || me.username) ? "Вы" : L.reply.author}</b><span>{L.reply.text}</span></button>}
+                        {imgs.length > 0 && <div className={"chat-imgs n" + Math.min(imgs.length, 4)}>{imgs.map((a) => <img key={a.id} src={a.th} alt={a.name} loading="lazy" onClick={() => openImg(a)} style={imgs.length === 1 && a.w && a.h ? { aspectRatio: a.w + " / " + a.h } : undefined} />)}</div>}
+                        {files.map((a) => <button type="button" key={a.id} className="chat-file" onClick={() => chatDownload(a, toast)} title="Скачать">
+                          <span className="chat-file-ic"><Ic n={/sheet|excel|csv/i.test(a.type + a.name) ? "sheet" : "file"} s={18} /></span>
+                          <span className="chat-file-t"><b>{a.name}</b><span>{fmtSize(a.size)} · скачать</span></span></button>)}
+                        {L.ref && <button type="button" className="chat-ref" onClick={() => onOpenRef && onOpenRef(L.ref)} title="Открыть">
+                          <span className="chat-ref-ic"><Ic n={L.ref.k === "obj" ? "factory" : "package"} s={17} /></span>
+                          <span className="chat-ref-t"><span>{L.ref.k === "obj" ? "Объект" : "Товар"}</span><b>{L.ref.name}</b>{L.ref.sub && <span>{L.ref.sub}</span>}</span>
+                          <Ic n="chevR" s={14} /></button>}
+                        {!!L.text && <div className="chat-t">{L.text}</div>}
+                      </>}
+                    </div>
+                    {!my && actions}
                   </div>
+                  {(r.last || L.edited) && <div className="chat-tm">
+                    {L.edited && !L.del && <span>изменено</span>}
+                    {r.last && <span>{chatTime(m.created_at)}</span>}
+                    {my && !L.del && r.last && <span className={"chat-tick" + (readers(m).length ? " rd" : "")} title={readers(m).length ? "Прочитано: " + readers(m).map(nameOf).join(", ") : "Доставлено"}>{readers(m).length ? "✓✓" : "✓"}</span>}
+                  </div>}
+                  {rd && <div className="chat-read">{rd.length ? (cur === "all" ? "Прочитали: " + rd.length : "Прочитано") : "Доставлено"}</div>}
                 </div>
-              </React.Fragment>
+              </div>
             );
           })}
+          {typers.length > 0 && <div className="chat-row first last"><div className="chat-col"><div className="chat-typing" aria-label="печатает"><i /><i /><i /></div></div></div>}
         </div>
+        {drag && <div className="chat-drop"><Ic n="upload" s={28} /><b>Отпустите, чтобы прикрепить</b></div>}
+        {pick && <div className="chat-pick">
+          <div className="chat-pick-h"><b>{pick === "obj" ? "Объект" : "Товар"}</b><button type="button" className="npanel-x" onClick={() => setPick(null)}>✕</button></div>
+          <input className="inp" autoFocus placeholder={pick === "obj" ? "Название, клиент, адрес…" : "Название, код, бренд…"} value={pq} onChange={(e) => setPq(e.target.value)} />
+          <div className="chat-pick-l">
+            {pickRows.map((x) => <button type="button" key={x.id} onClick={() => { setRef(x); setPick(null); focusTa(); }}><b>{x.name}</b>{x.sub && <span>{x.sub}</span>}</button>)}
+            {!pickRows.length && <p className="xs mut" style={{ padding: 10 }}>Ничего не найдено</p>}
+          </div>
+        </div>}
         <div className="chat-comp">
-          <textarea ref={taRef} className="inp" rows={Math.min(5, txt.split("\n").length)} maxLength={CHAT_MAX} placeholder={who ? "Сообщение для " + nameOf(who) + "…" : "Сообщение всем…"} value={txt}
-            onChange={(e) => { const v = e.target.value; setDrafts((d) => ({ ...d, [cur]: v })); }}
-            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); doSend(); } }} />
-          <button type="button" className="btn pri" disabled={!txt.trim() || sending} onClick={doSend}>{sending ? "…" : "Отправить"}</button>
+          {(reply || editId) && <div className="chat-bar">
+            <Ic n={editId ? "pencil" : "undo"} s={14} />
+            <span><b>{editId ? "Изменение сообщения" : "Ответ: " + reply.author}</b>{reply && <span>{reply.text}</span>}</span>
+            <button type="button" className="npanel-x" onClick={() => (editId ? cancelEdit() : setReply(null))} title="Отменить">✕</button>
+          </div>}
+          {(pend.length > 0 || prep > 0 || ref) && !editId && <div className="chat-pend">
+            {pend.map((p) => <span key={p.key} className={"chat-pf" + (p.th ? " img" : "")}>
+              {p.th ? <img src={p.th} alt="" /> : <><Ic n="file" s={16} /><span>{p.name}</span></>}
+              <button type="button" title="Убрать" onClick={() => setPend((x) => x.filter((y) => y.key !== p.key))}>✕</button></span>)}
+            {prep > 0 && <span className="chat-pf wait"><span className="spin" /></span>}
+            {ref && <span className="chat-pf ref"><Ic n={ref.k === "obj" ? "factory" : "package"} s={15} /><span>{ref.name}</span><button type="button" title="Убрать" onClick={() => setRef(null)}>✕</button></span>}
+          </div>}
+          <div className="chat-comp-r">
+            {!editId && <div className="chat-plus-w">
+              <button type="button" className={"chat-plus" + (plus ? " on" : "")} title="Прикрепить" onClick={() => setPlus(!plus)}><Ic n="plus" s={18} /></button>
+              {plus && <div className="chat-plus-m" role="menu">
+                <button type="button" role="menuitem" onClick={() => { setPlus(false); fileRef.current && fileRef.current.click(); }}><Ic n="image" s={16} />Фото или файл</button>
+                {(data.objects || []).length > 0 && <button type="button" role="menuitem" onClick={() => { setPlus(false); setPq(""); setPick("obj"); }}><Ic n="factory" s={16} />Объект</button>}
+                {(data.products || []).length > 0 && <button type="button" role="menuitem" onClick={() => { setPlus(false); setPq(""); setPick("prod"); }}><Ic n="package" s={16} />Товар</button>}
+              </div>}
+              <input ref={fileRef} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
+            </div>}
+            <div className="chat-inp">
+              <textarea ref={taRef} rows={Math.min(6, Math.max(1, txt.split("\n").length))} maxLength={CHAT_MAX} placeholder={editId ? "Изменить сообщение" : who ? "Сообщение для " + nameOf(who).split(" ")[0] : "Сообщение всем"} value={txt}
+                onChange={(e) => { setTxt(e.target.value); if (!editId && e.target.value.trim()) team.typing(cur); }}
+                onPaste={(e) => { const fs = Array.from((e.clipboardData && e.clipboardData.files) || []); if (fs.length && !editId) { e.preventDefault(); addFiles(fs); } }}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); doSend(); } else if (e.key === "ArrowUp" && !txt && !editId && lastMineId) { const m = conv.find((x) => x.id === lastMineId); if (m && (m.lines || {}).text) { e.preventDefault(); startEdit(m); } } }} />
+              <button type="button" className={"chat-send" + (canSend ? " on" : "")} disabled={!canSend || sending || prep > 0} onClick={doSend} title={editId ? "Сохранить (Enter)" : "Отправить (Enter)"}>
+                {sending ? <span className="spin" /> : <Ic n={editId ? "check" : "arrowUp"} s={16} />}
+              </button>
+            </div>
+          </div>
         </div>
       </section>
+      {lb && <div className="chat-lb" onClick={() => setLb(null)}>
+        <img src={lb.src} alt={lb.a.name} onClick={(e) => e.stopPropagation()} />
+        <div className="chat-lb-bar" onClick={(e) => e.stopPropagation()}>
+          <span>{lb.a.name}</span>
+          <button type="button" className="btn" onClick={() => chatDownload(lb.a, toast)}><Ic n="download" s={15} /> Скачать</button>
+          <button type="button" className="btn" onClick={() => setLb(null)}>Закрыть</button>
+        </div>
+      </div>}
     </div>
   );
 }
@@ -17403,6 +17901,7 @@ function AppInner() {
   const [chatStart, setChatStart] = useState(null);
   const team = useTeamChat(currentUser, chatOpen || tab === "admin");
   const openChat = (k) => { setChatStart(k || null); setChatOpen(true); if (!finePtr) setHdrPeek(false); };
+  useChatNotify(team, currentUser, (k) => openChat(k)); // звук и уведомление о новом сообщении
   useEffect(() => { // непрочитанные — числом во вкладке браузера
     const n = team.unread.total || 0, base = document.title.replace(/^\(\d+\) /, "");
     document.title = n ? "(" + n + ") " + base : base;
@@ -17953,7 +18452,18 @@ function AppInner() {
       }} />}
       {heatWin && heatMounted && currentUser && <HeatWin lang={lang} userName={currentUser.name || currentUser.username} open={heatOpen} onClose={() => setHeatOpen(false)} />}
       {calcOpen && <Calculator onClose={() => setCalcOpen(false)} />}
-      {chatOpen && currentUser && <ChatWin team={team} data={data} me={currentUser} start={chatStart} toast={toast} onClose={() => setChatOpen(false)} />}
+      {chatOpen && currentUser && <ChatWin team={team} data={data} me={currentUser} start={chatStart} toast={toast} onClose={() => setChatOpen(false)}
+        onOpenRef={(r) => {
+          if (!r) return;
+          if (r.k === "obj") {
+            if (!(data.objects || []).some((o) => o.id === r.id)) { toast("Объект не найден или нет доступа"); return; }
+            openObj(r.id);
+          } else {
+            if (!roleTabs.includes("products")) { toast("Нет доступа к «Товарам»"); return; }
+            setTab("products"); setTimeout(() => window.dispatchEvent(new CustomEvent("te-prod-find", { detail: r })), 80);
+          }
+          if (!finePtr) setChatOpen(false);
+        }} />}
       {notesOpen && currentUser && <NotesPanel data={data} reload={reload} toast={toast} user={currentUser} boss={!!acc.boss} onClose={() => setNotesOpen(false)} />}
       <ConfirmHost />
       <SheetPickHost />
