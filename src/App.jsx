@@ -234,7 +234,7 @@ async function cloudSet(uid, hash) {
   const r = row ? await db.from("requests").update({ lines }).eq("id", row.id) : await db.from("requests").insert({ mode: CLOUD_MODE, source: "config", lines });
   return !r.error;
 }
-const TAB_NAMES = { archive: "Архив", report: "Отчёт", notes: "Заметки", usta: "От мастеров", heat: "Расчёт отопления", dash: "Сводка", request: "Новая заявка", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", delivery: "Доставка", admin: "Аккаунты", bots: "Боты" };
+const TAB_NAMES = { archive: "Архив", report: "Отчёт", notes: "Заметки", usta: "От мастеров", heat: "Расчёт отопления", dash: "Дашборд", request: "Новая заявка", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", delivery: "Доставка", admin: "Аккаунты", bots: "Боты" };
 const GRANT_TABS = ["dash", "report", "request", "objects", "products", "wh", "suppliers", "masters", "finance", "log", "delivery", "heat"];
 const PERMS = [
   { id: "fin", label: "Себестоимость, прибыль, все финансовые операции" },
@@ -18179,14 +18179,14 @@ function AppInner() {
     tick(); const t = setInterval(tick, 60000);
     return () => { alive = false; clearInterval(t); };
   }, [hasUsta]);
-  const TAB_LABELS_RU = { archive: "Архив", report: "Отчёт", usta: "От мастеров", heat: "Расчёт отопления", delivery: "Доставка", request: "Новая заявка", dash: "Сводка", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", bots: "Боты", admin: "Аккаунты" , notes: "Заметки" };
-  const TAB_LABELS_UZ = { archive: "Arxiv", report: "Hisobot", usta: "Ustalardan", heat: "Isitish hisobi", delivery: "Yetkazish", request: "Yangi ariza", dash: "Umumiy", objects: "Ob'ektlar", products: "Tovarlar", wh: "Ombor Thermo", suppliers: "Ta'minotchilar", masters: "Ustalar", finance: "Moliya", log: "Jurnal", bots: "Botlar", admin: "Hisoblar" , notes: "Eslatmalar" };
+  const TAB_LABELS_RU = { archive: "Архив", report: "Отчёт", usta: "От мастеров", heat: "Расчёт отопления", delivery: "Доставка", request: "Новая заявка", dash: "Дашборд", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", bots: "Боты", admin: "Аккаунты" , notes: "Заметки" };
+  const TAB_LABELS_UZ = { archive: "Arxiv", report: "Hisobot", usta: "Ustalardan", heat: "Isitish hisobi", delivery: "Yetkazish", request: "Yangi ariza", dash: "Dashboard", objects: "Ob'ektlar", products: "Tovarlar", wh: "Ombor Thermo", suppliers: "Ta'minotchilar", masters: "Ustalar", finance: "Moliya", log: "Jurnal", bots: "Botlar", admin: "Hisoblar" , notes: "Eslatmalar" };
   const TAB_LABELS = lang === "uz" ? TAB_LABELS_UZ : TAB_LABELS_RU;
   // меню: пункты-разделы; у раздела из нескольких вкладок — полоска вкладок вверху страницы (ноябрь 2026).
   // Права по-прежнему на каждую вкладку (GRANT_TABS): в разделе видны только разрешённые, раздел без них скрыт.
   const SECTIONS = [
     // названия и группы (декабрь 2026, утвердил руководитель): Обзор · Работа · Склад · Деньги · Система
-    { id: "dash", ru: "Сводка", uz: "Umumiy", tabs: ["dash"] },
+    { id: "dash", ru: "Дашборд", uz: "Dashboard", tabs: ["dash"] },
     { id: "report", tabs: ["report"] },
     { id: "objects", ru: "Объекты", uz: "Ob'ektlar", tabs: ["objects", "request", "usta", "archive"] },
     { id: "delivery", tabs: ["delivery"] },
@@ -18198,7 +18198,7 @@ function AppInner() {
     { id: "settings", ru: "Настройки", uz: "Sozlamalar", tabs: ["admin", "bots", "log"] },
   ];
   // подписи вкладок внутри раздела (где отличаются от названия раздела)
-  const SUB_LABELS = lang === "uz" ? { dash: "Umumiy", products: "Katalog" } : { dash: "Сводка", products: "Каталог" };
+  const SUB_LABELS = lang === "uz" ? { dash: "Dashboard", products: "Katalog" } : { dash: "Дашборд", products: "Каталог" };
   const secOf = (t) => SECTIONS.find((x) => x.tabs.includes(t) || x.id === t) || { id: t, tabs: [t] };
   const secTabs = (x) => x.tabs.filter((t) => roleTabs.includes(t));
   const TAB_GROUPS = [
