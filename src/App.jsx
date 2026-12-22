@@ -3140,7 +3140,7 @@ const OLD_STATUSES = [
   { id: "review", label: "На проверке (старый статус)", c: "var(--t-neutral)" },
   { id: "waiting", label: "В ожидании (старый статус)", c: "var(--t-neutral)" },
   { id: "partial", label: "Частично оплачено (старый статус)", c: "var(--t-neutral)" },
-  { id: "closed", label: "Закрыто (архив)", c: "var(--t-neutral)" }, // «Закрыть» в карточке: объект уходит в раздел «Архив», деньги и долги учитываются как раньше
+  { id: "closed", label: "Закрыто", c: "var(--t-neutral)" }, // «Закрыть» в карточке: объект уходит в раздел «Архив», деньги и долги учитываются как раньше
   { id: "cancelled", label: "Отменено (старый статус)", c: "var(--t-bad)" },
   { id: "shipped", label: "Отгружено (старый статус)", c: "var(--t-neutral)" },
   { id: "settled", label: "Рассчитано (старый статус)", c: "var(--t-neutral)" },
@@ -7482,9 +7482,9 @@ const mInitials = (s) => { const w = String(s || "").replace(/[^\p{L}\p{N}\s]/gu
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b === 1 ? one : b >= 2 && b <= 4 ? few : many; };
 // фильтр по статусу объекта (Все · Черновик · Согласовано · В процессе · Оплачено · Старые) — с числом объектов; «Старые» — только если такие есть
 const stKey = (o) => (OBJ_STATUSES.some((x) => x.id === (o.status || "draft")) ? (o.status || "draft") : "old");
-function StatusFilter({ list, value, onPick }) {
+function StatusFilter({ list, value, onPick, closedN = null }) {
   const cnt = {}; list.forEach((o) => { const k = stKey(o); cnt[k] = (cnt[k] || 0) + 1; });
-  const items = [{ id: "", label: "Все статусы", n: list.length }, ...OBJ_STATUSES.map((x) => ({ id: x.id, label: x.label, n: cnt[x.id] || 0 })), ...(cnt.old || value === "old" ? [{ id: "old", label: "Старые статусы", n: cnt.old || 0 }] : [])];
+  const items = [{ id: "", label: "Все статусы", n: list.length }, ...OBJ_STATUSES.map((x) => ({ id: x.id, label: x.label, n: cnt[x.id] || 0 })), ...(closedN != null ? [{ id: "closed", label: "Закрыто", n: closedN }] : []), ...(cnt.old || value === "old" ? [{ id: "old", label: "Старые статусы", n: cnt.old || 0 }] : [])];
   return (
     <div className="seg st-filter" role="group" aria-label="Фильтр по статусу" style={{ flexWrap: "wrap" }}>
       {items.map((x) => <button type="button" key={x.id || "all"} className={value === x.id ? "on" : ""} onClick={() => onPick(x.id)}>{x.label} <span className="mut">{x.n}</span></button>)}
@@ -8504,7 +8504,12 @@ function PerechPanel({ obj, data, reload, toast, onPay }) {
 function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = true, perech = true, pmode = false, setPmode = null, debtsXl = false, archive = false }) {
   const [objMarks, toggleObjMark, clearObjMarks] = useObjMarks();
   const { finance_ops, suppliers } = data;
-  const objects = useMemo(() => (data.objects || []).filter((o) => isPerech(o) === pmode && isArchived(o) === archive), [data.objects, pmode, archive]);
+  const [sF, setSF] = useState("");
+  // «Закрыто» в фильтре статусов «Объектов» (просьба руководителя, декабрь 2026) — показывает закрытые (архивные) объекты прямо здесь
+  const closedMode = !archive && sF === "closed";
+  const objects = useMemo(() => (data.objects || []).filter((o) => isPerech(o) === pmode && isArchived(o) === (archive || closedMode)), [data.objects, pmode, archive, closedMode]);
+  // для счётчиков фильтра: другая половина (закрытые, когда смотрим рабочие, и наоборот)
+  const otherObjs = useMemo(() => (archive ? [] : (data.objects || []).filter((o) => isPerech(o) === pmode && isArchived(o) === !closedMode)), [data.objects, pmode, archive, closedMode]);
   const [delObj, setDelObj] = useState(null);
   const [delBusy, setDelBusy] = useState(false);
   const [editO, setEditO] = useState(null);
@@ -8532,7 +8537,6 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   };
   useHotActions(() => (obj || archive ? [] : [{ label: "+ Новая заявка", keys: "Alt+N", code: "KeyN", run: goRequest }]));
   // фильтр по статусу (вместо прежнего вида «По статусам»)
-  const [sF, setSF] = useState("");
   const [sort, setSort] = useState(() => { try { const x = JSON.parse(localStorage.getItem("te:objsort") || "null"); return x && x.k ? x : { k: "upd", d: -1 }; } catch (e) { return { k: "upd", d: -1 }; } });
   const sortBy = (k, force) => { const n = force ? { k, d: force } : sort.k === k ? { k, d: -sort.d } : { k, d: k === "name" || k === "client" || k === "master" || k === "status" ? 1 : -1 }; setSort(n); try { localStorage.setItem("te:objsort", JSON.stringify(n)); } catch (e) {} };
   const [lim, setLim] = useState(150); // длинный список — частями, чтобы экран не тормозил
@@ -8567,6 +8571,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
     return { o, f, upd, lg, hay: hay + (pc ? " перечисление perechisleniye " + String(((o.perech || {}).client || {}).inn || "") : ""), debt, mk, mn, pc, lastPay, ci0, ci1, ci2, ns };
   };
   const rowsAll = useMemo(() => objects.map(mkRow), [objects, finance_ops, masterName]);
+  const rowsOther = useMemo(() => otherObjs.map(mkRow), [otherObjs, finance_ops, masterName]);
   // поиск: каждое слово где угодно (название, клиент, телефон, адрес, мастер, менеджер, статус); латиница = кириллица; телефон — по цифрам
   const toks = q.trim().toLowerCase().replace(/ё/g, "е").split(/\s+/).filter(Boolean);
   const hit = (r) => toks.every((t) => r.hay.includes(t) || r.hay.includes(translit(t)) || (/\d/.test(t) && r.hay.includes(t.replace(/\D/g, ""))));
@@ -8582,7 +8587,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
     upd: (a, b) => a.upd.localeCompare(b.upd),
   }[sort.k] || ((a, b) => a.upd.localeCompare(b.upd));
   const mOk = (r) => !mF || r.mk === mF;
-  const sOk = (r) => !sF || stKey(r.o) === sF;
+  const sOk = (r) => !sF || closedMode || stKey(r.o) === sF;
   const pOk = (r) => !pF || (pF === "debt" ? r.debt > 0.004 : r.ci0 + r.ci1 + r.ci2 + r.ns > 0);
   const base = found.filter(mOk).filter(sOk);
   const nDebt = base.filter((r) => r.debt > 0.004), nCi = fin ? base.filter((r) => r.ci0 + r.ci1 + r.ci2 + r.ns > 0).length : 0;
@@ -8632,7 +8637,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
           const it = mItems.find((x) => x.key === mF);
           // в «Объектах» спрашиваем: с архивом (закрытые объекты тоже) или без; в «Архиве» — только архив, как было
           let list = sortedRows, wa = false;
-          if (!archive) {
+          if (!archive && !closedMode) {
             const ch = await askChoice({ icon: "sheet", focus: "ok", title: "Excel: долги", text: "Добавить в Excel объекты из «Архива» (закрытые)? Учитываются выбранный мастер и поиск.", options: [{ v: "no", label: "Без архива", pri: true }, { v: "arch", label: "С архивом" }] });
             if (!ch) return;
             if (ch === "arch") {
@@ -8659,7 +8664,12 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
           {q && <button type="button" className="obj-q-x" title="Очистить" onClick={() => setQ("")}>✕</button>}
         </div>
       </div>
-          {!archive && <StatusFilter list={found.filter(mOk).map((r) => r.o)} value={sF} onPick={setSF} />}
+          {!archive && (() => {
+            const fOk = (r) => (!toks.length || hit(r)) && mOk(r);
+            const live = (closedMode ? rowsOther : found).filter(fOk).map((r) => r.o);
+            const nClosed = (closedMode ? found : rowsOther).filter(fOk).length;
+            return <StatusFilter list={live} value={sF} onPick={setSF} closedN={nClosed} />;
+          })()}
         </div>
         <div className="obj-lr-row obj-lr-m">
           {/* «Проверить» — слева; при 0 плавно сворачивается и не видна (просьба руководителя, декабрь 2026), мастера плавно съезжают, не прыгают */}
