@@ -434,15 +434,15 @@ const CSS = `
 }
 .te.dark{
   --bg:#121618; --panel:#191e21; --panel2:#20272a; --line:#2a3337; --line2:#364146;
-  --txt:#dfe4e2; --mut:#8d9896; --acc:#3d78b8; --acc2:#2b6cb0; --acc-tint:rgba(61,120,184,.14); --wh-tint:rgba(61,220,125,.08); --acc-ring:rgba(61,120,184,.3); --brand:#ff1f30;
+  --txt:#dfe4e2; --mut:#8d9896; --acc:var(--acc); --acc2:#2b6cb0; --acc-tint:rgba(61,120,184,.14); --wh-tint:rgba(61,220,125,.08); --acc-ring:rgba(61,120,184,.3); --brand:#ff1f30;
   --ok:#5fb88a; --warn:#d4a24c; --bad:#e07272;
   --t-neutral:#9aa5a3; --t-ok:#5fb88a; --t-warn:#d4a24c; --t-bad:#e07272; --t-info:#6ea9de; --t-violet:#a597de; --t-strong:#dfe4e2;
   --hdr-bg:#101416; --hdr-line:#253035; --hdr-panel2:#1b2327;
   --shadow:0 1px 2px rgba(0,0,0,.28),0 8px 22px -14px rgba(0,0,0,.6); --hover:rgba(255,255,255,.035);
   --shadow-pop:0 2px 8px rgba(0,0,0,.35),0 28px 64px -18px rgba(0,0,0,.7);
 }
-.te{--viz-s1:#2a78d6;--viz-s2:#eb6834;--viz-grid:#e1e4e1;--viz-axis:#c4cac6}
-.te.dark{--viz-s1:#3987e5;--viz-s2:#d95926;--viz-grid:#2a3236;--viz-axis:#3a454a}
+.te{--viz-s1:var(--acc);--viz-s2:var(--warn);--viz-grid:#e1e4e1;--viz-axis:#c4cac6}
+.te.dark{--viz-s1:var(--acc);--viz-s2:var(--warn);--viz-grid:#2a3236;--viz-axis:#3a454a}
 @media(max-width:820px){.dash .kpi[style*="span 2"]{grid-column:auto!important}}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scrollbar-width:none;-ms-overflow-style:none}html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0;display:none}
@@ -451,14 +451,14 @@ html{scrollbar-width:none;-ms-overflow-style:none}html::-webkit-scrollbar,body::
 .hdr{display:flex;align-items:center;gap:14px;padding:12px 22px;border-bottom:2px solid var(--acc);flex-wrap:wrap;position:sticky;top:0;background:var(--hdr-bg);color:var(--hdr-txt);z-index:50;transition:transform .25s ease}
 @media(max-width:820px){.hdr.hide-on-scroll{transform:translateY(-100%)}}
 .logo{font-weight:800;letter-spacing:.4px;font-size:var(--fs-xl);color:var(--hdr-txt)}
-.logo span{color:var(--brand,#ff1f30)}
-.te.dark .logo span{color:var(--brand,#ff1f30)}
+.logo span{color:var(--brand,#ff3b30)}
+.te.dark .logo span{color:var(--brand,#ff3b30)}
 .logo small{display:block;font-weight:500;color:var(--hdr-mut);font-size:var(--fs-2xs);letter-spacing:2px;text-transform:uppercase}
 .tabs{display:flex;gap:2px;flex-wrap:wrap;margin-left:auto}
 .tab{position:relative;padding:8px 12px;border-radius:var(--r-sm);border:0;color:var(--hdr-mut);cursor:pointer;font-weight:600;font-size:var(--fs-sm);background:none;font-family:var(--sans)}
 .burger{display:none;align-items:center;justify-content:center;width:38px;height:38px;border-radius:var(--r-sm);border:1px solid var(--hdr-line);background:var(--hdr-panel2);color:var(--hdr-txt);cursor:pointer;font-size:var(--fs-xl);margin-left:auto}
 .tab:hover{color:var(--hdr-txt);background:var(--hdr-panel2)}
-.tab.on{color:#fff;background:var(--acc);box-shadow:0 4px 14px rgba(37,99,235,.28)}
+.tab.on{color:#fff;background:var(--acc);box-shadow:0 4px 14px color-mix(in srgb,var(--acc) 28%,transparent)}
 @media(max-width:820px){
   .te.fine .tabs{display:none;position:absolute;top:100%;left:0;right:0;flex-direction:column;flex-wrap:nowrap;gap:0;margin:0;background:var(--hdr-bg);border-bottom:2px solid var(--acc);box-shadow:0 16px 30px rgba(0,0,0,.35);padding:6px;z-index:60}
   .te.fine .tabs.open{display:flex}
@@ -588,7 +588,7 @@ h3{font-size:var(--fs-lg);font-weight:650}
 .mono{font-family:var(--sans);font-variant-numeric:tabular-nums}
 .btn{padding:8px 14px;border-radius:var(--r-md);border:1px solid var(--line2);background:var(--panel);color:var(--txt);cursor:pointer;font-weight:600;font-size:var(--fs-sm);font-family:var(--sans);white-space:nowrap;transition:background .12s,border-color .12s,color .12s}
 .btn:hover{border-color:var(--mut);background:var(--panel2)}
-.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 3px 10px rgba(37,99,235,.22)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 3px 10px color-mix(in srgb,var(--acc) 22%,transparent)}
 .btn.pri:hover{background:var(--acc2);border-color:var(--acc2);color:#fff}
 .btn.dng{color:var(--bad)}
 .btn.dng:hover{border-color:var(--bad)}
@@ -735,7 +735,7 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line2);border-top-color:var(--acc);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-2px}
 @keyframes sp{to{transform:rotate(360deg)}}
 @keyframes busybar{0%{left:-35%;width:35%}60%{left:100%;width:35%}100%{left:100%;width:35%}}
-.busybar{position:fixed;top:0;left:0;right:0;height:3px;z-index:5000;overflow:hidden;pointer-events:none;background:rgba(37,99,235,.15)}
+.busybar{position:fixed;top:0;left:0;right:0;height:3px;z-index:5000;overflow:hidden;pointer-events:none;background:color-mix(in srgb,var(--acc) 15%,transparent)}
 .busybar>i{position:absolute;top:0;height:3px;background:var(--acc);border-radius:2px;animation:busybar 1.1s ease-in-out infinite}
 /* «Подождите…» — как заставка при F5 (декабрь 2026): тёмный экран, белый знак TE, под ним белая полоса загрузки;
    запрос закончился — полоса добегает до конца, экран гаснет (как .intro.out) */
@@ -755,9 +755,9 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 @keyframes busyMark{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 @keyframes busyLoad{0%{transform:scaleX(.06)}100%{transform:scaleX(.92)}}
 @media(prefers-reduced-motion:reduce){.busywrap,.busywrap.out,.busy-mark,.busy-bar,.busy-bar i{animation-duration:.01s;animation-delay:0s}}
-.busycard{display:flex;flex-direction:column;align-items:center;gap:16px;padding:28px 38px 24px;border-radius:var(--r-xl);background:var(--panel);border:1px solid var(--line);box-shadow:0 28px 80px rgba(0,0,0,.4),0 0 0 1px rgba(37,99,235,.08);animation:busypop .28s cubic-bezier(.2,.9,.3,1.2)}
+.busycard{display:flex;flex-direction:column;align-items:center;gap:16px;padding:28px 38px 24px;border-radius:var(--r-xl);background:var(--panel);border:1px solid var(--line);box-shadow:0 28px 80px rgba(0,0,0,.4),0 0 0 1px color-mix(in srgb,var(--acc) 8%,transparent);animation:busypop .28s cubic-bezier(.2,.9,.3,1.2)}
 .busyring{position:relative;width:84px;height:84px}
-.busyring .r1{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,rgba(37,99,235,.15) 90deg,var(--acc) 330deg,transparent 360deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));animation:busyspin .9s linear infinite}
+.busyring .r1{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,color-mix(in srgb,var(--acc) 15%,transparent) 90deg,var(--acc) 330deg,transparent 360deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));animation:busyspin .9s linear infinite}
 .busyring .r2{position:absolute;inset:11px;border-radius:50%;border:2px dashed var(--line2);animation:busyspinr 3s linear infinite}
 .busyring .logo{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900;font-size:var(--fs-2xl);letter-spacing:1px;color:var(--txt);animation:busypulse 1.6s ease-in-out infinite}
 .busyring .logo i{display:block;width:26px;height:3px;border-radius:2px;background:var(--acc);margin-top:3px}
@@ -929,7 +929,7 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .wh-bar2 .inp{min-height:34px;font-size:var(--fs-sm)}
 .wh-bar2 .whm-f{height:34px}
 .wh-bar2 .btn.wh-ci{min-height:34px;font-weight:600}
-.btn.wh-ci.nosup::before{background:#3d78b8!important}
+.btn.wh-ci.nosup::before{background:var(--acc)!important}
 .btn.objf-ci.wh-ci.on{border-color:var(--mut)!important;background:var(--panel2)!important}
 @media (min-width:641px) and (max-width:1100px){.wh-it .wh-iname{min-width:200px}.wh-ied-t{display:none}.wh-it .wh-iact .btn{padding-left:9px;padding-right:9px}}
 .wh-bar2 .wh-perf{width:auto;min-width:200px}
@@ -1052,11 +1052,11 @@ tr.wh-hist > td{padding:0 !important}
 .te.phone .toast,.te.phone .totop,.te.phone .busypill{bottom:calc(74px + env(safe-area-inset-bottom,0px))!important}
 .ci-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:6px;font-size:11px;font-weight:800;vertical-align:1px;white-space:nowrap}
 .ci-tag.none{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
-.ci-tag.nosup{background:color-mix(in srgb,#3d78b8 18%,transparent);color:#3d78b8}
-tr.ci-nosup>td:first-child,tr[data-nosup]>td:first-child{box-shadow:inset 3px 0 #3d78b8}
-tr.ci-none[data-nosup]>td:first-child{box-shadow:inset 3px 0 var(--warn),inset 6px 0 #3d78b8}
-tr.ci-over[data-nosup]>td:first-child{box-shadow:inset 3px 0 var(--bad),inset 6px 0 #3d78b8}
-.ci-chip.nosup{border-color:#3d78b8;color:#3d78b8}
+.ci-tag.nosup{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc)}
+tr.ci-nosup>td:first-child,tr[data-nosup]>td:first-child{box-shadow:inset 3px 0 var(--acc)}
+tr.ci-none[data-nosup]>td:first-child{box-shadow:inset 3px 0 var(--warn),inset 6px 0 var(--acc)}
+tr.ci-over[data-nosup]>td:first-child{box-shadow:inset 3px 0 var(--bad),inset 6px 0 var(--acc)}
+.ci-chip.nosup{border-color:var(--acc);color:var(--acc)}
 .ci-tag[role=button]:hover{filter:brightness(1.15);text-decoration:underline;text-underline-offset:2px}
 .ci-ok{display:inline-block;margin-left:6px;font-size:11px;font-weight:800;color:var(--mut);opacity:.7;cursor:pointer}
 .ci-ok:hover{opacity:1;color:var(--ok)}
@@ -1137,17 +1137,17 @@ table.dayrep-t.ops th:first-child{width:110px}
 .npanel-comp-foot{display:flex;justify-content:flex-end;padding:0 4px}
 /* чат сотрудников: окно справа внизу, программа под ним продолжает работать */
 .hdr-chat{position:relative}
-.chat-badge{min-width:18px;height:18px;padding:0 5px;border-radius:var(--r-pill);background:#ff1f30;color:#fff;font:700 11px/18px var(--sans);text-align:center;flex:none}
+.chat-badge{min-width:18px;height:18px;padding:0 5px;border-radius:var(--r-pill);background:var(--bad);color:#fff;font:700 11px/18px var(--sans);text-align:center;flex:none}
 .hdr-chat .chat-badge{position:absolute;top:-6px;right:-6px}
 .mnav .mnav-badge{position:absolute;top:-5px;right:-5px}
 .te.hdr-off.fine.side .hdr .hdr-chat,.te.touch .hdr .hdr-chat{grid-column:2;height:40px;border-radius:var(--r-md);font-size:var(--fs-sm);font-weight:600;justify-content:center}
 .te.hdr-off.fine.side .hdr .hdr-chat .hdr-lbl,.te.touch .hdr .hdr-chat .hdr-lbl{display:inline}
 .chat-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--mut);opacity:.55;flex:none}
-.chat-dot.on{background:#2fd06b;opacity:1;box-shadow:0 0 0 2px rgba(47,208,107,.2)}
+.chat-dot.on{background:var(--ok);opacity:1;box-shadow:0 0 0 2px color-mix(in srgb,var(--ok) 20%,transparent)}
 .online-mark{display:inline-flex;align-items:center;gap:6px}
 /* ===== Чат — как «Сообщения» Apple (декабрь 2026) ===== */
-.chat-win{--cb-me:#007aff;--cb-them:#e9e9eb;--cb-them-t:#000;--cbg:var(--panel);position:fixed;right:16px;bottom:16px;z-index:940;width:min(820px,calc(100vw - 32px));height:min(640px,calc(100dvh - 32px));display:grid;grid-template-columns:270px 1fr;border-radius:14px;background:var(--panel);border:.5px solid var(--line2);box-shadow:0 30px 80px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.06);overflow:hidden;overscroll-behavior:contain}
-.te.dark .chat-win{--cb-me:#0a84ff;--cb-them:#3a3a3c;--cb-them-t:#fff}
+.chat-win{--cb-me:var(--acc);--cb-them:#e9e9eb;--cb-them-t:#000;--cbg:var(--panel);position:fixed;right:16px;bottom:16px;z-index:940;width:min(820px,calc(100vw - 32px));height:min(640px,calc(100dvh - 32px));display:grid;grid-template-columns:270px 1fr;border-radius:14px;background:var(--panel);border:.5px solid var(--line2);box-shadow:0 30px 80px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.06);overflow:hidden;overscroll-behavior:contain}
+.te.dark .chat-win{--cb-me:var(--acc);--cb-them:#3a3a3c;--cb-them-t:#fff}
 .chat-list{display:flex;flex-direction:column;min-height:0;border-right:.5px solid var(--line);background:color-mix(in srgb,var(--panel2) 70%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 .chat-head{display:flex;align-items:center;gap:8px;padding:10px 12px;min-height:52px}
 .chat-list .chat-head{border-bottom:0}
@@ -1166,7 +1166,7 @@ table.dayrep-t.ops th:first-child{width:110px}
 .chat-it.un .chat-udot{background:var(--acc)}
 .chat-it.on.un .chat-udot{background:#fff}
 .chat-av{position:relative;width:40px;height:40px;flex:none;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#a5abb8,#858994);color:#fff;font-size:14px;font-weight:600;letter-spacing:.2px}
-.chat-av.grp{background:linear-gradient(180deg,#6fb4ff,#007aff)}
+.chat-av.grp{background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 55%,#fff),var(--acc))}
 .chat-av.sm{width:30px;height:30px;font-size:11px}
 .chat-av.xs{width:26px;height:26px;font-size:10px}
 .chat-av.lg{width:64px;height:64px;font-size:22px}
@@ -1402,8 +1402,8 @@ tr.wh-row:hover .wh-hico .ic{opacity:1}
 .obj-m.on .obj-m-n{color:inherit}
 .obj-m.on .obj-m-av,.te.dark .obj-m.on .obj-m-av{background:var(--c);color:#fff}
 .obj-m.on .obj-m-s{color:inherit;opacity:.72}
-.obj-m.on .obj-m-d{color:#ff7d88}
-.te.dark .obj-m.on .obj-m-d{color:#c4232f}
+.obj-m.on .obj-m-d{color:color-mix(in srgb,var(--bad) 45%,#fff)}
+.te.dark .obj-m.on .obj-m-d{color:color-mix(in srgb,var(--bad) 45%,#fff)}
 .te.phone .obj-m{min-height:46px;padding:5px 14px 5px 5px;gap:9px}
 .te.phone .obj-m-av{width:34px;height:34px;font-size:12px}
 .te.phone .obj-m-n{max-width:150px}
@@ -1424,7 +1424,7 @@ tr.wh-row:hover .wh-hico .ic{opacity:1}
 table.objt th.objt-th{user-select:none;white-space:nowrap}
 .ret-restored{gap:8px;padding:8px 10px;margin:0 0 10px;border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:6px;background:var(--panel2)}
 .objf-unmark{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0}
-.objf-unmark-dot{width:12px;height:12px;border-radius:6px;background:#ff1f30;border:1.5px solid #ff1f30;flex-shrink:0}
+.objf-unmark-dot{width:12px;height:12px;border-radius:6px;background:var(--bad);border:1.5px solid var(--bad);flex-shrink:0}
 table.objt th.num{text-align:right}
 table.objt th.objt-th:hover{color:var(--txt)}
 .objt-arr{color:var(--acc);font-weight:800}
@@ -1564,7 +1564,7 @@ html.phone-boot .body,html.phone-boot .card,html.phone-boot .kpi{animation:none!
 .hdr .btn:hover{border-color:var(--hdr-mut);background:var(--hdr-line);color:#fff}
 .hdr .btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
 .tab{transition:background var(--dur),color var(--dur),box-shadow var(--dur)}
-.tab.on{box-shadow:0 2px 10px rgba(37,99,235,.3)}
+.tab.on{box-shadow:0 2px 10px color-mix(in srgb,var(--acc) 30%,transparent)}
 /* меню разделов: значок + название, группы. В строке (сверху) группы разделены тонкой чертой, в списке (сбоку, телефон) — подписями */
 .tab{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
 .tab .ic{flex:none;opacity:.65;transition:opacity var(--dur)}
@@ -1602,8 +1602,8 @@ html.phone-boot .body,html.phone-boot .card,html.phone-boot .kpi{animation:none!
 .btn{transition:background var(--dur),border-color var(--dur),color var(--dur),box-shadow var(--dur),transform .1s}
 .btn:hover{border-color:color-mix(in srgb,var(--mut) 55%,var(--line2))}
 .btn:active:not(:disabled){transform:translateY(1px)}
-.btn.pri{box-shadow:0 1px 2px rgba(29,78,216,.25),0 4px 12px -4px rgba(37,99,235,.45)}
-.btn.pri:hover{box-shadow:0 2px 4px rgba(29,78,216,.25),0 8px 18px -6px rgba(37,99,235,.55)}
+.btn.pri{box-shadow:0 1px 2px color-mix(in srgb,var(--acc) 25%,transparent),0 4px 12px -4px color-mix(in srgb,var(--acc) 45%,transparent)}
+.btn.pri:hover{box-shadow:0 2px 4px color-mix(in srgb,var(--acc) 25%,transparent),0 8px 18px -6px color-mix(in srgb,var(--acc) 55%,transparent)}
 .btn.pri:disabled{box-shadow:none}
 .btn.dng:hover{background:color-mix(in srgb,var(--bad) 8%,transparent)}
 /* поля ввода */
@@ -1749,8 +1749,8 @@ h3{letter-spacing:-.012em}
 .btn:hover{background:var(--panel2);border-color:color-mix(in srgb,var(--mut) 40%,var(--line2))}
 .te.dark .btn{background:var(--panel2)}
 .te.dark .btn:hover{background:color-mix(in srgb,var(--txt) 7%,var(--panel2))}
-.btn.pri,.te.dark .btn.pri{background:var(--acc) linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,0));border-color:var(--acc2);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 1px 2px rgba(29,78,216,.28)}
-.btn.pri:hover,.te.dark .btn.pri:hover{background:var(--acc2) linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,0));border-color:var(--acc2);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 2px 8px -2px rgba(29,78,216,.45)}
+.btn.pri,.te.dark .btn.pri{background:var(--acc) linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,0));border-color:var(--acc2);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 1px 2px color-mix(in srgb,var(--acc) 28%,transparent)}
+.btn.pri:hover,.te.dark .btn.pri:hover{background:var(--acc2) linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,0));border-color:var(--acc2);box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 2px 8px -2px color-mix(in srgb,var(--acc) 45%,transparent)}
 .btn.pri:disabled{box-shadow:none}
 .btn:disabled{box-shadow:none}
 .btn.dng{color:var(--bad)}
@@ -1900,7 +1900,7 @@ table.t tr:hover td{background:var(--hover)}
 .ci-tag{background:transparent!important;color:var(--txt)!important;font-weight:600;padding:0 2px;display:inline-flex;align-items:center;gap:5px;opacity:.9}
 .ci-tag::before{content:"";width:7px;height:7px;border-radius:50%;flex:none;background:var(--warn)}
 .ci-tag.over::before{background:var(--bad)}
-.ci-tag.nosup::before{background:#3d78b8}
+.ci-tag.nosup::before{background:var(--acc)}
 .btn.objf-debt,.btn.objf-ci{color:var(--txt)!important;border-color:var(--line)!important;background:var(--panel)!important}
 .btn.objf-debt::before,.btn.objf-ci::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--bad);margin-right:6px;display:inline-block}
 .btn.objf-ci::before{background:var(--warn)}
@@ -1952,8 +1952,8 @@ select.inp:active:not(:disabled){transform:translateY(1px)}
 .btn.pay-btn,.te.dark .btn.pay-btn{box-shadow:none!important}
 /* никаких «таблеток»: шаги, метки, счётчики, переключатели — прямоугольные с мягкими углами */
 .step,.bdg,.perm-chip,.npanel-cnt,.chat-day span,.seg,.seg button,.seg .btn,.st-filter,.st-filter button,.hdr-side,.hdr-side button,.tab,.obj-lr .btn,.btn.xs{border-radius:var(--r-md)!important}
-.btn.pay-btn,.te.dark .btn.pay-btn{background:#2f855a!important;border-color:#2f855a!important;color:#fff!important}
-.btn.pay-btn:hover,.te.dark .btn.pay-btn:hover{background:#276749!important;border-color:#276749!important}
+.btn.pay-btn,.te.dark .btn.pay-btn{background:var(--ok)!important;border-color:var(--ok)!important;color:#fff!important}
+.btn.pay-btn:hover,.te.dark .btn.pay-btn:hover{background:color-mix(in srgb,var(--ok) 85%,#000)!important;border-color:color-mix(in srgb,var(--ok) 85%,#000)!important}
 
 /* ================= Дизайн 4 (декабрь 2026): Apple — macOS на компьютере, iOS на телефоне =================
    Решение руководителя: «полностью как Apple» — системный синий, шрифт SF (на Windows — Inter), мягкие крупные углы,
@@ -1965,7 +1965,7 @@ select.inp:active:not(:disabled){transform:translateY(1px)}
   --txt:#1d1d1f; --mut:#6e6e73; --hover:rgba(120,120,128,.08);
   --fill:rgba(120,120,128,.12); --fill2:rgba(120,120,128,.08); --fill3:rgba(118,118,128,.12);
   --acc:#007aff; --acc2:#0062cc; --acc-tint:rgba(0,122,255,.10); --acc-ring:rgba(0,122,255,.30);
-  --ok:#248a3d; --warn:#b25000; --bad:#d70015;
+  --ok:#34c759; --warn:#ff9500; --bad:#ff3b30; --brand:#ff3b30;
   --t-neutral:#8e8e93; --t-ok:#34c759; --t-warn:#ff9500; --t-bad:#ff3b30; --t-info:#007aff; --t-violet:#af52de; --t-strong:#1d1d1f;
   --hdr-bg:#ffffff; --hdr-txt:#1d1d1f; --hdr-mut:#6e6e73; --hdr-line:rgba(0,0,0,.09); --hdr-panel2:rgba(120,120,128,.12);
   --glass:rgba(250,250,252,.72);
@@ -1981,7 +1981,7 @@ select.inp:active:not(:disabled){transform:translateY(1px)}
   --txt:#f5f5f7; --mut:#98989d; --hover:rgba(120,120,128,.16);
   --fill:rgba(120,120,128,.24); --fill2:rgba(120,120,128,.16); --fill3:rgba(118,118,128,.24);
   --acc:#0a84ff; --acc2:#409cff; --acc-tint:rgba(10,132,255,.18); --acc-ring:rgba(10,132,255,.40);
-  --ok:#30d158; --warn:#ff9f0a; --bad:#ff453a;
+  --ok:#30d158; --warn:#ff9f0a; --bad:#ff453a; --brand:#ff453a;
   --t-neutral:#98989d; --t-ok:#30d158; --t-warn:#ff9f0a; --t-bad:#ff453a; --t-info:#0a84ff; --t-violet:#bf5af2; --t-strong:#f5f5f7;
   --hdr-bg:#1c1c1e; --hdr-txt:#f5f5f7; --hdr-mut:#98989d; --hdr-line:rgba(255,255,255,.10); --hdr-panel2:rgba(120,120,128,.24);
   --glass:rgba(30,30,32,.72);
@@ -2019,7 +2019,7 @@ select.inp:active:not(:disabled){transform:translateY(1px)}
 .btn.pri,.btn.pri:hover,.te.dark .btn.pri,.te.dark .btn.pri:hover{background:var(--acc)!important;color:#fff!important;font-weight:600!important}
 .btn.pri:hover{filter:brightness(1.06)}
 .btn.dng,.btn.dng:hover{color:var(--bad)!important}
-.btn.pay-btn,.te.dark .btn.pay-btn,.btn.pay-btn:hover,.te.dark .btn.pay-btn:hover{background:#28a745!important;color:#fff!important;border:0!important;font-weight:600!important}
+.btn.pay-btn,.te.dark .btn.pay-btn,.btn.pay-btn:hover,.te.dark .btn.pay-btn:hover{background:var(--ok)!important;color:#fff!important;border:0!important;font-weight:600!important}
 .btn.objf-debt{color:var(--bad)!important}.btn.objf-debt.on{background:var(--bad)!important;color:#fff!important}
 .btn.objf-ci{color:var(--warn)!important}.btn.objf-ci.on{background:var(--warn)!important;color:#fff!important}
 .btn:focus-visible,.tab:focus-visible,.srail-it:focus-visible,.cfm-box .btn:focus{outline:none!important;box-shadow:0 0 0 3px var(--acc-ring)!important}
@@ -2043,7 +2043,7 @@ select.inp:active:not(:disabled){transform:translateY(1px)}
 /* метки и счётчики — «капсулы», как в Apple */
 .bdg{border-radius:999px!important;background:var(--fill2)!important;border:0!important;font-weight:500!important;padding:2px 10px 2px 8px!important}
 .tab-n,.chat-badge,.npanel-cnt{border-radius:999px!important}
-.tab-n{background:#ff3b30!important;color:#fff!important}
+.tab-n{background:var(--bad)!important;color:#fff!important}
 /* таблицы — как списки Finder: тихая шапка, «волосяные» линии, мягкое выделение строки */
 table.t th{background:transparent!important;color:var(--mut)!important;font-weight:600!important;font-size:12px!important;border-bottom:.5px solid var(--line2)!important;letter-spacing:0}
 table.t td{border-bottom:.5px solid var(--line)!important}
@@ -2084,7 +2084,7 @@ table.t th{text-transform:none!important;letter-spacing:0!important}
 .te.rail .body,.te.rail:has(.srail:hover) .body,.te.rail:has(.srail :focus-visible) .body{margin-left:var(--sb-w)!important}
 .srail-top{display:flex;flex-direction:column;gap:10px;padding:2px 2px 8px}
 .srail-app{display:flex;align-items:center;gap:9px;font-size:15px;letter-spacing:-.01em;color:var(--txt);padding:2px 6px}
-.srail-app .srail-mark{width:24px;height:24px;border-radius:6px;background:var(--brand,#ff1f30);color:#fff;font-size:13px}
+.srail-app .srail-mark{width:24px;height:24px;border-radius:6px;background:var(--brand,#ff3b30);color:#fff;font-size:13px}
 .srail-search{display:flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:0;border-radius:8px;background:var(--fill3);color:var(--mut);font:400 13px var(--sans);cursor:pointer;text-align:left}
 .srail-search span{flex:1}
 .srail-search kbd{font:500 10.5px var(--sans);color:var(--mut);opacity:.8}
@@ -2176,7 +2176,7 @@ body.fw-busy,body.fw-busy *{cursor:default!important}
 /* предупреждение / подтверждение */
 .modal.cfm-box{width:300px;max-width:calc(100vw - 32px)!important;margin-top:16vh!important;padding:22px 18px 16px!important;text-align:center;border-radius:14px!important}
 .modal.cfm-box.wide{width:440px}
-.cfm-ic{width:52px;height:52px;margin:0 auto 12px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(255,149,0,.14);color:#ff9500}
+.cfm-ic{width:52px;height:52px;margin:0 auto 12px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
 .cfm-t{font-size:14px!important;font-weight:700!important;line-height:1.3;margin:0 0 6px!important;color:var(--txt)!important}
 .cfm-p{font-size:12.5px;line-height:1.4;color:var(--mut);margin:0 0 6px;white-space:pre-line}
 .cfm-box table.t{text-align:left}
@@ -5078,7 +5078,7 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
         </div>
       )}
       {!pend && (hits.length > 0 || noHits) && (
-        <div style={{ position: "absolute", top: "105%", left: 0, right: 0, backgroundColor: "var(--panel)", border: "1px solid var(--line)", borderRadius: "var(--r-xl)", zIndex: 1000, boxShadow: "0 16px 44px rgba(0,0,0,.18), 0 0 0 1px rgba(37,99,235,.15)", isolation: "isolate", overflow: "hidden" }}>
+        <div style={{ position: "absolute", top: "105%", left: 0, right: 0, backgroundColor: "var(--panel)", border: "1px solid var(--line)", borderRadius: "var(--r-xl)", zIndex: 1000, boxShadow: "0 16px 44px rgba(0,0,0,.18), 0 0 0 1px color-mix(in srgb,var(--acc) 15%,transparent)", isolation: "isolate", overflow: "hidden" }}>
           <div className="xs mut" style={{ padding: "6px 11px", borderBottom: "1px solid var(--line)", display: "flex", justifyContent: "space-between" }}>
             <span>{noHits ? "Ничего не найдено" : "Найдено: " + hits.length}</span>
             {hits.length > 1 && <span>↑↓ выбор · Enter добавить</span>}
@@ -6123,7 +6123,7 @@ function AktSverkaModal({ s, objects, ops, whMoves, products, onClose, toast, re
           <tbody>
             {retGroups.map((g) => (
               <React.Fragment key={g.key}>
-                <tr className="clk akt-grp" onClick={() => setROpened((c) => ({ ...c, [g.key]: !c[g.key] }))} style={{ background: "rgba(255,176,32,.09)" }}>
+                <tr className="clk akt-grp" onClick={() => setROpened((c) => ({ ...c, [g.key]: !c[g.key] }))} style={{ background: "color-mix(in srgb,var(--warn) 9%,transparent)" }}>
                   <td colSpan={2} style={{ fontWeight: 700 }}>
                     <span className="mut" style={{ display: "inline-block", width: 14 }}>{rClosed[g.key] ? "▸" : "▾"}</span>
                     ↩ {g.label}{g.no != null && g.date ? <> · <span className="mono">{dt(g.date)}</span></> : null}
@@ -6803,7 +6803,7 @@ const MATCH_OK = 0.75, MATCH_MIN = 0.45;
 // пометка строки в «Подбор товаров» — цвет только внутри кружка (по кругу: нет → красный → белый → нет)
 const LINE_MARKS = [
   { id: "", dot: "" },
-  { id: "r", dot: "#ff1f30" },
+  { id: "r", dot: "var(--bad)" },
   { id: "w", dot: "#ffffff" },
 ];
 // кружок-пометка строки (нет → красный → белый → нет)
@@ -13160,7 +13160,7 @@ function IssueForm({ stock, objects, onClose, onSave, init = null }) {
           <tbody>
             {!shown.length && <tr><td colSpan={5} className="mut" style={{ textAlign: "center", padding: 16 }}>Такого товара на складе нет</td></tr>}
             {shown.map((r) => (
-              <tr key={r.row.id} style={{ background: r.qty > 0 ? "rgba(61,220,125,.07)" : "none" }}>
+              <tr key={r.row.id} style={{ background: r.qty > 0 ? "color-mix(in srgb,var(--ok) 7%,transparent)" : "none" }}>
                 <td className="sm" style={{ fontWeight: 600 }}>{r.row.name}<div className="xs mut">{r.row.unit}</div></td>
                 <td className="num">{r.row.qty}</td>
                 <td><input type="number" className="inp" min={0} max={r.row.qty} value={r.qty} onChange={(e) => setQty(r.row.id, e.target.value)} /></td>
@@ -14485,6 +14485,9 @@ function KassaNoteModal({ data, ops, date0, onClose, onSaved, toast }) {
    Видны автору; «видна всем» — всем сотрудникам (менять и удалять может только автор). */
 const NOTE_MODE = "te_note";
 const NOTE_COLORS = ["", "#ff1f30", "#ffb020", "#3ddc7d", "#3d9bff", "#a46bff"];
+// в базе остаются старые коды, на экране — общие цвета программы (красный, оранжевый, зелёный, синий)
+const NOTE_CVAR = { "#ff1f30": "var(--bad)", "#ffb020": "var(--warn)", "#3ddc7d": "var(--ok)", "#3d9bff": "var(--acc)" };
+const noteC = (c) => NOTE_CVAR[String(c || "").toLowerCase()] || c;
 // окно заметок: большое окно по центру; левый + правый Alt — открыть / закрыть; курсор сразу в новой заметке;
 // Enter — сохранить, Shift+Enter — новая строка
 const noteDraftKey = (uid) => "te:notedraft:" + uid;
@@ -15296,7 +15299,7 @@ function NotesPanel({ data, reload, toast, user, boss = false, onClose }) {
       <div className="npanel-search"><span><Ic n="search" /></span><input className="inp" placeholder="Поиск по заметкам" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <div className={"npanel-list" + (drag ? " dragging" : "")} ref={listRef}>
         {shown.map((n) => (
-          <div key={n.id} data-id={n.id} className={"pnote clk" + (drag && drag.id === n.id ? " drag" : "") + (ed && ed.id === n.id && wide() ? " open" : "")} style={n.color ? { "--pc": n.color } : undefined} tabIndex={0}
+          <div key={n.id} data-id={n.id} className={"pnote clk" + (drag && drag.id === n.id ? " drag" : "") + (ed && ed.id === n.id && wide() ? " open" : "")} style={n.color ? { "--pc": noteC(n.color) } : undefined} tabIndex={0}
             title={words.length ? undefined : "Перетащите, чтобы поменять порядок"}
             onPointerDown={(e) => dragStart(e, n)} onClick={() => { if (!noClick.current) openNote(n); }} onKeyDown={(e) => { if (e.key === "Enter") openNote(n); }}>
             <div className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
@@ -15373,7 +15376,7 @@ function NoteForm({ n, mine, canDel = false, onClose, onSave, onDelete, onHide, 
       <Fld label="Заголовок"><input className="inp" value={v.title} readOnly={ro} onChange={(e) => set({ title: e.target.value })} placeholder="например: позвонить клиенту" /></Fld>
       <Fld label="Текст" cls="note-text-fld"><textarea className="inp note-area" value={v.text} readOnly={ro} autoFocus={!!n.id && !ro} onChange={(e) => set({ text: e.target.value })} placeholder="Текст заметки…" /></Fld>
       {!ro && <div className="row" style={{ gap: 12, marginTop: 6 }}>
-        <span className="row" style={{ gap: 6 }}>{NOTE_COLORS.map((c) => <button key={c || "none"} type="button" className={"note-color" + (v.color === c ? " on" : "")} style={{ background: c || "var(--panel2)" }} title={c ? "Цвет" : "Без цвета"} onClick={() => set({ color: c })} />)}</span>
+        <span className="row" style={{ gap: 6 }}>{NOTE_COLORS.map((c) => <button key={c || "none"} type="button" className={"note-color" + (v.color === c ? " on" : "")} style={{ background: noteC(c) || "var(--panel2)" }} title={c ? "Цвет" : "Без цвета"} onClick={() => set({ color: c })} />)}</span>
         <label className="clk sm row" style={{ gap: 6 }}><input type="checkbox" checked={v.pinned} onChange={(e) => set({ pinned: e.target.checked })} /> <Ic n="pin" /> закрепить</label>
         <label className="clk sm row" style={{ gap: 6 }}><input type="checkbox" checked={v.shared} onChange={(e) => set({ shared: e.target.checked })} /> <Ic n="users" /> видна всем</label>
       </div>}
@@ -15871,7 +15874,7 @@ function BotsTab({ data, reload, toast, isBoss = false, goTab = null }) {
    он к своей функции, сколько сообщений ждёт и последняя ошибка Telegram; «Подключить» / «Остановить».
    Только руководитель (функция проверяет сессию программы). Доступ людей — в карточках ботов ниже. */
 const BOT_STATE = {
-  ok: ["✓ работает", "var(--ok)"], errors: ["⚠ ошибки", "var(--warn, #e0a100)"], stopped: ["⏸ остановлен", "var(--mut)"],
+  ok: ["✓ работает", "var(--ok)"], errors: ["⚠ ошибки", "var(--warn)"], stopped: ["⏸ остановлен", "var(--mut)"],
   elsewhere: ["⚠ подключён не туда", "var(--bad)"], no_token: ["нет токена", "var(--mut)"], bad_token: ["✕ токен неверный", "var(--bad)"],
 };
 const BOT_ACCESS = { zakaz: "касса, сметы, заказы поставщикам, накладные, доставка", ostatka: "кто может считать остаток" };
@@ -17227,7 +17230,7 @@ class ErrBoundary extends React.Component {
   render() {
     if (this.state.err) {
       return (
-        <div style={{ fontFamily: "monospace", background: "#101216", color: "#e25563", minHeight: "100vh", padding: 24, fontSize: 13 }}>
+        <div style={{ fontFamily: "monospace", background: "#101216", color: "#ff453a", minHeight: "100vh", padding: 24, fontSize: 13 }}>
           <div style={{ color: "#e8eaef", fontWeight: 700, marginBottom: 10 }}>Ошибка приложения — отправь этот текст в чат:</div>
           <pre style={{ whiteSpace: "pre-wrap" }}>{String(this.state.err && (this.state.err.stack || this.state.err.message || this.state.err))}</pre>
         </div>
