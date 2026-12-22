@@ -372,7 +372,7 @@ function EmployeeManager({ data, employees, onClose, onChanged }) {
               <td style={{ width: 150, textAlign: "right" }}>{staffOf(n) && (del === n ? (
                 <span className="row" style={{ gap: 4, flexWrap: "nowrap", justifyContent: "flex-end" }}>
                   <span className="xs" style={{ color: "var(--bad)" }}>Убрать?</span>
-                  <button className="btn xs dng" onClick={async () => { const r = await db.from("users").delete().eq("id", staffOf(n).id); if (r.error) return; await logAction("Удалён сотрудник", "staff:" + n, ""); setDel(null); await onChanged(); }}>Да</button>
+                  <button className="btn xs dng hold" onClick={async () => { const r = await db.from("users").delete().eq("id", staffOf(n).id); if (r.error) return; await logAction("Удалён сотрудник", "staff:" + n, ""); setDel(null); await onChanged(); }}>Да</button>
                   <button className="btn xs" onClick={() => setDel(null)}>Нет</button>
                 </span>
               ) : <button className="btn xs dng" title="Убрать из списка (выплаты сохранятся)" onClick={() => setDel(n)}>✕</button>)}</td>
@@ -2181,28 +2181,43 @@ table.t tr.it-unship:hover>td{background:color-mix(in srgb,var(--t-warn) 18%,tra
 tr.it-unship>td:nth-child(2){color:var(--warn)}
 .btn.ship-pend,.te.dark .btn.ship-pend{background:var(--t-warn)!important;color:#fff!important;font-weight:600!important}
 .btn.ship-pend:hover,.te.dark .btn.ship-pend:hover{background:var(--t-warn)!important;filter:brightness(1.06)}
-/* ==== Микро-взаимодействия (декабрь 2026, 10 штук). JS — installMotion(), HoldBtn, MarkDot, useFloatWin.
+/* ==== Микро-взаимодействия (декабрь 2026, 10 штук). JS — installMotion(), MarkDot, WhMarkPick, SelectPopupHost, useFloatWin.
    Всё выключается при «Уменьшить движение» (блок в конце). ==== */
 /* 1. Toggle Squash — галочка/кружок при нажатии сплющивается и пружиной возвращается */
 .te input[type=checkbox],.te input[type=radio]{transition:transform .45s var(--spring-pop)}
 .te input[type=checkbox]:active,.te input[type=radio]:active{transform:scale(1.22,.78);transition-duration:.08s}
 .te input[type=checkbox].sq-pop,.te input[type=radio].sq-pop{animation:apSquash .42s var(--spring-pop)}
 @keyframes apSquash{0%{transform:scale(1.22,.78)}55%{transform:scale(.9,1.12)}100%{transform:none}}
-/* 2. Hold to Confirm — «Удалить» в подтверждении: держать, пока полоса не заполнится (клавиатура — сразу) */
+/* кнопки-переключатели (фильтры «Долг», «⚠ Проверить», метки склада, «Архив», всё с aria-pressed) — та же пружинка, слабее */
+.te .tg-pop{animation:apSquashBtn .45s var(--spring-pop)}
+@keyframes apSquashBtn{0%{scale:1.05 .9}55%{scale:.98 1.03}100%{scale:1 1}}
+/* 2. Hold to Confirm — последнее «Да / Удалить» перед удалением из базы: держать, пока полоса не заполнится.
+   Класс .hold на любой кнопке (data-hold-ms — сколько держать, по умолчанию 800); щелчок без удержания не срабатывает,
+   рядом всплывает подсказка «Удерживайте»; с клавиатуры (Enter / пробел) — сразу. Логика — installMotion(). */
 .btn.hold{position:relative;overflow:hidden;isolation:isolate;-webkit-touch-callout:none;user-select:none;touch-action:manipulation}
 .btn.hold::before{content:"";position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--bad) 22%,transparent);transform:scaleX(0);transform-origin:left;transition:transform .35s var(--spring)}
 .btn.hold.holding::before{transform:scaleX(1);transition:transform var(--hold-ms,800ms) linear}
 .btn.hold.held{background:var(--bad)!important;color:#fff!important}
+.btn.hold[style*="--bad"]::before,.btn.hold.pri::before{background:rgba(255,255,255,.32)}
+.hold-tip{position:fixed;z-index:4000;transform:translate(-50%,-100%);padding:5px 10px;border-radius:8px;background:var(--txt);color:var(--panel);font-size:12px;font-weight:600;white-space:nowrap;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.2);animation:apTip .3s var(--spring-pop) backwards}
+.hold-tip.out{opacity:0;transition:opacity .25s}
+@keyframes apTip{from{opacity:0;transform:translate(-50%,-80%) scale(.9)}}
+.cfm-hold-tip .h-on{display:none}
+.cfm-box:has(.hold.holding) .cfm-hold-tip{color:var(--bad)}
+.cfm-box:has(.hold.holding) .cfm-hold-tip .h-on{display:inline}
+.cfm-box:has(.hold.holding) .cfm-hold-tip .h-off{display:none}
 .btn.hold.nudge{animation:apNudge .4s var(--spring-pop)}
 @keyframes apNudge{0%,100%{translate:0}25%{translate:-4px}50%{translate:4px}75%{translate:-2px}}
 .cfm-hold-tip{grid-column:1/-1;font-size:11.5px;color:var(--mut);margin-top:-2px;transition:color .2s}
-.cfm-hold-tip.on{color:var(--bad)}
 /* 3. Magnetic Button — главная кнопка чуть тянется за курсором (только мышь) */
-.te.fine .btn.pri{translate:var(--mx,0) var(--my,0)}
-.te.fine .btn.pri.mag{transition:background .18s,color .18s,box-shadow .2s,transform .5s var(--spring-pop),translate .18s ease-out!important}
-.te.fine .btn.pri:not(.mag){transition:background .18s,color .18s,box-shadow .2s,transform .5s var(--spring-pop),translate .55s var(--spring-pop)!important}
+.te.fine .btn.pri:not(.lg-run-btn){translate:var(--mx,0) var(--my,0)}
+.te.fine .btn.pri.mag:not(.lg-run-btn){transition:background .18s,color .18s,box-shadow .2s,transform .5s var(--spring-pop),translate .18s ease-out!important}
+.te.fine .btn.pri:not(.mag):not(.lg-run-btn){transition:background .18s,color .18s,box-shadow .2s,transform .5s var(--spring-pop),translate .55s var(--spring-pop)!important}
 /* 4. Tab Pill Glide — плитка segmented control / панели переезжает и на ходу чуть растягивается; на телефоне — и в нижней панели */
 .bnav.has-thumb>.bnav-it{z-index:1}
+.obj-mscroll.has-thumb{position:relative}
+.obj-mscroll.has-thumb>.obj-m.on,.te.dark .obj-mscroll.has-thumb>.obj-m.on{border-bottom-color:transparent!important}
+.ul-thumb{position:absolute;top:0;left:0;z-index:1;border-radius:2px;background:var(--acc);pointer-events:none;transition:transform .5s var(--spring-pop),width .5s var(--spring-pop),opacity .15s}
 .bnav-thumb{position:absolute;top:0;left:0;z-index:0;border-radius:12px;background:var(--acc-tint);pointer-events:none;transition:transform .45s var(--spring-pop),width .45s var(--spring-pop),height .3s var(--spring),opacity .15s}
 /* 5. Skeleton Handoff — «скелет» уходит, а настоящее содержимое проявляется снизу вверх, по очереди */
 @keyframes apHand{from{opacity:0;transform:translateY(8px);filter:blur(3px)}to{opacity:1;transform:none;filter:none}}
@@ -2218,14 +2233,23 @@ tbody.skel-hand>*{animation-name:apFade}
 @keyframes apProg{from{transform:scaleX(0)}to{transform:scaleX(.9)}}
 /* 7. Origin-Aware Menu — меню раскрывается из той точки, где кнопка (transform-origin ставит JS) */
 .dm-pop{transform-origin:var(--ox,0) var(--oy,0)}
+/* выпадающие списки (select), список «выбрать объект/товар», меню аккаунта — тоже растут из своего поля/кнопки */
+.sel-pop{transform-origin:var(--ox,50%) var(--oy,0);animation:apMenu .26s var(--spring-pop) backwards}
+.sel-pop.up{animation-name:apMenuU}
+.obj-pick-pop{transform-origin:50% 0;animation:apMenu .26s var(--spring-pop) backwards}
+.acc-drop{transform-origin:var(--ox,100%) 0;animation:apMenu .26s var(--spring-pop) backwards}
+.srail-acc .acc-drop{transform-origin:var(--ox,50%) 100%;animation-name:apMenuU}
+@keyframes apMenuU{from{opacity:0;transform:scale(.94) translateY(6px)}to{opacity:1;transform:none}}
 /* 8. Search Expand — поле поиска при фокусе плавно расширяется */
 .te.fine .inp:is([type=search],[placeholder^="Поиск"],[placeholder^="Найти"]){transition:max-width .5s var(--spring-pop),flex-basis .5s var(--spring-pop),background .18s,box-shadow .2s}
-.te.fine :not(.modal *):not(.mail-q)>.inp:is([type=search],[placeholder^="Поиск"],[placeholder^="Найти"])[style*="max-width"]:focus{max-width:min(440px,100%)!important}
-.te.fine :not(.modal *)>.inp:is([type=search],[placeholder^="Поиск"],[placeholder^="Найти"])[style*="flex"]:focus{flex-basis:440px!important}
+/* только узкие поля в строке над списком (Поставщики, Доставка, операции, журнал, история склада, Товары) — в формах и окнах поле и так во всю ширину */
+.te.fine .row:not(.modal *)>.inp:is([type=search],[placeholder^="Поиск"],[placeholder^="Найти"])[style*="max-width"]:focus{max-width:min(440px,100%)!important}
+.te.fine .row:not(.modal *)>.inp:is([type=search],[placeholder^="Поиск"],[placeholder^="Найти"])[style*="flex"]:focus{flex-basis:440px!important}
 .te.fine .obj-q,.te.fine .lr-q{transition:flex-basis .5s var(--spring-pop),max-width .5s var(--spring-pop)}
+.te.fine .lr-bar>.lr-q:focus-within{flex-basis:420px!important}
 /* Только в строке (.row): в колонке (.obj-find в «Объектах», окна) flex-basis = ВЫСОТА — поле вытягивалось на ~380px, лупа и статусы уезжали вниз */
 .te.fine .row > .obj-q:focus-within{flex-basis:380px!important}
-/* 9. Velocity Tilt — плавающее окно (Заметки, Чат, Калькулятор) при перетаскивании наклоняется по скорости (rotate — JS) */
+/* 9. Velocity Tilt — плавающее окно (Заметки, заметка, Калькулятор) при перетаскивании наклоняется по скорости (rotate — JS) */
 body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 60px rgba(0,0,0,.28)!important}
 .fw-tilt-back{transition:rotate .6s var(--spring-pop)!important}
 /* 10. Liquid Heart — кружок-пометка заполняется цветом, как жидкость, с «всплеском» */
@@ -2237,6 +2261,10 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
 .mark-dot::after{content:"";position:absolute;inset:-2px;border-radius:50%;border:2px solid var(--mk,transparent);opacity:0;pointer-events:none}
 .mark-dot.on.pop::after{animation:apBurst .55s ease-out}
 .mark-dot.on.pop{animation:apBeat .6s var(--spring-pop)}
+/* метка цветом в «Складе» (WhMarkPick): выбрали цвет — кружок заливается так же */
+.whm-btn.liq .whm-dot{position:relative;background:transparent!important;animation:apBeat .6s var(--spring-pop)}
+.whm-btn.liq .whm-dot::before{content:"";position:absolute;inset:-1px;border-radius:50%;background:var(--c);animation:apLiquid .55s var(--spring) both}
+.whm-btn.liq .whm-dot::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--c);opacity:0;animation:apBurst .55s ease-out}
 @keyframes apLiquid{0%{clip-path:circle(0% at 50% 110%)}45%{clip-path:ellipse(80% 38% at 40% 88%)}70%{clip-path:ellipse(90% 70% at 58% 70%)}100%{clip-path:circle(75% at 50% 50%)}}
 @keyframes apBurst{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(2.1)}}
 @keyframes apBeat{0%{transform:scale(1)}30%{transform:scale(1.28)}60%{transform:scale(.92)}100%{transform:scale(1)}}
@@ -2244,7 +2272,9 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
   .te input[type=checkbox],.te input[type=radio],.mark-dot{transition:none!important;animation:none!important;transform:none!important}
   .te input[type=checkbox]:active,.te input[type=radio]:active{transform:none!important}
   .btn.hold::before,.btn.hold.holding::before{transition:none!important}
-  .btn.hold.nudge,.skel-hand>*,.mark-dot::before,.mark-dot.on.pop::after,.mark-dot.on.pop,.btn.btn-prog::after{animation:none!important}
+  .btn.hold.nudge,.skel-hand>*,.mark-dot::before,.mark-dot.on.pop::after,.mark-dot.on.pop,.btn.btn-prog::after,.te .tg-pop,.ul-thumb,.sel-pop,.obj-pick-pop,.acc-drop,.hold-tip,
+  .whm-btn.liq .whm-dot,.whm-btn.liq .whm-dot::before,.whm-btn.liq .whm-dot::after{animation:none!important}
+  .ul-thumb{transition:none!important}
   .btn.btn-prog::after{transform:scaleX(.6)}
   .te.fine .btn.pri{translate:none!important}
   .bnav-thumb{transition:none!important}
@@ -2552,19 +2582,20 @@ function installTouchTrap() {
 const reducedMotion = () => { try { return window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
 function installMotion() {
   let raf = 0;
-  const place = (box, sel, cls) => {
+  // ul — тонкая полоса-подчёркивание (лента мастеров в «Объектах»), иначе плитка во весь пункт
+  const place = (box, sel, cls, ul = false) => {
     let th = box.querySelector(":scope > ." + cls);
     if (!th) { th = document.createElement("i"); th.className = cls; th.setAttribute("aria-hidden", "true"); box.insertBefore(th, box.firstChild); box.classList.add("has-thumb"); }
     const on = box.querySelector(sel);
     if (!on || !on.offsetWidth) { th.style.opacity = "0"; th.dataset.ready = ""; return; }
-    const tf = "translate(" + on.offsetLeft + "px," + on.offsetTop + "px)";
+    const tf = "translate(" + on.offsetLeft + "px," + (ul ? on.offsetTop + on.offsetHeight - 2 : on.offsetTop) + "px)";
     if (!th.dataset.ready) { th.style.transition = "none"; }
     // Tab Pill Glide: плитка переезжает к другому пункту — на ходу чуть растягивается и сплющивается (scale отдельно от transform)
     if (th.dataset.ready && th.dataset.tf && th.dataset.tf !== tf && !reducedMotion() && th.animate) {
-      try { th.animate([{ scale: "1 1" }, { scale: "1.08 .88", offset: .35 }, { scale: "1 1" }], { duration: 480, easing: "cubic-bezier(.32,.72,0,1)" }); } catch (e) {}
+      try { th.animate([{ scale: "1 1" }, { scale: ul ? "1.3 1" : "1.08 .88", offset: .35 }, { scale: "1 1" }], { duration: 480, easing: "cubic-bezier(.32,.72,0,1)" }); } catch (e) {}
     }
     th.dataset.tf = tf;
-    th.style.width = on.offsetWidth + "px"; th.style.height = on.offsetHeight + "px"; th.style.transform = tf; th.style.opacity = "1";
+    th.style.width = on.offsetWidth + "px"; th.style.height = (ul ? 2 : on.offsetHeight) + "px"; th.style.transform = tf; th.style.opacity = "1";
     if (!th.dataset.ready) { void th.offsetWidth; th.style.transition = ""; th.dataset.ready = "1"; }
   };
   const run = () => {
@@ -2572,6 +2603,7 @@ function installMotion() {
     document.querySelectorAll(".te .seg").forEach((b) => place(b, ":scope > button.on, :scope > .btn.on, :scope > button[aria-selected=\"true\"]", "seg-thumb"));
     document.querySelectorAll(".te.rail .srail").forEach((b) => place(b, ".srail-it.on", "srail-thumb"));
     document.querySelectorAll(".te .bnav").forEach((b) => place(b, ":scope > .bnav-it.on", "bnav-thumb"));
+    document.querySelectorAll(".te .obj-mscroll").forEach((b) => place(b, ":scope > .obj-m.on", "ul-thumb", true));
   };
   const kick = () => { if (!raf) raf = requestAnimationFrame(run); };
   // Origin-Aware Menu: меню «⋯» раскрывается из точки кнопки, которая его открыла (а не всегда из левого верхнего угла)
@@ -2609,12 +2641,63 @@ function installMotion() {
     t.addEventListener("animationend", () => t.classList.remove("sq-pop"), { once: true });
   };
   document.addEventListener("change", onChange, true);
+  // та же пружинка для кнопок-переключателей: фильтры, метки, «Архив» (aria-pressed); не для лент с плиткой/подчёркиванием
+  const squash = (el) => {
+    if (reducedMotion()) return;
+    el.classList.remove("tg-pop"); void el.offsetWidth; el.classList.add("tg-pop");
+    el.addEventListener("animationend", () => el.classList.remove("tg-pop"), { once: true });
+  };
+  // Hold to Confirm: .hold — щелчок мышью/пальцем не проходит, нужно держать data-hold-ms (0,8 с); дождались — сами
+  // щёлкаем кнопку (detail = 0, как с клавиатуры) и React выполняет её onClick. Клавиатура (Enter/пробел) — сразу.
+  let hold = null, tipEl = null, tipT = 0;
+  const holdMs = (b) => Math.max(300, +b.dataset.holdMs || 800);
+  const tip = (b, text) => {
+    clearTimeout(tipT); if (tipEl) tipEl.remove();
+    const r = b.getBoundingClientRect();
+    tipEl = document.createElement("div"); tipEl.className = "hold-tip"; tipEl.setAttribute("role", "status"); tipEl.textContent = text;
+    tipEl.style.left = Math.round(Math.min(window.innerWidth - 90, Math.max(90, r.left + r.width / 2))) + "px"; tipEl.style.top = Math.round(r.top - 8) + "px";
+    (b.closest(".te") || document.body).appendChild(tipEl);
+    const el = tipEl; tipT = setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 300); if (tipEl === el) tipEl = null; }, 1600);
+  };
+  const holdStop = (early) => {
+    if (!hold) return;
+    const { b, t } = hold; hold = null; clearTimeout(t);
+    b.classList.remove("holding");
+    if (early && b.isConnected) {
+      if (!reducedMotion()) { b.classList.remove("nudge"); void b.offsetWidth; b.classList.add("nudge"); b.addEventListener("animationend", () => b.classList.remove("nudge"), { once: true }); }
+      if (!b.closest(".cfm-box")) tip(b, "Удерживайте, чтобы подтвердить");
+    }
+  };
+  const onHoldDown = (e) => {
+    const b = e.target instanceof Element ? e.target.closest(".btn.hold") : null;
+    if (!b || b.disabled || e.button > 0) return;
+    e.preventDefault();
+    holdStop(false);
+    b.classList.add("holding"); b.style.setProperty("--hold-ms", holdMs(b) + "ms");
+    hold = { b, t: setTimeout(() => {
+      hold = null; b.classList.remove("holding"); b.classList.add("held");
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (er) {}
+      setTimeout(() => { b.classList.remove("held"); if (b.isConnected && !b.disabled) { b.dataset.held = "1"; b.click(); delete b.dataset.held; } }, 120);
+    }, holdMs(b)) };
+  };
+  const onHoldUp = () => { if (hold) holdStop(true); };
+  const onHoldClick = (e) => {
+    const b = e.target instanceof Element ? e.target.closest(".btn.hold") : null;
+    if (!b || e.detail === 0 || b.dataset.held) return; // клавиатура или наш щелчок после удержания — пропускаем
+    e.preventDefault(); e.stopImmediatePropagation();
+  };
+  const onCtx = (e) => { if (e.target instanceof Element && e.target.closest(".btn.hold")) e.preventDefault(); };
+  window.addEventListener("pointerdown", onHoldDown, true);
+  window.addEventListener("pointerup", onHoldUp, true);
+  window.addEventListener("pointercancel", onHoldUp, true);
+  window.addEventListener("click", onHoldClick, true);
+  window.addEventListener("contextmenu", onCtx, true);
   // Magnetic Button: главная кнопка (синяя) чуть тянется за курсором мыши, отпускаешь — пружиной на место
   let magEl = null;
   const magOff = () => { if (magEl) { magEl.classList.remove("mag"); magEl.style.removeProperty("--mx"); magEl.style.removeProperty("--my"); magEl = null; } };
   const onMove = (e) => {
     if (e.pointerType !== "mouse" || reducedMotion() || document.body.classList.contains("fw-busy")) { magOff(); return; }
-    const b = e.target instanceof Element ? e.target.closest(".te.fine .btn.pri:not(.xs):not(:disabled)") : null;
+    const b = e.target instanceof Element ? e.target.closest(".te.fine .btn.pri:not(.xs):not(:disabled):not(.lg-run-btn)") : null;
     if (b !== magEl) magOff();
     if (!b || b.closest("table")) return;
     magEl = b; b.classList.add("mag");
@@ -2624,25 +2707,34 @@ function installMotion() {
   };
   document.addEventListener("pointermove", onMove, { passive: true });
   document.addEventListener("pointerdown", magOff, true);
-  // Button to Progress: нажали кнопку — и пошёл запрос к базе: внутри кнопки бежит полоса, запрос закончился — дозаполняется
-  let progEl = null, progT = 0;
+  // Button to Progress: нажали кнопку — и пошёл запрос к базе (или кнопка сама «заняла» себя: «Сохраняю…», «Собираю…»):
+  // внутри кнопки бежит полоса; всё закончилось — дозаполняется и гаснет. Любая кнопка, кроме переключателей,
+  // вкладок, меню и мелких кнопок в строках таблиц (там строка сама исчезает/меняется).
+  let progEl = null, progT = 0, progPoll = 0;
   const progEnd = () => {
-    const b = progEl; progEl = null;
-    if (!b) return;
-    if (!b.isConnected) return;
+    const b = progEl; progEl = null; clearInterval(progPoll);
+    if (!b || !b.isConnected) return;
     b.classList.add("done");
     setTimeout(() => b.classList.remove("btn-prog", "done"), 650);
   };
-  const onBusy = (n) => { if (!n && progEl) progEnd(); };
+  // занята: идёт запрос к базе, или кнопка выключена и пишет «…» (так в программе пишут «Сохраняю…», «Удаляю…»)
+  let progAt = 0;
+  const progBusy = (b) => BUSY_N > 0 || (b.disabled && b.textContent.includes("…"));
+  const onBusy = (n) => { if (!n && progEl && !progEl.disabled) progEnd(); };
   BUSY_SUBS.add(onBusy);
   const onClick = (e) => {
-    const b = e.target instanceof Element ? e.target.closest(".te .btn:is(.pri,.dng,.prog-ok)") : null;
-    if (!b || b.classList.contains("hold") || b.closest(".seg, .dm, .cfm-box, table")) return;
+    const t = e.target instanceof Element ? e.target : null;
+    const tg = t && t.closest(".te :is(button[aria-pressed]:not(.obj-m):not(.mark-dot), .objf-debt, .objf-ci, .whm-f, .tbar-side, .perech-tg)");
+    if (tg) squash(tg);
+    const b = t && t.closest(".te .btn");
+    if (!b || b.tagName === "LABEL" || tg || b.closest(".seg, .dm, .dm-pop, table, .srail, .bnav, .tbar-side")) return;
     clearTimeout(progT);
     progT = setTimeout(() => {
-      if (!BUSY_N || !b.isConnected) return;
-      if (progEl && progEl !== b) progEl.classList.remove("btn-prog", "done");
-      progEl = b; b.classList.remove("done"); b.classList.add("btn-prog");
+      if (!b.isConnected || !progBusy(b)) return;
+      if (progEl && progEl !== b) { progEl.classList.remove("btn-prog", "done"); clearInterval(progPoll); }
+      progEl = b; progAt = Date.now(); b.classList.remove("done"); b.classList.add("btn-prog");
+      // кнопка, которая заняла себя (disabled) без запроса к базе (Excel, архив): ждём, пока снова станет доступной
+      progPoll = setInterval(() => { if (progEl !== b) return clearInterval(progPoll); if (!b.isConnected) { progEl = null; clearInterval(progPoll); } else if (!progBusy(b) || Date.now() - progAt > 30000) progEnd(); }, 150);
     }, 60);
   };
   document.addEventListener("click", onClick, true);
@@ -2651,7 +2743,10 @@ function installMotion() {
     mo.disconnect(); window.removeEventListener("resize", kick); if (raf) cancelAnimationFrame(raf);
     document.removeEventListener("change", onChange, true);
     document.removeEventListener("pointermove", onMove); document.removeEventListener("pointerdown", magOff, true);
-    document.removeEventListener("click", onClick, true); BUSY_SUBS.delete(onBusy); clearTimeout(progT);
+    document.removeEventListener("click", onClick, true); BUSY_SUBS.delete(onBusy); clearTimeout(progT); clearInterval(progPoll);
+    window.removeEventListener("pointerdown", onHoldDown, true); window.removeEventListener("pointerup", onHoldUp, true);
+    window.removeEventListener("pointercancel", onHoldUp, true); window.removeEventListener("click", onHoldClick, true);
+    window.removeEventListener("contextmenu", onCtx, true); holdStop(false); clearTimeout(tipT); if (tipEl) tipEl.remove();
   };
 }
 // переход «вглубь» и «назад» (карточка объекта): страница въезжает справа / уезжает вправо, как навигация в iOS.
@@ -4311,7 +4406,8 @@ function SelectPopupHost() {
     ...(up ? { bottom: vh - r.top + 4, maxHeight: Math.min(maxH, r.top - 8) } : { top: r.bottom + 4, maxHeight: Math.min(maxH, Math.max(160, below)) }) };
   let lastGroup = null;
   return (
-    <div ref={listRef} style={style} onMouseDown={(e) => e.preventDefault()}>
+    // Origin-Aware: список растёт из своего поля (по центру поля; вверх — если открылся над полем)
+    <div ref={listRef} className={"sel-pop" + (up ? " up" : "")} style={{ ...style, "--ox": Math.round(Math.max(0, Math.min(width, r.left + r.width / 2 - left))) + "px", "--oy": up ? "100%" : "0" }} onMouseDown={(e) => e.preventDefault()}>
       {(st.q || st.opts.length > 10) && <div className="xs mut" style={{ padding: "6px 11px", borderBottom: "1px solid var(--line)" }}>{st.q ? "Поиск: «" + st.q + "» · найдено " + list.length : "Начните печатать для поиска"}</div>}
       <div style={{ overflowY: "auto" }}>
         {list.map((o, i) => {
@@ -4337,40 +4433,9 @@ function SelectPopupHost() {
   );
 }
 // Hold to Confirm (декабрь 2026): удаление/сброс в окне-подтверждении — кнопку нужно подержать (0,8 с), пока полоса
-// не заполнится: случайный щелчок ничего не удалит. С клавиатуры (Enter / Y) — как раньше, сразу. hold: true — вручную.
+// не заполнится: случайный щелчок ничего не удалит. С клавиатуры (Enter / Y) — как раньше, сразу. hold: true / false — вручную.
+// Сама логика удержания — общая, для любой кнопки с классом .hold (installMotion).
 const holdNeeded = (c) => c.hold === true || (c.hold !== false && /удал|сброс/i.test(String(c.ok || "")));
-function HoldBtn({ label, onDone, btnRef, ms = 800 }) {
-  const [st, setSt] = useState(""); // "" | "holding" | "held"
-  const t = useRef(0);
-  useEffect(() => () => clearTimeout(t.current), []);
-  const start = (e) => {
-    if (e.button > 0) return;
-    e.preventDefault();
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) {}
-    setSt("holding");
-    clearTimeout(t.current);
-    t.current = setTimeout(() => { setSt("held"); try { if (navigator.vibrate) navigator.vibrate(12); } catch (er) {} setTimeout(onDone, 120); }, ms);
-  };
-  // отпустили раньше времени — полоса уезжает назад, кнопка «качает головой»
-  const stop = (e) => {
-    if (st !== "holding") return;
-    clearTimeout(t.current); setSt("");
-    const el = e && e.currentTarget;
-    if (el && el.classList && !reducedMotion()) { el.classList.remove("nudge"); void el.offsetWidth; el.classList.add("nudge"); }
-  };
-  return (
-    <>
-      <button ref={btnRef} type="button" className={"btn dng hold" + (st ? " " + st : "")} style={{ "--hold-ms": ms + "ms" }}
-        onPointerDown={start} onPointerUp={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}
-        onAnimationEnd={(e) => e.currentTarget.classList.remove("nudge")}
-        // щелчок мышью/пальцем без удержания не удаляет; нажатие с клавиатуры (detail = 0) — сразу
-        onClick={(e) => { if (e.detail === 0) onDone(); }}>
-        {label}
-      </button>
-      <div className={"cfm-hold-tip" + (st === "holding" ? " on" : "")}>{st === "holding" ? "Держите…" : "Удерживайте «" + label + "», чтобы подтвердить"}</div>
-    </>
-  );
-}
 function ConfirmHost() {
   const [c, setC] = useState(null);
   const kRef = useRef(null);
@@ -4414,9 +4479,8 @@ function ConfirmHost() {
         ) : (
           <div className="cfm-b">
             <button ref={noRef} className="btn" onClick={() => done(false)}>{c.cancel || "Нет, исправить"}</button>
-            {holdNeeded(c)
-              ? <HoldBtn btnRef={okRef} label={c.ok} onDone={() => done(true)} />
-              : <button ref={okRef} className="btn dng" onClick={() => done(true)}>{c.ok || "Да, сохранить"}</button>}
+            <button ref={okRef} className={"btn dng" + (holdNeeded(c) ? " hold" : "")} onClick={() => done(true)}>{c.ok || "Да, сохранить"}</button>
+            {holdNeeded(c) && <div className="cfm-hold-tip"><span className="h-off">Удерживайте «{c.ok}», чтобы подтвердить</span><span className="h-on">Держите…</span></div>}
           </div>
         )}
       </div>
@@ -5215,7 +5279,7 @@ function ProductsTab({ data, reload, toast, pmode = false, setPmode = null, allP
           <p className="sm mut" style={{ marginBottom: 16 }}>Вернуть можно в «Журнале» (↩ Восстановить). Позиции, уже добавленные в объекты, в объектах останутся. Если товар может понадобиться позже — лучше перевести его в «архив» через редактирование.</p>
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <button className="btn" onClick={() => setConfirmDel(false)}>Отмена</button>
-            <button className="btn" style={{ background: "var(--bad)", borderColor: "var(--bad)", color: "#fff" }} disabled={deleting} onClick={doDelete}>{deleting ? "Удаляю…" : "Удалить " + sel.length}</button>
+            <button className="btn hold" style={{ background: "var(--bad)", borderColor: "var(--bad)", color: "#fff" }} disabled={deleting} onClick={doDelete}>{deleting ? "Удаляю…" : "Удалить " + sel.length}</button>
           </div>
         </Modal>
       )}
@@ -6175,7 +6239,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
             <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
               <button className="btn" disabled={delBusy} onClick={() => { setDel(null); setDelErr(""); }}>Отмена</button>
               {del.status !== "inactive" && <button className="btn" disabled={delBusy} onClick={() => deactivate(del)}>Сделать неактивным</button>}
-              <button className="btn" disabled={delBusy} style={{ background: "var(--bad)", borderColor: "var(--bad)", color: "#fff" }} onClick={() => doDelete(del)}>{delBusy ? "Удаляю…" : "Удалить"}</button>
+              <button className="btn hold" disabled={delBusy} style={{ background: "var(--bad)", borderColor: "var(--bad)", color: "#fff" }} onClick={() => doDelete(del)}>{delBusy ? "Удаляю…" : "Удалить"}</button>
             </div>
           </Modal>
         );
@@ -6256,7 +6320,7 @@ function SupplierPayModal({ s, objects, ops, whMoves, onClose, onSave, onEditPay
                   voidAsk === o.id ? (
                     <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                       <span className="xs" style={{ color: "var(--bad)" }}>Удалить?</span>
-                      <button className="btn xs dng" onClick={async () => { if (await onVoidPay(o)) setVoidAsk(null); }}>Да</button>
+                      <button className="btn xs dng hold" onClick={async () => { if (await onVoidPay(o)) setVoidAsk(null); }}>Да</button>
                       <button className="btn xs" onClick={() => setVoidAsk(null)}>Нет</button>
                     </div>
                   ) : (
@@ -6456,7 +6520,7 @@ function UstaListsTab({ data, toast, userName, canDel, onCount, goRequest }) {
           <p className="sm mut">Список мастера {askDel.usta_name} будет удалён без возможности восстановления.</p>
           <div className="row" style={{ justifyContent: "flex-end", marginTop: 16, gap: 8 }}>
             <button className="btn" onClick={() => setAskDel(null)}>Отмена</button>
-            <button className="btn dng" onClick={() => del(askDel)}>Удалить</button>
+            <button className="btn dng hold" onClick={() => del(askDel)}>Удалить</button>
           </div>
         </Modal>
       )}
@@ -8528,7 +8592,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
           <p className="sm mut" style={{ marginBottom: 14 }}>Будут удалены все материалы, финансовые операции ({opsCount[delObj.id] || 0}) и заявки этого объекта. Вернуть можно в «Журнале» (↩ Восстановить). Если объект завершён — не удаляйте его, история пригодится. Если сделка не состоялась — поставьте статус «Черновик»: такой объект ни на что не влияет.</p>
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <button className="btn" disabled={delBusy} onClick={() => setDelObj(null)}>Отмена</button>
-            <button className="btn" disabled={delBusy} style={{ background: "var(--bad)", borderColor: "var(--bad)", color: "#fff" }} onClick={async () => { if (await removeObject(delObj)) setDelObj(null); }}>{delBusy ? "Удаляю…" : "Удалить"}</button>
+            <button className="btn hold" disabled={delBusy} style={{ background: "var(--bad)", borderColor: "var(--bad)", color: "#fff" }} onClick={async () => { if (await removeObject(delObj)) setDelObj(null); }}>{delBusy ? "Удаляю…" : "Удалить"}</button>
           </div>
         </Modal>
       ); })()}
@@ -9527,7 +9591,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
                       {fin && (delAsk === o.id ? (
                         <>
                           <span className="xs" style={{ color: "var(--bad)", textDecoration: "none" }}>Удалить?</span>
-                          <button className="btn xs dng" onClick={() => deleteOp(o)}>Да</button>
+                          <button className="btn xs dng hold" onClick={() => deleteOp(o)}>Да</button>
                           <button className="btn xs" onClick={() => setDelAsk(null)}>Нет</button>
                         </>
                       ) : <button className="btn xs dng" onClick={() => setDelAsk(o.id)}>удалить</button>)}
@@ -9605,7 +9669,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
                   {fin && (delAsk === o.id ? (
                     <>
                       <span className="xs" style={{ color: "var(--bad)", textDecoration: "none" }}>Удалить?</span>
-                      <button className="btn xs dng" onClick={() => deleteOp(o)}>Да</button>
+                      <button className="btn xs dng hold" onClick={() => deleteOp(o)}>Да</button>
                       <button className="btn xs" onClick={() => setDelAsk(null)}>Нет</button>
                     </>
                   ) : <button className="btn xs dng" onClick={() => setDelAsk(o.id)}>удалить</button>)}
@@ -9623,7 +9687,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
           <p className="sm mut" style={{ marginTop: 6 }}>Долг клиента и долг поставщикам пересчитаются. {isLive(obj) && delBatch.items.some((i) => i.from_warehouse && !i.wh_pending) ? "Это действие нельзя отменить." : "Вернуть можно в «Журнале» (↩ Восстановить)."}</p>
           <div className="row" style={{ justifyContent: "flex-end", marginTop: 16, gap: 8 }}>
             <button className="btn" onClick={() => setDelBatch(null)}>Отмена</button>
-            <button className="btn dng" onClick={async () => { const b = delBatch; setDelBatch(null); await deleteBatch(b); }}>Удалить поставку</button>
+            <button className="btn dng hold" onClick={async () => { const b = delBatch; setDelBatch(null); await deleteBatch(b); }}>Удалить поставку</button>
           </div>
         </Modal>
       )}
@@ -9632,7 +9696,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
           <p className="sm mut">Позиция будет удалена из объекта. Вернуть можно в «Журнале» (↩ Восстановить).</p>
           <div className="row" style={{ justifyContent: "flex-end", marginTop: 16, gap: 8 }}>
             <button className="btn" onClick={() => setDelItemId(null)}>Отмена</button>
-            <button className="btn dng" onClick={async () => { const id = delItemId; setDelItemId(null); await delItem(id); }}>Удалить</button>
+            <button className="btn dng hold" onClick={async () => { const id = delItemId; setDelItemId(null); await delItem(id); }}>Удалить</button>
           </div>
         </Modal>
       )}
@@ -11126,7 +11190,7 @@ function MasterDetail({ m, data, reload, toast, back, openObject, edit, setEdit,
                   {delOp !== o.id && !o.voided && <button className="btn xs" onClick={() => setEditOp(o)}>изм.</button>}
                   {canDel && (delOp === o.id ? (<>
                     <span className="xs" style={{ color: "var(--bad)", textDecoration: "none" }}>Удалить?</span>
-                    <button className="btn xs dng" onClick={() => removeOp(o)}>Да</button>
+                    <button className="btn xs dng hold" onClick={() => removeOp(o)}>Да</button>
                     <button className="btn xs" onClick={() => setDelOp(null)}>Нет</button>
                   </>) : <button className="btn xs dng" onClick={() => setDelOp(o.id)}>удалить</button>)}
                 </div></td>
@@ -11567,7 +11631,7 @@ function DeliveryTab({ data, reload, toast, openId, setOpenId }) {
 const WH_MARKS = [{ id: "r", c: "var(--bad)", l: "Красный" }, { id: "y", c: "var(--warn)", l: "Жёлтый" }, { id: "g", c: "var(--ok)", l: "Зелёный" }, { id: "b", c: "var(--acc)", l: "Синий" }];
 const whMarkOf = (id) => WH_MARKS.find((m) => m.id === id) || null;
 function WhMarkDot({ c, size = 12 }) {
-  return <span className="whm-dot" style={{ width: size, height: size, background: c || "transparent", borderColor: c || "var(--line)" }} />;
+  return <span className="whm-dot" style={{ width: size, height: size, background: c || "transparent", borderColor: c || "var(--line)", "--c": c || "transparent" }} />;
 }
 function WhMarkPick({ value, onPick, readOnly = false }) {
   const [open, setOpen] = useState(null);
@@ -11587,11 +11651,14 @@ function WhMarkPick({ value, onPick, readOnly = false }) {
     else if (e.key === "ArrowDown") { e.preventDefault(); (its[i + 1] || its[0]).focus(); }
     else if (e.key === "ArrowUp") { e.preventDefault(); (its[i - 1] || its[its.length - 1]).focus(); }
   };
-  const pick = (id) => { setOpen(null); if (id !== (value || "")) onPick(id); };
+  // Liquid: выбрали цвет — когда метка сохранится и придёт новое значение, кружок «заливается» (только после своего выбора)
+  const picked = useRef(false), [liq, setLiq] = useState(false);
+  useEffect(() => { if (picked.current && value) { picked.current = false; setLiq(true); const t = setTimeout(() => setLiq(false), 700); return () => clearTimeout(t); } }, [value]);
+  const pick = (id) => { setOpen(null); if (id !== (value || "")) { picked.current = !!id && !reducedMotion(); onPick(id); } };
   if (readOnly) return cur ? <span className="whm" title={"Метка: " + cur.l}><WhMarkDot c={cur.c} /></span> : null;
   return (
     <span ref={ref} className="whm" onClick={(e) => e.stopPropagation()}>
-      <button type="button" className={"whm-btn" + (cur ? " on" : "")} aria-haspopup="menu" aria-expanded={!!open} title={cur ? "Метка: " + cur.l + " — изменить" : "Отметить цветом"}
+      <button type="button" className={"whm-btn" + (cur ? " on" : "") + (liq ? " liq" : "")} aria-haspopup="menu" aria-expanded={!!open} title={cur ? "Метка: " + cur.l + " — изменить" : "Отметить цветом"}
         onClick={() => { if (open) { setOpen(null); return; } const r = ref.current.getBoundingClientRect(); setOpen({ top: r.bottom + 6, left: Math.max(8, r.left - 6) }); }}>
         <WhMarkDot c={cur && cur.c} />
       </button>
@@ -12454,7 +12521,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
           <p className="sm mut">«{delRow.name}» ({delRow.qty} {delRow.unit}) будет полностью удалено со склада. Вернуть можно в «Журнале» (↩ Восстановить).</p>
           <div className="row" style={{ justifyContent: "flex-end", marginTop: 16, gap: 8 }}>
             <button className="btn" onClick={() => setDelRow(null)}>Отмена</button>
-            <button className="btn dng" onClick={confirmDelRow}>Удалить</button>
+            <button className="btn dng hold" onClick={confirmDelRow}>Удалить</button>
           </div>
         </Modal>
       )}
@@ -12466,7 +12533,7 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
         <p className="sm mut" style={{ marginTop: 10 }}>Позиции полностью уберутся со склада. Вернуть можно в «Журнале» (↩ Восстановить). Если товар отдали поставщику — лучше «Вернуть поставщику», тогда уменьшится долг.</p>
         <div className="row" style={{ justifyContent: "flex-end", marginTop: 14, gap: 8 }}>
           <button className="btn" onClick={() => setDelSel(null)}>Отмена</button>
-          <button className="btn dng" onClick={confirmDelSel}>Удалить {delSel.length} поз.</button>
+          <button className="btn dng hold" onClick={confirmDelSel}>Удалить {delSel.length} поз.</button>
         </div>
       </Modal>}
       {retXl && <WhRetXlsModal ops={data.finance_ops} suppliers={suppliers} onClose={() => setRetXl(false)} toast={toast} />}
@@ -13849,7 +13916,7 @@ function FinanceTab({ data, reload, toast, boss = false }) {
                   <td className="xs mut">{o.user}</td>
                   <td><div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>{delExp === o.id ? (<>
                     <span className="xs" style={{ color: "var(--bad)" }}>Удалить?</span>
-                    <button className="btn xs dng" onClick={async () => { const r = await db.from("finance_ops").delete().eq("id", o.id); if (r.error) return; await logDeleted("Удалён приход", "company:" + (o.category || ""), fmt(o.amount) + " от " + dt(o.op_date || o.created_at) + (o.note ? " · " + o.note : ""), { label: "приход " + fmt(o.amount) + (o.category ? " (" + o.category + ")" : ""), rows: { finance_ops: [o] } }); setDelExp(null); await reload(); toast("Приход удалён"); }}>Да</button>
+                    <button className="btn xs dng hold" onClick={async () => { const r = await db.from("finance_ops").delete().eq("id", o.id); if (r.error) return; await logDeleted("Удалён приход", "company:" + (o.category || ""), fmt(o.amount) + " от " + dt(o.op_date || o.created_at) + (o.note ? " · " + o.note : ""), { label: "приход " + fmt(o.amount) + (o.category ? " (" + o.category + ")" : ""), rows: { finance_ops: [o] } }); setDelExp(null); await reload(); toast("Приход удалён"); }}>Да</button>
                     <button className="btn xs" onClick={() => setDelExp(null)}>Нет</button>
                   </>) : <button className="btn xs dng" onClick={() => setDelExp(o.id)}>удалить</button>}</div></td>
                 </tr>
@@ -13881,7 +13948,7 @@ function FinanceTab({ data, reload, toast, boss = false }) {
                 <td className="xs mut">{o.user}</td>
                 <td><div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>{delExp === o.id ? (<>
                   <span className="xs" style={{ color: "var(--bad)" }}>Удалить?</span>
-                  <button className="btn xs dng" onClick={async () => { const r = await db.from("finance_ops").delete().eq("id", o.id); if (r.error) return; await logDeleted("Удалён расход", "company:" + (o.category || ""), fmt(o.amount) + " от " + dt(o.op_date || o.created_at) + (o.note ? " · " + o.note : ""), { label: "расход " + fmt(o.amount) + (o.category ? " (" + o.category + ")" : ""), rows: { finance_ops: [o] } }); setDelExp(null); await reload(); toast("Расход удалён"); }}>Да</button>
+                  <button className="btn xs dng hold" onClick={async () => { const r = await db.from("finance_ops").delete().eq("id", o.id); if (r.error) return; await logDeleted("Удалён расход", "company:" + (o.category || ""), fmt(o.amount) + " от " + dt(o.op_date || o.created_at) + (o.note ? " · " + o.note : ""), { label: "расход " + fmt(o.amount) + (o.category ? " (" + o.category + ")" : ""), rows: { finance_ops: [o] } }); setDelExp(null); await reload(); toast("Расход удалён"); }}>Да</button>
                   <button className="btn xs" onClick={() => setDelExp(null)}>Нет</button>
                 </>) : <button className="btn xs dng" onClick={() => setDelExp(o.id)}>удалить</button>}</div></td>
               </tr>
@@ -13919,7 +13986,7 @@ function FinanceTab({ data, reload, toast, boss = false }) {
                       <td>{staffEdit && staffUser(r.name) && (delEmp === r.name ? (
                         <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                           <span className="xs" style={{ color: "var(--bad)" }}>Убрать из списка?</span>
-                          <button className="btn xs dng" onClick={async () => { const r2 = await db.from("users").delete().eq("id", staffUser(r.name).id); if (r2.error) return; await logAction("Удалён сотрудник", "staff:" + r.name, ""); setDelEmp(null); await reload(["users"]); toast("Сотрудник убран из списка (выплаты сохранены)"); }}>Да</button>
+                          <button className="btn xs dng hold" onClick={async () => { const r2 = await db.from("users").delete().eq("id", staffUser(r.name).id); if (r2.error) return; await logAction("Удалён сотрудник", "staff:" + r.name, ""); setDelEmp(null); await reload(["users"]); toast("Сотрудник убран из списка (выплаты сохранены)"); }}>Да</button>
                           <button className="btn xs" onClick={() => setDelEmp(null)}>Нет</button>
                         </div>
                       ) : <button className="btn xs dng" title="Убрать из списка выбора" onClick={() => setDelEmp(r.name)}>✕</button>)}</td>
@@ -15249,7 +15316,7 @@ function AdminTab({ data, reload, toast, currentUser, isBoss = true, seen = {}, 
           <p style={{ marginBottom: 14 }}>Удалить аккаунт <b style={{ color: "var(--bad)" }}>{del.username}</b> ({del.name})?</p>
           <div className="row" style={{ justifyContent: "flex-end" }}>
             <button className="btn" onClick={() => setDel(null)}>Отмена</button>
-            <button className="btn" style={{ background: "var(--bad)", borderColor: "var(--bad)", color: "#fff" }} onClick={async () => {
+            <button className="btn hold" style={{ background: "var(--bad)", borderColor: "var(--bad)", color: "#fff" }} onClick={async () => {
               const r = await db.from("users").delete().eq("id", del.id);
               if (r.error) return;
               await logAction("Удалён аккаунт", "user:" + del.username, del.name || "");
@@ -17981,7 +18048,7 @@ function WipeModal({ data, reload, onClose, onDone }) {
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 16, gap: 8 }}>
         {step && <span className="sm mut" style={{ marginRight: "auto" }}><span className="spin" /> {step}</span>}
         <button className="btn" disabled={busy} onClick={onClose}>Отмена</button>
-        <button className="btn dng" disabled={!ok || busy} onClick={run}>{busy ? "Очищаю…" : "Очистить базу"}</button>
+        <button className="btn dng hold" data-hold-ms="1500" disabled={!ok || busy} onClick={run}>{busy ? "Очищаю…" : "Очистить базу"}</button>
       </div>
     </Modal>
   );
