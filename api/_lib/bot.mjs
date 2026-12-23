@@ -1385,7 +1385,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       if (!chat) { miss.push((sn.get(sid) || "?") + " (нет группы)"); continue; }
       const t = ["🛒 <b>Заказ · Thermo Engineering</b>", "№" + esc(ordRef(o, no)) + " · " + dt(tzDate(now())), "",
         ...its.map((i, n) => (n + 1) + ". " + esc(i.name) + (i.size && !String(i.name).includes(i.size) ? " " + esc(i.size) : "") + " — <b>" + C.fmt(Number(i.qty) || 0) + " " + esc(i.unit || "шт") + "</b>" + (code.get(i.product_id) ? " <i>(код " + esc(code.get(i.product_id)) + ")</i>" : "")),
-        "", "Ответьте на это сообщение («Ответить»), накладную пришлите в эту группу. Спасибо!"].join("\n");
+      ].join("\n");
       const lines = { obj: o.id, name: o.name || "", batch: Number(no), sup: sid, supName: sn.get(sid) || "", chat: String(chat), msg: null, items: its.map((i) => ({ id: i.id, product_id: i.product_id || null, name: i.name, qty: Number(i.qty) || 0, unit: i.unit || "шт" })), at: now().toISOString(), by: me.name, byTg: String(me.tg) };
       let row = null;
       try {
@@ -1398,7 +1398,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
           rows: its.map((i) => ({ name: i.name + (i.size && !String(i.name).includes(i.size) ? " " + i.size : ""), brand: brandOf(i), qty: Number(i.qty) || 0, unit: i.unit || "шт" })),
         }) : null;
         let r = null;
-        if (png) { try { r = await upload("sendPhoto", { chat_id: chat, parse_mode: "HTML", caption: "🛒 <b>Заказ · Thermo Engineering</b> №" + esc(ordRef(o, no)) + "\nОтветьте на это сообщение («Ответить»), накладную пришлите в эту группу. Спасибо!" }, { field: "photo", name: "zakaz.png", bytes: png, mime: "image/png" }); } catch (e) { console.error("ord photo:", e && e.message); } }
+        if (png) { try { r = await upload("sendPhoto", { chat_id: chat, parse_mode: "HTML", caption: "🛒 <b>Заказ · Thermo Engineering</b> №" + esc(ordRef(o, no)) }, { field: "photo", name: "zakaz.png", bytes: png, mime: "image/png" }); } catch (e) { console.error("ord photo:", e && e.message); } }
         if (!r) r = await send(chat, cut(t, 4000));
         if (row) await db.update("requests", "id=eq." + row.id, { lines: { ...lines, msg: r && r.message_id } });
         await grpSelf(chat, r && r.message_id, t, "text", "");
