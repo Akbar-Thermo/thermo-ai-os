@@ -1053,19 +1053,20 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     }
     return rows.length;
   }
-  // каждый день в 17:00 — одна сводка «накладные без объекта» выбирающим, с кнопками (вместо десятков отдельных карточек)
+  // каждый день в 17:00 — одна сводка «накладные за сегодня без объекта» выбирающим, с кнопками (вместо десятков отдельных карточек).
+  // Только накладные этого дня (по Ташкенту) — просьба руководителя 23.12.2026.
   async function zkDigest() {
     const day = tzDate(now()), hm = tzTime(now());
     if (dowOf(day) === 0 || !isDue(hm, "17:00") || !(await markOnce("zk:digest:" + day))) return;
-    const since = new Date(now().getTime() - 14 * 864e5).toISOString();
-    const rows = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&order=created_at.desc&limit=300&select=id,created_at,lines"))
+    const since = new Date(day + "T00:00:00+05:00").toISOString();
+    const rows = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&order=created_at.asc&limit=300&select=id,created_at,lines"))
       .filter((r) => r.lines && zkWaiting(r.lines) && (!r.lines.noobj || r.lines.auto) && Array.isArray(r.lines.pm) && r.lines.pm.length);
     if (!rows.length) return;
     const tot = (L) => (L.items || []).reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.price) || 0), 0) || Number(L.total) || 0;
-    const line = (r) => dt(tzDate(new Date(r.created_at))).slice(0, 5) + " · " + (r.lines.supName || "?") + (tot(r.lines) ? " · " + (r.lines.cur === "uzs" ? sum(tot(r.lines)) : usd(tot(r.lines))) : "") + (r.lines.auto ? " · в расходах без объекта" : "") + (r.lines.guess >= 0 ? " · ✅ есть догадка" : "");
+    const line = (r) => tzTime(new Date(r.created_at)) + " · " + (r.lines.supName || "?") + (tot(r.lines) ? " · " + (r.lines.cur === "uzs" ? sum(tot(r.lines)) : usd(tot(r.lines))) : "") + (r.lines.auto ? " · в расходах без объекта" : "") + (r.lines.guess >= 0 ? " · ✅ есть догадка" : "");
     const to = [...new Set(rows.flatMap((r) => r.lines.pm.map((p) => String(p.tg))))];
-    const text = "🧾 <b>Накладные без объекта: " + rows.length + "</b>\nНажмите — пришлю карточку, выберите объект:\n\n" + rows.slice(0, 15).map((r) => "• " + esc(line(r))).join("\n") + (rows.length > 15 ? "\n… ещё " + (rows.length - 15) : "");
-    const kb = { inline_keyboard: rows.slice(0, 10).map((r) => [{ text: cut(line(r), 60), callback_data: "zq:" + r.id }]) };
+    const text = "🧾 <b>Накладные за сегодня (" + dt(day) + ") — не внесены в объект: " + rows.length + "</b>\nНажмите — пришлю карточку, выберите объект:\n\n" + rows.slice(0, 40).map((r, k) => (k + 1) + ". " + esc(line(r))).join("\n") + (rows.length > 40 ? "\n… ещё " + (rows.length - 40) : "");
+    const kb = { inline_keyboard: rows.slice(0, 30).map((r, k) => [{ text: cut((k + 1) + ". " + line(r), 60), callback_data: "zq:" + r.id }]) };
     for (const t of to) { try { await send(t, text, { reply_markup: kb }); } catch (e) {} }
   }
   // «zq»: прислать карточку накладной ещё раз (из сводки)
