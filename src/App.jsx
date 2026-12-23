@@ -214,6 +214,7 @@ const accRemove = (id) => accSave(accList().filter((x) => x.id !== id));
 const accDropToken = (tok) => { if (tok) accSave(accList().filter((x) => x.token !== tok)); };
 // переключиться: кладём вход выбранного аккаунта и перезапускаем страницу (данные прошлого аккаунта не остаются в памяти)
 const accSwitchTo = (a) => {
+  placeClear();
   try {
     if (a.token) { localStorage.setItem("te:token", a.token); localStorage.removeItem("te:session"); }
     else { localStorage.setItem("te:session", a.id); localStorage.removeItem("te:token"); }
@@ -2534,6 +2535,30 @@ const cleanUuids = (obj) => {
   return out;
 };
 let CURRENT_USER = null;
+/* «Где остановился»: после обновления страницы (новая версия программы, F5) человек остаётся там, где был — раздел, открытая карточка,
+   фильтры, прокрутка. Хранится в sessionStorage и читается только при ПЕРЕЗАГРУЗКЕ страницы; новый вход / новое окно — с «Дашборда». */
+const PLACE_KEY = "te:place";
+let PLACE0 = (() => { // место до перезагрузки (одноразовое)
+  try {
+    const nav = performance.getEntriesByType("navigation")[0];
+    if (!((nav && nav.type === "reload") || document.wasDiscarded)) { sessionStorage.removeItem(PLACE_KEY); return null; }
+    return JSON.parse(sessionStorage.getItem(PLACE_KEY) || "null");
+  } catch (e) { return null; }
+})();
+let PLACE = { sub: {} }; // место сейчас
+const placeSave = (patch) => { if (!CURRENT_USER) return; PLACE = { ...PLACE, ...patch, uid: CURRENT_USER.id }; try { sessionStorage.setItem(PLACE_KEY, JSON.stringify(PLACE)); } catch (e) {} };
+const placeClear = () => { PLACE0 = null; PLACE = { sub: {} }; try { sessionStorage.removeItem(PLACE_KEY); } catch (e) {} };
+// useState, который переживает перезагрузку страницы. Ушли из раздела — забывается, как и раньше
+function usePlace(key, init) {
+  const [v, setV] = useState(() => {
+    const p = PLACE0;
+    if (p && p.sub && CURRENT_USER && p.uid === CURRENT_USER.id && key in p.sub) { const x = p.sub[key]; delete p.sub[key]; return x; }
+    return typeof init === "function" ? init() : init;
+  });
+  useEffect(() => { placeSave({ sub: { ...PLACE.sub, [key]: v } }); }, [key, v]);
+  useEffect(() => () => { const sub = { ...PLACE.sub }; delete sub[key]; placeSave({ sub }); }, [key]);
+  return [v, setV];
+}
 /* ---- «↩ Отменить» в Журнале.
    db.js сообщает о каждом изменении в базе (до / после). Изменения за последние секунды перед записью в журнал
    сохраняются рядом с ней скрытой записью te_undo: для полей — было/стало, для позиций объекта — только изменённые
@@ -5223,12 +5248,12 @@ const ProductRow = memo(function ProductRow({ p, checked, sup, onToggle, onEdit,
 function ProductsTab({ data, reload, toast, pmode = false, setPmode = null, allProducts = null }) {
   const { products, suppliers } = data;
   const narrow = useNarrow(900); // телефон и планшет стоя: колонки код/бренд/поставщик — строкой под названием
-  const [q, setQ] = useState("");
+  const [q, setQ] = usePlace("prod.q", "");
   // ссылка на товар из чата — найти его в списке
   useEffect(() => { const h = (e) => { const p = (data.products || []).find((x) => x.id === (e.detail && e.detail.id)); setQ((p && p.name) || (e.detail && e.detail.name) || ""); }; window.addEventListener("te-prod-find", h); return () => window.removeEventListener("te-prod-find", h); }, [data.products]);
-  const [sfs, setSfs] = useState([]); // поставщики (можно несколько) и бренды внутри них — как в поиске товара
-  const [sbr, setSbr] = useState({});
-  const [brandF, setBrandF] = useState("");
+  const [sfs, setSfs] = usePlace("prod.sfs", []); // поставщики (можно несколько) и бренды внутри них — как в поиске товара
+  const [sbr, setSbr] = usePlace("prod.sbr", {});
+  const [brandF, setBrandF] = usePlace("prod.brandF", "");
   const [edit, setEdit] = useState(null);
   const [imp, setImp] = useState(false);
   const [fromObj, setFromObj] = useState(false);
@@ -6194,10 +6219,10 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
   const [delErr, setDelErr] = useState("");
   const [delBusy, setDelBusy] = useState(false);
   const [pay, setPay] = useState(null);
-  const [openId, setOpenId] = useState(null); // страница поставщика (как у объекта): оплата и акт-сверка — внутри
+  const [openId, setOpenId] = usePlace("sup.openId", null); // страница поставщика (как у объекта): оплата и акт-сверка — внутри
   const [supMarks, toggleSupMark, clearSupMarks] = useSupMarks();
-  const [q, setQ] = useState("");
-  const [bF, setBF] = useState(""); // фильтр по расчётам: debt — мы должны · zero — долга нет · over — мы переплатили
+  const [q, setQ] = usePlace("sup.q", "");
+  const [bF, setBF] = usePlace("sup.bF", ""); // фильтр по расчётам: debt — мы должны · zero — долга нет · over — мы переплатили
   const prodCnt = useMemo(() => { const m = {}; products.forEach((p) => { if (p.supplier_id) m[p.supplier_id] = (m[p.supplier_id] || 0) + 1; }); return m; }, [products]);
   const rows = useMemo(() => suppliers.map((s) => ({ s, st: supplierStats(s, objects, finance_ops, wh_moves), di: supplierDebtInfo(s, objects, finance_ops, wh_moves) }))
     .sort((a, b) => ((a.s.status === "inactive") - (b.s.status === "inactive")) || String(a.s.name || "").localeCompare(String(b.s.name || ""), "ru")),
@@ -6560,7 +6585,7 @@ function ustaToRequest(x, masters) {
 function UstaListsTab({ data, toast, userName, canDel, onCount, goRequest }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState("");
-  const [flt, setFlt] = useState("new");
+  const [flt, setFlt] = usePlace("usta.flt", "new");
   const [open, setOpen] = useState(null);
   const [askDel, setAskDel] = useState(null);
   const masters = data.masters || [];
@@ -8524,7 +8549,7 @@ function PerechPanel({ obj, data, reload, toast, onPay }) {
 function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = true, perech = true, pmode = false, setPmode = null, debtsXl = false, archive = false }) {
   const [objMarks, toggleObjMark, clearObjMarks] = useObjMarks();
   const { finance_ops, suppliers } = data;
-  const [sF, setSF] = useState("");
+  const [sF, setSF] = usePlace((archive ? "arc." : "obj.") + "sF", "");
   // «Закрыто» в фильтре статусов «Объектов» (просьба руководителя, декабрь 2026) — показывает закрытые (архивные) объекты прямо здесь
   const closedMode = !archive && sF === "closed";
   const objects = useMemo(() => (data.objects || []).filter((o) => isPerech(o) === pmode && isArchived(o) === (archive || closedMode)), [data.objects, pmode, archive, closedMode]);
@@ -8533,7 +8558,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   const [delObj, setDelObj] = useState(null);
   const [delBusy, setDelBusy] = useState(false);
   const [editO, setEditO] = useState(null);
-  const [q, setQ] = useState("");
+  const [q, setQ] = usePlace((archive ? "arc." : "obj.") + "q", "");
   const obj = (data.objects || []).find((o) => o.id === openId); // открыть можно любой объект (ссылка с дашборда и т.п.)
   const opsCount = useMemo(() => { const m = {}; finance_ops.forEach((x) => { if (x.object_id) m[x.object_id] = (m[x.object_id] || 0) + 1; }); return m; }, [finance_ops]);
   // объект с оплатами/возвратами удаляет только руководитель; менеджер может удалить только «пустой» (ошибочный) объект
@@ -8559,12 +8584,14 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   // фильтр по статусу (вместо прежнего вида «По статусам»)
   const [sort, setSort] = useState(() => { try { const x = JSON.parse(localStorage.getItem("te:objsort") || "null"); return x && x.k ? x : { k: "upd", d: -1 }; } catch (e) { return { k: "upd", d: -1 }; } });
   const sortBy = (k, force) => { const n = force ? { k, d: force } : sort.k === k ? { k, d: -sort.d } : { k, d: k === "name" || k === "client" || k === "master" || k === "status" ? 1 : -1 }; setSort(n); try { localStorage.setItem("te:objsort", JSON.stringify(n)); } catch (e) {} };
-  const [lim, setLim] = useState(150); // длинный список — частями, чтобы экран не тормозил
+  const [lim, setLim] = usePlace((archive ? "arc." : "obj.") + "lim", 150); // длинный список — частями, чтобы экран не тормозил
   // единственный фильтр — по мастеру (лента сверху)
-  const [mF, setMF] = useState("");
-  const [pF, setPF] = useState(""); // быстрый фильтр: "debt" — должники, "cost" — проблемы с себестоимостью
-  useEffect(() => { setLim(150); setMF(""); setSF(""); }, [pmode, archive]);
-  useEffect(() => { setLim(150); }, [q, mF, sF, sort.k, sort.d]);
+  const [mF, setMF] = usePlace((archive ? "arc." : "obj.") + "mF", "");
+  const [pF, setPF] = usePlace((archive ? "arc." : "obj.") + "pF", ""); // быстрый фильтр: "debt" — должники, "cost" — проблемы с себестоимостью
+  // при первом показе не сбрасываем: после перезагрузки страницы фильтры восстановлены (usePlace)
+  const wasP = useRef(pmode + "|" + archive), wasF = useRef([q, mF, sF, sort.k, sort.d].join("|"));
+  useEffect(() => { const k = pmode + "|" + archive; if (wasP.current === k) return; wasP.current = k; setLim(150); setMF(""); setSF(""); }, [pmode, archive]);
+  useEffect(() => { const k = [q, mF, sF, sort.k, sort.d].join("|"); if (wasF.current === k) return; wasF.current = k; setLim(150); }, [q, mF, sF, sort.k, sort.d]);
   // по каждому объекту — один раз: суммы, долг, дата последнего действия и текст для поиска
   const masterName = useMemo(() => { const m = {}; (data.masters || []).forEach((x) => { m[x.id] = x.name; }); return m; }, [data.masters]);
   const mkRow = (o) => {
@@ -11156,7 +11183,7 @@ function OpForm({ obj, type, suppliers, onClose, onSave, paid = 0, overpay = 0 }
 /* ============ MASTERS TAB ============ */
 function MastersTab({ data, reload, toast, openObject, fin = true, canDel = false }) {
   const { masters, objects, finance_ops } = data;
-  const [openId, setOpenId] = useState(null);
+  const [openId, setOpenId] = usePlace("mas.openId", null);
   const [edit, setEdit] = useState(null);
   const m = masters.find((x) => x.id === openId);
   if (m) return <SplitWrap list={<SplitList title="Мастера" curId={m.id} onPick={setOpenId} items={masters.map((x) => { const st = masterStats(x, objects, finance_ops); return { id: x.id, title: x.name, value: fin && st.debtToMaster > 0.004 ? fmt(st.debtToMaster) : st.count + " об.", bad: fin && st.debtToMaster > 0.004, sub: [x.specialty, x.phone].filter(Boolean).join(" · "), dim: x.status !== "active" }; })} />}>
@@ -11707,8 +11734,8 @@ function HeatWin({ lang, userName, open, onClose }) {
 
 function DeliveryTab({ data, reload, toast, openId, setOpenId }) {
   const { objects, suppliers, masters } = data;
-  const [q, setQ] = useState("");
-  const [showAll, setShowAll] = useState(false);
+  const [q, setQ] = usePlace("del.q", "");
+  const [showAll, setShowAll] = usePlace("del.showAll", false);
   const [ship, setShip] = useState(false);
   const [delPick, setDelPick] = useState(false);
   const supName = (id) => (suppliers.find((x) => x.id === id) || {}).name || "—";
@@ -13986,7 +14013,7 @@ function FinanceTab({ data, reload, toast, boss = false }) {
     .filter(({ st }) => st.purchases || st.paid || st.returns).sort((a, b) => b.st.balance - a.st.balance), [suppliers, objects, finance_ops, data.wh_moves]);
   const [expForm, setExpForm] = useState(false);
   const [incForm, setIncForm] = useState(false);
-  const [finView, setFinView] = useState("exp"); // «Расходы» / «Приходы» компании
+  const [finView, setFinView] = usePlace("fin.view", "exp"); // «Расходы» / «Приходы» компании
   const [kassa, setKassa] = useState(false);
   // касса — за день, выбранный в «Период» (по умолчанию «Сегодня»); заметки нужны для «остатка со вчера»
   const openKassa = async () => {
@@ -13998,8 +14025,8 @@ function FinanceTab({ data, reload, toast, boss = false }) {
   const monthStart = () => { const d = new Date(); return localIso(new Date(d.getFullYear(), d.getMonth(), 1)); };
   const [opsAll, setOpsAll] = useState(false);
   const [opsQ, setOpsQ] = useState("");
-  const [from, setFrom] = useState(() => today()); // по умолчанию — «Сегодня»
-  const [to, setTo] = useState(() => today());
+  const [from, setFrom] = usePlace("fin.from", () => today()); // по умолчанию — «Сегодня»
+  const [to, setTo] = usePlace("fin.to", () => today());
   const inRange = (o) => {
     const d = (o.op_date || o.created_at || "").slice(0, 10);
     if (from && d < from) return false;
@@ -17924,6 +17951,7 @@ function AppInner() {
   };
   // выход: в защищённом режиме сессия закрывается и на сервере, данные стираются из памяти страницы
   const endSession = (note) => {
+    placeClear();
     if (CURRENT_USER) { cloudOkDrop(CURRENT_USER.id); tcacheDropUser(CURRENT_USER.id); }
     setCurrentUser(null); CURRENT_USER = null;
     try { localStorage.removeItem("te:session"); localStorage.removeItem("te:token"); } catch (e) {}
@@ -17941,6 +17969,7 @@ function AppInner() {
   };
   // «+ Добавить аккаунт»: текущий вход остаётся сохранённым (без выхода на сервере), открывается экран входа
   const addAccount = () => {
+    placeClear();
     setCurrentUser(null); CURRENT_USER = null;
     try { localStorage.removeItem("te:session"); localStorage.removeItem("te:token"); } catch (e) {}
     if (SECURE) { setDbSession(null); resetTableVer(); setData(EMPTY_DATA); setOpenId(null); setBackupOpen(false); }
@@ -18368,9 +18397,36 @@ function AppInner() {
     return () => { window.removeEventListener("beforeinstallprompt", h); window.removeEventListener("appinstalled", done); };
   }, []);
   const installApp = async () => { if (!instEvt) return; instEvt.prompt(); try { await instEvt.userChoice; } catch (e) {} setInstEvt(null); };
-  useEffect(() => { if (currentUser) { setTab(roleTabs[0]); setOpenId(null); } setHeatOpen(false); setHeatMounted(false); }, [currentUser ? currentUser.id + ":" + currentUser.role : ""]);
+  // вход — с «Дашборда» (нет доступа к нему — с «Объектов»); после перезагрузки страницы — туда, где остановились.
+  // Личные права приходят вместе с данными, уже после входа: до этого разделы — «по роли», поэтому место выбирается ещё раз, когда данные пришли
+  const homeTab = ["dash", "objects"].find((t) => roleTabs.includes(t)) || roleTabs[0];
+  const homePend = useRef(false);
+  const uKey = currentUser ? currentUser.id + ":" + currentUser.role : "";
+  useEffect(() => { homePend.current = !!uKey; setHeatOpen(false); setHeatMounted(false); }, [uKey]);
+  const dataIn = ready && data.users.length > 0;
+  useEffect(() => {
+    if (!uKey || !homePend.current) return;
+    const p = PLACE0 && PLACE0.uid === currentUser.id && roleTabs.includes(PLACE0.tab) ? PLACE0 : null;
+    setTab(p ? p.tab : homeTab); setOpenId(p ? p.openId || null : null);
+    if (!dataIn) return;
+    homePend.current = false;
+    if (!p) { PLACE0 = null; return; }
+    // прокрутка: ждём, пока страница дорисуется до нужной высоты; человек сам начал крутить — не мешаем
+    const y = p.y || 0, t0 = Date.now();
+    let stop = false;
+    const off = () => { stop = true; };
+    ["wheel", "pointerdown", "keydown", "touchstart"].forEach((e) => window.addEventListener(e, off, { once: true, passive: true }));
+    const go = () => {
+      if (stop) return;
+      if (y > 0) window.scrollTo(0, y);
+      if (Math.abs(window.scrollY - y) > 2 && Date.now() - t0 < 6000) setTimeout(go, 150); else PLACE0 = null;
+    };
+    setTimeout(go, 60);
+  }, [uKey, roleTabs.join(","), dataIn]);
+  useEffect(() => { if (uKey && dataIn && !homePend.current) placeSave({ tab, openId }); }, [uKey, dataIn, tab, openId]);
+  useEffect(() => { const h = () => { if (PLACE.tab) placeSave({ y: Math.round(window.scrollY) }); }; window.addEventListener("pagehide", h); return () => window.removeEventListener("pagehide", h); }, []);
   // права роли изменили — открытый раздел стал недоступен: переходим в первый доступный
-  useEffect(() => { if (currentUser && roleTabs.length && !roleTabs.includes(tab)) setTab(roleTabs[0]); }, [roleTabs.join(","), tab]);
+  useEffect(() => { if (currentUser && roleTabs.length && !roleTabs.includes(tab)) setTab(homeTab); }, [roleTabs.join(","), tab]);
   useHotActions(() => (currentUser && !noCloud ? [{ label: "Сменить облачный пароль", run: () => setCloudChange(true) }] : []));
   // ---- работа с клавиатуры ----
   const [palette, setPalette] = useState(false);
