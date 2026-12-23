@@ -99,6 +99,11 @@ Deno.serve(async (req) => {
       try { return json(200, { ok: true, recaption: await getBot().handle({ te_recaption: true }) }); }
       catch (e) { return json(200, { ok: false, error: String(e.message || e).slice(0, 200) }); }
     }
+    // ?rezk=1 — ждущие накладные: заново угадать объект (товары + текст + ИИ) и обновить сообщения у выбирающих
+    if (TOKEN && new URL(req.url).searchParams.get("rezk") === "1") {
+      try { return json(200, { ok: true, rezk: await getBot().handle({ te_rezk: true }) }); }
+      catch (e) { return json(200, { ok: false, error: String(e.message || e).slice(0, 200) }); }
+    }
     return json(200, st);
   }
   if (!TOKEN || req.headers.get("x-telegram-bot-api-secret-token") !== SECRET) return json(401, { ok: false });
