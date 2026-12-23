@@ -36,7 +36,7 @@ await build({
   define: { "import.meta.env.VITE_SUPABASE_URL": '"http://localhost"', "import.meta.env.VITE_SUPABASE_ANON_KEY": '"x"', "process.env.NODE_ENV": '"production"' },
   plugins: [{ name: "core-from-source", setup(b) { b.onResolve({ filter: /\/core\.mjs$/ }, () => ({ path: resolve(root, "scripts/bot/core-entry.js") })); } },
     // davomat hisobi — src/att.mjs (bot.mjs nusxasi supabase/functions/tg/_lib ichida bo'lsa ham)
-    { name: "att-from-source", setup(b) { b.onResolve({ filter: /\/att\.mjs$/ }, () => ({ path: resolve(root, "src/att.mjs") })); } },
+    { name: "att-from-source", setup(b) { b.onResolve({ filter: /\/(att|ordsheet)\.mjs$/ }, (a) => ({ path: resolve(root, "src/" + a.path.split("/").pop()) })); } },
     // «?raw»-импорты программы (страницы HTML, напр. «Расчёт отопления») боту не нужны — пустая строка
     { name: "raw-stub", setup(b) { b.onResolve({ filter: /\?raw$/ }, (a) => ({ path: a.path, namespace: "raw-stub" })); b.onLoad({ filter: /.*/, namespace: "raw-stub" }, () => ({ contents: "export default \"\";", loader: "js" })); } }],
   banner: { js: "// Thermo Telegram-бот (функция Supabase «tg») — собрано scripts/bot/build-edge.mjs, не править вручную\n" },

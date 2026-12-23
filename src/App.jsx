@@ -18968,7 +18968,7 @@ function archiveBook(T, who) {
 // для ночного бэкапа на сервере (scripts/nightly) — тот же Excel-архив, что и в программе
 export { archiveBook };
 // для Telegram-бота (api/tg.js, сборка scripts/bot/build-core.mjs) — те же расчёты кассы, долгов и способов оплаты, что в программе
-export { kassaOps, kassaBal, kassaText, KASSA_KEYS, isoAddDays, calcObject, isLive, supplierStats, normFinOp, payInfo, payText, payPatch, opName, fmt, fmt2, fmtDot, round2, EXPENSE_CATEGORIES, INCOME_CATEGORIES, SALARY_CAT, stById, PAY_METHODS, LOG_HIDDEN, translit, normPName, allRoles, accessOf, userPermsOf, retailOf, PERMS, clientSheetBytes, isShipped, objBatches, buildMatcher, MATCH_OK, MATCH_MIN, tableXlsxBytes };
+export { kassaOps, kassaBal, kassaText, KASSA_KEYS, isoAddDays, calcObject, isLive, supplierStats, normFinOp, payInfo, payText, payPatch, opName, fmt, fmt2, fmtDot, round2, EXPENSE_CATEGORIES, INCOME_CATEGORIES, SALARY_CAT, stById, PAY_METHODS, LOG_HIDDEN, translit, normPName, prodIndex, prodForItemIdx, allRoles, accessOf, userPermsOf, retailOf, PERMS, clientSheetBytes, isShipped, objBatches, buildMatcher, MATCH_OK, MATCH_MIN, tableXlsxBytes };
 async function downloadArchive(who) {
   const dump = await freshDump();
   const blob = archiveBook(dump.tables, who);

@@ -6,6 +6,7 @@ import * as C from "./core.mjs";
 import { createHash } from "node:crypto";
 import { VOICES, DEF_VOICE } from "./voice.mjs";
 import * as A from "../../src/att.mjs";
+import * as OS from "../../src/ordsheet.mjs";
 
 export const CFG_MODE = "te_tg";        // разрешённые группы — меняет руководитель (lines.allowed = [{ id, title }])
 export const PEND_MODE = "te_tgpend";   // группы, куда добавили бота, — пишет бот (lines.groups = [{ id, title, at }])
@@ -1370,7 +1371,9 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const z = await zkCfg();
     const { o, b } = await ordLoad(oid, no);
     if (!o || !b) throw new Error("объект или поставка не найдены");
-    const [sups, prods] = await Promise.all([db.all("suppliers", "", "*"), db.all("products", "", "id,code")]);
+    const [sups, prods, masters] = await Promise.all([db.all("suppliers", "", "*"), db.all("products", "", "id,code,name,brand,supplier_id"), db.all("masters", "", "id,name,phone").catch(() => [])]);
+    const pix = C.prodIndex(prods), brandOf = (i) => { const p = C.prodForItemIdx(i, pix); return String((p && p.brand) || "").trim(); };
+    const mst = masters.find((x) => x.id === o.master_id);
     const sn = new Map(sups.map((s) => [s.id, s.name])), sById = new Map(sups.map((s) => [s.id, s])), code = new Map(prods.map((p) => [p.id, p.code]));
     const groupOf = new Map(Object.entries(z.sup).map(([chat, sid]) => [sid, chat]));
     const sent = new Set((await ordSent(o.id, no)).map((r) => r.lines.sup));
@@ -1387,7 +1390,16 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       let row = null;
       try {
         row = (await db.insert("requests", { mode: ZK_ORD, source: "config", lines }))[0];
-        const r = await send(chat, cut(t, 4000));
+        // как «Лист доставки» программы — картинкой; не вышло — текстом
+        const png = upload ? await OS.ordSheetPng({
+          title: "ЛИСТ ДОСТАВКИ: " + (o.name || "") + " · поставка №" + no,
+          info: ["Адрес: " + (o.address || "—"), "Клиент: " + (o.client || "—") + (o.phone ? " · тел. " + o.phone : ""), "Мастер: " + ((mst && mst.name) || o.master || "—")],
+          section: "ПОСТАВКА №" + no + " от " + dt(String(b.date || "").slice(0, 10) || tzDate(now())), supplier: sn.get(sid) || "",
+          rows: its.map((i) => ({ name: i.name + (i.size && !String(i.name).includes(i.size) ? " " + i.size : ""), brand: brandOf(i), qty: Number(i.qty) || 0, unit: i.unit || "шт" })),
+        }) : null;
+        let r = null;
+        if (png) { try { r = await upload("sendPhoto", { chat_id: chat, parse_mode: "HTML", caption: "🛒 <b>Заказ · Thermo Engineering</b> №" + esc(ordRef(o, no)) + "\nОтветьте на это сообщение («Ответить»), накладную пришлите в эту группу. Спасибо!" }, { field: "photo", name: "zakaz.png", bytes: png, mime: "image/png" }); } catch (e) { console.error("ord photo:", e && e.message); } }
+        if (!r) r = await send(chat, cut(t, 4000));
         if (row) await db.update("requests", "id=eq." + row.id, { lines: { ...lines, msg: r && r.message_id } });
         await grpSelf(chat, r && r.message_id, t, "text", "");
         ok.push(sn.get(sid) || "?");
@@ -1398,8 +1410,6 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const had = (await db.select("requests", "mode=eq." + ZK_TASK + "&select=id,lines")).some((r) => r.lines && r.lines.obj === o.id && Number(r.lines.batch) === Number(no));
     if (ok.length && !had) {
       const orders = [...ordGroups(b)].map(([sid, its]) => { const sp = sById.get(sid) || {}; return { sup: sid || null, supName: sp.name || "Поставщик не указан", phone: sp.phone || "", contact: sp.contact || "", items: its.map((i) => ({ id: i.id, name: i.name, qty: Number(i.qty) || 0, unit: i.unit || "шт" })) }; });
-      const masters = await db.all("masters", "", "id,name,phone").catch(() => []);
-      const mst = masters.find((x) => x.id === o.master_id);
       const T = { obj: o.id, name: o.name || "", batch: Number(no), addr: o.address || "", client: o.client || "", phone: o.phone || "", master: [(mst && mst.name) || o.master || "", mst && mst.phone].filter(Boolean).join(", "), ords: orders, drv: null, msgs: [], done: null, by: me.name, byTg: String(me.tg), at: now().toISOString() };
       const trow = (await db.insert("requests", { mode: ZK_TASK, source: "config", lines: T }))[0];
       if (trow) {

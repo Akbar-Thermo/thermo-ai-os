@@ -7676,6 +7676,19 @@ var TABLES = ["products", "suppliers", "objects", "finance_ops", "requests", "ma
 var BOOT_TABLES = TABLES.filter((t) => t !== "products" && t !== "audit_log");
 var VER_RECHECK = { products: 12 * 36e5 };
 var TCACHE_MAX_AGE = 3 * 24 * 36e5;
+var PLACE_KEY = "te:place";
+var PLACE0 = (() => {
+  try {
+    const nav = performance.getEntriesByType("navigation")[0];
+    if (!(nav && nav.type === "reload" || document.wasDiscarded)) {
+      sessionStorage.removeItem(PLACE_KEY);
+      return null;
+    }
+    return JSON.parse(sessionStorage.getItem(PLACE_KEY) || "null");
+  } catch (e) {
+    return null;
+  }
+})();
 var UNDO_BUF = [];
 if (setChangeHook) setChangeHook((c) => {
   UNDO_BUF.push({ ...c, t: Date.now() });
@@ -8268,6 +8281,31 @@ if (typeof window !== "undefined" && !window.__teCtrl2) {
 var PROD_ROW_H = 46;
 var isSeqCode = (c) => /^\d+$/.test(String(c == null ? "" : c).trim());
 var normPName = (x) => String(x || "").toLowerCase().replace(/ё/g, "\u0435").replace(/[«»"“”„'`]/g, "").replace(/\s+/g, " ").trim();
+function prodIndex(products) {
+  const byId = /* @__PURE__ */ new Map(), byName = /* @__PURE__ */ new Map();
+  (products || []).forEach((p) => {
+    byId.set(p.id, p);
+    const n = normPName(p.name);
+    if (!n) return;
+    if (!byName.has(n)) byName.set(n, []);
+    byName.get(n).push(p);
+  });
+  return { byId, byName };
+}
+function prodForItemIdx(i, ix) {
+  if (i.product_id) {
+    const p = ix.byId.get(i.product_id);
+    if (p) return p;
+  }
+  const n = normPName(i.name);
+  if (!n) return null;
+  let c = (ix.byName.get(n) || []).filter((p) => !i.supplier_id || !p.supplier_id || p.supplier_id === i.supplier_id);
+  if (c.length > 1 && i.supplier_id) {
+    const e = c.filter((p) => p.supplier_id === i.supplier_id);
+    if (e.length === 1) c = e;
+  }
+  return c.length === 1 ? c[0] : null;
+}
 var RU_COLLATOR = new Intl.Collator("ru");
 var productOrder = (a, b) => {
   const na = isSeqCode(a.code), nb = isSeqCode(b.code);
@@ -8837,6 +8875,8 @@ export {
   payInfo,
   payPatch,
   payText,
+  prodForItemIdx,
+  prodIndex,
   retailOf,
   round2,
   stById,
