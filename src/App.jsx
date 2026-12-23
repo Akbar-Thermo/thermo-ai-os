@@ -852,6 +852,13 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .att-days>td{background:var(--panel2)}
 .att-d{padding:5px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .att-dd{width:80px;font-size:12px;color:var(--mut)}
+.att-map-wrap{margin:4px 0 10px;position:relative}
+.att-map{height:340px;border-radius:12px;overflow:hidden;background:var(--panel2);z-index:0}
+.att-map .leaflet-control-attribution{font-size:9px}
+.att-map-seg{flex:none}
+.att-map-hits{position:absolute;left:0;right:0;top:40px;z-index:5;background:var(--card,#fff);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.18);max-height:240px;overflow:auto;padding:4px}
+.att-map-hit{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:8px;font-size:13px;color:var(--ink,inherit);cursor:pointer}
+.att-map-hit:hover{background:var(--acc);color:#fff}
 .acc-mini{position:relative}
 .acc-me{display:flex;align-items:center;gap:6px}
 .acc-me-t{text-align:inherit;line-height:1.25}
@@ -16232,6 +16239,95 @@ function AttQrCard({ cfg, row, botName, reload, toast }) {
     </div>
   );
 }
+/* Карта для выбора офиса (Посещаемость): Leaflet + OpenStreetMap / спутник Esri. Leaflet грузится с cdnjs при первом
+   открытии (в сборки бота не попадает). Клик по карте или перетаскивание булавки — новая точка; круг — радиус отметки.
+   Поиск: адрес (OpenStreetMap Nominatim, по Узбекистану), ссылка Google/Yandex Maps или «41.31, 69.21». */
+let leafletP = null;
+function loadLeaflet() {
+  if (window.L && window.L.map) return Promise.resolve(window.L);
+  if (leafletP) return leafletP;
+  leafletP = new Promise((res, rej) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(css);
+    const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; sc.async = true;
+    sc.onload = () => (window.L ? res(window.L) : rej(new Error("leaflet"))); sc.onerror = () => { leafletP = null; rej(new Error("Карта не загрузилась (нет интернета?)")); };
+    document.head.appendChild(sc);
+  });
+  return leafletP;
+}
+// «41.31, 69.21», ссылки Google Maps (@lat,lon / q=lat,lon / !3dlat!4dlon), Yandex (ll=lon,lat / pt=lon,lat)
+function parseLatLon(t) {
+  t = String(t || "").trim(); let m;
+  if ((m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(t))) return [+m[1], +m[2]];
+  if ((m = /@(-?\d+\.\d+),\s*(-?\d+\.\d+)/.exec(t))) return [+m[1], +m[2]];
+  if ((m = /[?&](?:q|query|ll|destination)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i.exec(t)) && !/yandex/i.test(t)) return [+m[1], +m[2]];
+  if ((m = /yandex[^?]*\?.*?(?:ll|pt)=(-?\d+\.\d+)(?:,|%2C)(-?\d+\.\d+)/i.exec(t))) return [+m[2], +m[1]];
+  if ((m = /^(-?\d{1,2}\.\d+)\s*[,; ]\s*(-?\d{1,3}\.\d+)$/.exec(t))) return [+m[1], +m[2]];
+  return null;
+}
+function AttMap({ lat, lon, r, onPick }) {
+  const box = useRef(null), st = useRef({});
+  const [err, setErr] = useState("");
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState(null);
+  const [sat, setSat] = useState(false);
+  const has = Number.isFinite(lat) && Number.isFinite(lon);
+  const pickRef = useRef(onPick); pickRef.current = onPick;
+  useEffect(() => {
+    let dead = false;
+    loadLeaflet().then((L) => {
+      if (dead || !box.current || st.current.map) return;
+      const map = L.map(box.current, { zoomControl: true, attributionControl: true }).setView(has ? [lat, lon] : [41.2995, 69.2401], has ? 17 : 12);
+      const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" });
+      const img = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "© Esri" });
+      osm.addTo(map);
+      const pin = L.marker(has ? [lat, lon] : [41.2995, 69.2401], { draggable: true, opacity: has ? 1 : 0 }).addTo(map);
+      const circ = L.circle(has ? [lat, lon] : [41.2995, 69.2401], { radius: r || 150, color: "#007aff", weight: 2, fillOpacity: 0.12, opacity: has ? 1 : 0, fillColor: "#007aff" }).addTo(map);
+      if (!has) circ.setStyle({ fillOpacity: 0 });
+      const put = (ll) => { pin.setLatLng(ll).setOpacity(1); circ.setLatLng(ll).setStyle({ opacity: 1, fillOpacity: 0.12 }); pickRef.current(+ll.lat.toFixed(6), +ll.lng.toFixed(6)); };
+      map.on("click", (e) => put(e.latlng));
+      pin.on("dragend", () => put(pin.getLatLng()));
+      st.current = { L, map, pin, circ, osm, img, put };
+      setTimeout(() => map.invalidateSize(), 50);
+    }).catch((e) => setErr(e.message || String(e)));
+    return () => { dead = true; if (st.current.map) { st.current.map.remove(); st.current = {}; } };
+  }, []);
+  // точка/радиус поменялись снаружи (поля, «Я в офисе»)
+  useEffect(() => {
+    const S = st.current; if (!S.map || !has) return;
+    const cur = S.pin.getLatLng();
+    if (Math.abs(cur.lat - lat) > 1e-7 || Math.abs(cur.lng - lon) > 1e-7) { S.pin.setLatLng([lat, lon]).setOpacity(1); S.circ.setLatLng([lat, lon]).setStyle({ opacity: 1, fillOpacity: 0.12 }); S.map.setView([lat, lon], Math.max(S.map.getZoom(), 16)); }
+  }, [lat, lon]);
+  useEffect(() => { const S = st.current; if (S.circ) S.circ.setRadius(r || 150); }, [r]);
+  useEffect(() => { const S = st.current; if (!S.map) return; if (sat) { S.map.removeLayer(S.osm); S.img.addTo(S.map); } else { S.map.removeLayer(S.img); S.osm.addTo(S.map); } }, [sat]);
+  const go = (la, lo, z = 17) => { const S = st.current; if (!S.map) return; S.map.setView([la, lo], z); S.put(S.L.latLng(la, lo)); setHits(null); };
+  const search = async (e) => {
+    if (e) e.preventDefault();
+    const t = q.trim(); if (!t) return;
+    const ll = parseLatLon(t);
+    if (ll) return go(ll[0], ll[1]);
+    if (/^https?:\/\//i.test(t)) { setHits([]); return setErr("В ссылке нет координат — откройте место в Google Maps и скопируйте ссылку из адресной строки, или нажмите на карту."); }
+    setErr(""); setHits(null);
+    try {
+      const u = "https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=uz&accept-language=ru&q=" + encodeURIComponent(/ташкент|toshkent|tashkent/i.test(t) ? t : t + ", Ташкент");
+      const j = await (await fetch(u)).json();
+      setHits(Array.isArray(j) ? j : []);
+    } catch (x) { setErr("Поиск не ответил — найдите место на карте и нажмите на него"); }
+  };
+  return (
+    <div className="att-map-wrap">
+      <form className="row att-map-q" style={{ gap: 6, marginBottom: 6 }} onSubmit={search}>
+        <input className="inp" style={{ flex: 1, minWidth: 0 }} placeholder="Адрес, ориентир или ссылка Google Maps…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="submit" className="btn xs">Найти</button>
+        <div className="seg att-map-seg"><button type="button" className={!sat ? "on" : ""} onClick={() => setSat(false)}>Схема</button><button type="button" className={sat ? "on" : ""} onClick={() => setSat(true)}>Спутник</button></div>
+      </form>
+      {hits && <div className="att-map-hits">{hits.length ? hits.map((h) => (
+        <button type="button" key={h.place_id} className="att-map-hit" onClick={() => go(+h.lat, +h.lon)}>{h.display_name}</button>
+      )) : <div className="xs mut" style={{ padding: 6 }}>Ничего не найдено — найдите место на карте и нажмите на него.</div>}</div>}
+      <div ref={box} className="att-map" data-touch-free data-wheel-trap />
+      <div className="xs mut" style={{ marginTop: 4 }}>{err || (has ? "Нажмите на карту или перетащите булавку, чтобы поправить. Синий круг — где отметка засчитывается." : "Нажмите на карте на здание офиса.")}</div>
+    </div>
+  );
+}
 function AttSettings({ cfg, row, staff, linked, recs, reload, toast }) {
   const [v, setV] = useState(() => ({ lat: cfg.office ? String(cfg.office.lat) : "", lon: cfg.office ? String(cfg.office.lon) : "", r: String(cfg.office ? cfg.office.r : 150),
     start: cfg.start, end: cfg.end, grace: String(cfg.grace), days: cfg.days.slice(), people: cfg.people.slice(), to: cfg.to.slice(),
@@ -16270,9 +16366,10 @@ function AttSettings({ cfg, row, staff, linked, recs, reload, toast }) {
         <span className="sm">радиус</span><input className="inp" inputMode="numeric" style={{ width: 70 }} value={v.r} onChange={(e) => setV({ ...v, r: e.target.value.replace(/\D/g, "") })} /><span className="sm">м</span>
         <button type="button" className="btn xs" onClick={here}>📍 Я сейчас в офисе</button>
         {lastScan && <button type="button" className="btn xs" onClick={fromScan}>Из последней отметки</button>}
-        {v.lat && v.lon && <a className="xs" href={"https://maps.google.com/?q=" + v.lat + "," + v.lon} target="_blank" rel="noreferrer">на карте</a>}
       </div>
       {geo && <div className="xs mut" style={{ marginBottom: 6 }}>{geo}</div>}
+      <AttMap lat={v.lat === "" ? NaN : Number(String(v.lat).replace(",", "."))} lon={v.lon === "" ? NaN : Number(String(v.lon).replace(",", "."))} r={parseInt(v.r, 10) || 150}
+        onPick={(la, lo) => { setV((x) => ({ ...x, lat: String(la), lon: String(lo) })); setGeo("✓ точка выбрана на карте — нажмите «Сохранить» внизу"); }} />
       <H>График</H>
       <div className="row sm" style={{ gap: 8, flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid var(--line)" }}>
         с <input className="inp" type="time" style={{ width: 120 }} value={v.start} onChange={(e) => setV({ ...v, start: e.target.value })} />
