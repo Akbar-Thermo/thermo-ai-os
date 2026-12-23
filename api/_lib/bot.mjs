@@ -1490,10 +1490,12 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     await done("✅ Запомнил: заказ <b>" + esc(row.lines.supName || "") + "</b> → 🏠 <b>" + esc(c.name) + "</b> · " + c.batch + "-я поставка" + (c.draft ? " (черновик)" : "") + "\nКогда придёт накладная, привяжу её к этому объекту.");
     return ans("Сохранено");
   }
-  // ответ поставщика текстом (на заказ — reply, или в течение суток после заказа) → группа расходов + тому, кто заказал
+  // ответ поставщика текстом (на заказ — reply, или в течение суток после заказа) → только тому, кто заказал (в личку).
+  // В группу расходов переписку не шлём — туда идут только накладные (фото/файл) (решение руководителя 23.12.2026).
+  // Заказ отправлен из программы человеком без Telegram — тем, кто выбирает объект.
   async function zkReply(msg, z, supId) {
     const text = String(msg.text || msg.caption || "").trim();
-    if (!text || !z.exp) return;
+    if (!text) return;
     const chat = String(msg.chat.id), rid = msg.reply_to_message && msg.reply_to_message.message_id;
     const rows = (await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=id,lines")).filter((r) => r.lines && String(r.lines.chat) === chat && r.lines.msg && r.lines.obj);
     let ord = rid ? rows.find((r) => Number(r.lines.msg) === Number(rid)) : null;
@@ -1501,8 +1503,9 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (!ord) return;
     const L = ord.lines;
     const cap = "💬 Ответ <b>" + esc(String(L.supName || "Поставщик").toLocaleUpperCase("ru")) + "</b>\n🏠 <b>" + esc(L.name || "—") + "</b> · " + L.batch + "-я поставка\n👤 " + esc(nameOf(msg.from)) + ":\n«" + esc(cut(text, 3000)) + "»";
-    try { const r = await send(z.exp, cap); await grpSelf(z.exp, r && r.message_id, cap, "text", ""); } catch (e) { console.error("zk reply:", e && e.message); }
-    if (L.byTg) { try { await send(L.byTg, cap); } catch (e) {} }
+    let to = L.byTg && L.byTg !== "null" ? [String(L.byTg)] : [];
+    if (!to.length) { try { to = (await people()).all().filter((m) => zkCanPick(m, z)).map((m) => m.tg); } catch (e) {} }
+    for (const t of [...new Set(to)]) { try { await send(t, cap); } catch (e) { console.error("zk reply:", e && e.message); } }
     try { await db.update("requests", "id=eq." + ord.id, { lines: { ...L, replies: (Number(L.replies) || 0) + 1, lastReply: now().toISOString() } }); } catch (e) {}
   }
   const ZK_HELLO = "📦 <b>Поставки · Thermo Engineering_bot</b>\n\nНакладная, которую поставщик прислал в группу, уходит в группу расходов с названием объекта. Каждая накладная сначала приходит вам сюда: подтвердите или выберите объект — потом отправлю в группу расходов.\nПрайсы запоминаю: напишите <b>прайсы</b>.";
