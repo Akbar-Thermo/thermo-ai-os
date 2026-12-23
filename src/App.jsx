@@ -1912,8 +1912,9 @@ table.t tr:hover td{background:var(--hover)}
 .ci-tag.over::before{background:var(--bad)}
 .ci-tag.nosup::before{background:var(--acc)}
 .btn.objf-debt,.btn.objf-ci{color:var(--txt)!important;border-color:var(--line)!important;background:var(--panel)!important}
-.btn.objf-debt::before,.btn.objf-ci::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--bad);margin-right:6px;display:inline-block}
-.btn.objf-ci::before{background:var(--warn)}
+/* у «⚠ Проверить» (Объекты) точки нет — хватает значка ⚠ (просьба руководителя) */
+.btn.objf-debt::before,.btn.objf-ci.wh-ci::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--bad);margin-right:6px;display:inline-block}
+.btn.objf-ci.wh-ci::before{background:var(--warn)}
 .btn.objf-debt.on,.btn.objf-ci.on{border-color:var(--acc)!important;background:var(--acc-tint)!important;color:var(--txt)!important}
 .btn.ci-chip{color:var(--txt)!important;border-color:var(--line)!important}
 .pay-card{background:var(--panel)!important;border:1px solid var(--line)!important;box-shadow:var(--shadow);border-left:4px solid var(--ok)!important}
