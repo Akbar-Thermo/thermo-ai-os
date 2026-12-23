@@ -9548,7 +9548,9 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
     if (ok) { await logAction("Дата накладной изменена", "object:" + obj.name, "поставка №" + no + ": " + (b ? dt(b.date) : "—") + " → " + dt(d)); toast("Дата поставки: " + dt(d) + " — поставки выстроены по датам"); }
   };
 
-  const unshippedCnt = (obj.items || []).filter((i) => !isShipped(i)).length;
+  // всё отгружено — кнопки «Отгрузить товар» нет (просьба руководителя); отмена отгрузки — в меню «⋯»
+  const unshippedCnt = (obj.items || []).filter((i) => !i.from_warehouse && !isShipped(i)).length;
+  const canUnship = isLive(obj) && !unshippedCnt && (obj.items || []).some((i) => !i.from_warehouse && i.shipped);
   // «Себестоимость подряд»: порядок полей ввода = порядок видимых строк таблицы
   const cqList = costMode ? batches.flatMap((b) => (closedBatches[b.no] || !inCostBatch(b) ? [] : b.items)) : [];
   const cqPos = new Map(cqList.map((i, n) => [i.id, n]));
@@ -9626,7 +9628,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
     (obj.items || []).length && !costMode ? { label: "Себестоимость подряд", keys: "Alt+S", code: "KeyS", run: () => startCost() } : null,
     pObj ? (perech ? { label: "+ Банковский платёж", keys: "Alt+P", code: "KeyP", run: () => setPerechPay(true) } : null)
       : (fin ? OBJECT_OP_TYPES : MANAGER_OP_TYPES).includes("client_payment") && payLive(obj) ? { label: "+ Оплата клиента", keys: "Alt+P", code: "KeyP", run: () => setOpForm({ type: "client_payment" }) } : null,
-    isLive(obj) && (obj.items || []).some((i) => !i.from_warehouse) ? { label: "Отгрузить товар", keys: "Alt+O", code: "KeyO", run: () => setShipForm(true) } : null,
+    isLive(obj) && unshippedCnt ? { label: "Отгрузить товар", keys: "Alt+O", code: "KeyO", run: () => setShipForm(true) } : canUnship ? { label: "Отменить отгрузку", run: () => setShipForm(true) } : null,
     { label: "Excel клиенту", run: openClient },
     { label: "Лист доставки", run: exportDelivery },
     { label: "Excel себестоимость", run: openCost },
@@ -9728,12 +9730,13 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
           </button>); })}
         {fin && !costMode && (() => { const its = (obj.items || []).filter((i) => costIssue(i) || noSup(i)); return its.length ? <button className="btn xs ci-ackall" title="Все метки просмотрены — убрать их (вернутся, если поменяется себестоимость, цена или поставщик)" onClick={() => setAckItems(its)}>✓ Все проверены</button> : null; })()}
         {costMode ? <span className="sm" style={{ fontWeight: 700, color: "var(--acc)" }}><Ic n="pencil" /> Себестоимость подряд</span> : <>
-          {isLive(obj) && (obj.items || []).some((i) => !i.from_warehouse) && <button className={"btn" + (unshippedCnt ? " ship-pend" : "")} onClick={() => setShipForm(true)}><Ic n="truck" /> Отгрузить товар{unshippedCnt ? " (" + unshippedCnt + ")" : " ✓"}</button>}
+          {isLive(obj) && unshippedCnt > 0 && <button className="btn ship-pend" onClick={() => setShipForm(true)}><Ic n="truck" /> Отгрузить товар ({unshippedCnt})</button>}
           <button className="btn pri" onClick={() => setAddItems("newbatch")}><Ic n="package" /> Новая поставка{draftCnt.nb ? " · черновик " + draftCnt.nb : ""}</button>
           {/* редкие действия — в меню «⋯», как в приложениях Apple */}
           <DropMenu title="Ещё: список вручную, импорт Excel, возврат товара" items={[
             { label: "Список вручную" + (draftCnt.m ? " · черновик " + draftCnt.m : ""), icon: "plusSq", run: () => setAddItems(true) },
             { label: "Импорт Excel", icon: "sheet", run: () => setImpItems(true) },
+            { label: "Отменить отгрузку", icon: "truck", run: () => setShipForm(true), hidden: !canUnship },
             { label: "Возврат товара", icon: "undo", run: () => setOpForm({ type: "return" }), hidden: !canReturn, sep: true },
           ]} />
         </>}
@@ -10093,7 +10096,7 @@ function ShipModal({ obj, batches, fin, supName, onClose, onShip, onUnship }) {
   pending.filter((i) => sel.has(i.id)).forEach((i) => { const k = i.supplier_id ? supName(i.supplier_id) : "без поставщика"; bySup[k] = (bySup[k] || 0) + (Number(i.qty) || 0) * (Number(i.cost) || 0); });
   const done = items.filter((i) => isShipped(i) && i.shipped);
   return (
-    <Modal title={"Отгрузить товар — " + obj.name} onClose={onClose} w={760} cls="m-full">
+    <Modal title={(pending.length ? "Отгрузить товар — " : "Отгруженный товар — ") + obj.name} onClose={onClose} w={760} cls="m-full">
       <p className="sm mut" style={{ marginBottom: 10 }}>Долг перед поставщиками появляется только после отгрузки. Отметьте позиции, которые отгружаются клиенту.</p>
       {pending.length ? (<>
         <div className="row" style={{ gap: 8, marginBottom: 8 }}>
@@ -11763,7 +11766,7 @@ function DeliveryTab({ data, reload, toast, openId, setOpenId }) {
           <button className="btn ph-back" onClick={() => setOpenId(null)}>← Доставка</button>
           <h2 style={{ marginRight: "auto" }}>{obj.name}</h2>
           <button className="btn" onClick={() => deliverySheetStart(obj, suppliers, toast, () => setDelPick(true), data.products)}><Ic n="truck" /> Лист доставки</button>
-          {(obj.items || []).some((i) => !i.from_warehouse) && <button className="btn pri" onClick={() => setShip(true)}><Ic n="truck" /> Отгрузить / Доставлено{pending(obj) ? " (" + pending(obj) + ")" : " ✓"}</button>}
+          {pending(obj) > 0 && <button className="btn pri" onClick={() => setShip(true)}><Ic n="truck" /> Отгрузить / Доставлено ({pending(obj)})</button>}
         </div>
         <div className="card sect">
           <div className="grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
