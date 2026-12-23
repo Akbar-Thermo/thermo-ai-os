@@ -813,17 +813,10 @@ kbd{display:inline-block;padding:1px 6px;border:1px solid var(--line2);border-bo
 .acc-av{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#fff;font-weight:800;font-size:13px;margin-right:8px;flex:none}
 .btn.pri .acc-av{background:#fff;color:var(--acc)}
 .acc-btn{position:relative}.acc-n{position:absolute;top:-5px;right:-5px;min-width:15px;height:15px;border-radius:8px;background:var(--acc);color:#fff;font-size:10px;font-weight:800;line-height:15px;padding:0 3px}
-.pay-card{display:flex;align-items:center;gap:16px;padding:12px 16px;border:2px solid var(--ok);border-radius:12px;background:color-mix(in srgb,var(--ok) 9%,var(--panel))}
-.pay-card.off{border-color:var(--line);border-style:dashed;background:var(--panel)}
-.pay-card .pay-t{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--ok)}
-.pay-card.off .pay-t{color:var(--mut)}
-.pay-prog{height:8px;border-radius:4px;background:color-mix(in srgb,var(--ok) 18%,transparent);overflow:hidden;margin:6px 0 5px;max-width:520px}
-.pay-prog>i{display:block;height:100%;background:var(--ok);border-radius:4px}
 .btn.pay-btn{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:800;font-size:15px;padding:10px 20px;min-height:44px;white-space:nowrap;box-shadow:0 2px 8px color-mix(in srgb,var(--ok) 35%,transparent)}
 .btn.pay-btn:hover{filter:brightness(1.07)}
 .btn.pay-btn.sm2{font-size:13px;padding:6px 14px;min-height:34px;box-shadow:none}
 .fo-sep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
-@media (max-width:640px){.pay-card{flex-direction:column;align-items:stretch}.btn.pay-btn{width:100%;justify-content:center}}
 .btn.objf-debt{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,var(--line));font-weight:700}
 .btn.objf-debt.on{background:var(--bad);border-color:var(--bad);color:#fff}
 .btn.objf-ci{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--line));font-weight:700}
@@ -1917,9 +1910,6 @@ table.t tr:hover td{background:var(--hover)}
 .btn.objf-ci.wh-ci::before{background:var(--warn)}
 .btn.objf-debt.on,.btn.objf-ci.on{border-color:var(--acc)!important;background:var(--acc-tint)!important;color:var(--txt)!important}
 .btn.ci-chip{color:var(--txt)!important;border-color:var(--line)!important}
-.pay-card{background:var(--panel)!important;border:1px solid var(--line)!important;box-shadow:var(--shadow);border-left:4px solid var(--ok)!important}
-.pay-card.off{border-left-color:var(--line2)!important}
-.pay-card .pay-t{color:var(--mut)!important}
 .bot-tile .bot-ic{background:var(--panel2)!important;color:var(--mut)!important}
 /* мастера над списком объектов — строгие текстовые вкладки (как фильтр-вкладки в SAP / Outlook):
    без кружков, рамок и заливок; выбранный — синяя черта снизу */
@@ -2169,8 +2159,7 @@ body.fw-busy,body.fw-busy *{cursor:default!important}
 .chat-win{animation:apPop .42s var(--spring-pop) backwards!important}
 /* нигде нет КАПСА — подписи обычным регистром, как у Apple */
 .te *,.te *::before{text-transform:none!important}
-.pay-card .pay-t,.ph + .kpis .kpi .l,.ph .xl-group::before,.obj-grp,.wh-det-h,.tg-h,.roles-grp td,.ret-t tr.ret-xh td,.cmdk-grp{letter-spacing:0!important}
-.pay-card .pay-t{font-size:13px!important;font-weight:600!important}
+.ph + .kpis .kpi .l,.ph .xl-group::before,.obj-grp,.wh-det-h,.tg-h,.roles-grp td,.ret-t tr.ret-xh td,.cmdk-grp{letter-spacing:0!important}
 .obj-iq{flex:1 1 200px!important;min-width:140px!important}
 /* шапка раздела и полоса показателей — на общем сером фоне (без белой полосы во всю ширину), как в Apple */
 .ph + .kpis,.ph + .ph-flt{background:transparent!important;box-shadow:none!important;clip-path:none!important;padding-top:10px!important}
@@ -2412,6 +2401,34 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
 .ph h2 .st-txt{font-size:17px;margin-left:8px;letter-spacing:0}
 .te select.inp.obj-st-sel{color:color-mix(in srgb,var(--bc) 82%,var(--txt))!important;font-weight:600}
 .te select.obj-st-sel option{color:var(--txt);font-weight:400}
+/* карточка «Оплата клиента» (PayCard) */
+.payc{background:var(--panel);border-radius:16px;box-shadow:var(--shadow);padding:18px 20px 16px}
+.payc-top{display:flex;align-items:center;gap:14px}
+.payc-main{flex:1;min-width:0}
+.payc-l{font-size:13px;font-weight:500;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.payc-v{font-size:34px;line-height:1.15;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums;white-space:nowrap;margin-top:1px;transition:color .2s}
+.payc-v small{font-size:.55em;font-weight:600;color:var(--mut);margin-left:6px;letter-spacing:0}
+.payc-v.due{color:var(--bad)}.payc-v.hot{color:var(--ok)}
+.payc.off .payc-v{color:var(--mut)}
+.payc-ok{width:44px;height:44px;flex:none;animation:apPop .5s var(--spring-pop) backwards}
+.payc-ok circle{fill:var(--ok)}
+.payc-ok path{fill:none;stroke:#fff;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:30;animation:paycTick .45s .28s var(--spring) backwards}
+@keyframes paycTick{from{stroke-dashoffset:30}to{stroke-dashoffset:0}}
+.payc-bar{display:flex;gap:2px;height:18px;margin:14px 0 10px;border-radius:6px;overflow:hidden;background:var(--fill)}
+.payc-bar>i{display:block;height:100%;min-width:4px;flex:none;box-sizing:border-box;cursor:pointer;transition:width .6s var(--spring),opacity .2s;animation:paycGrow .6s calc(var(--n)*90ms + .1s) var(--spring) backwards}
+.payc-bar>i:last-child{flex-shrink:1}
+.payc-bar.hot>i:not(.on){opacity:.35}
+@keyframes paycGrow{from{width:0;min-width:0}}
+.payc-sub{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mut)}
+.payc-sub b{color:var(--txt);font-weight:600}
+.payc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.payc-chip{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:8px;padding:5px 10px;background:var(--fill2);color:var(--mut);font-size:12.5px;cursor:pointer;transition:background .18s}
+.payc-chip b{color:var(--txt);font-weight:600;font-variant-numeric:tabular-nums}
+.payc-chip i{width:8px;height:8px;border-radius:2.5px;flex:none}
+.payc-chip:hover,.payc-chip.on{background:var(--fill)}
+.payc-chip:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+@media(max-width:640px){.payc{padding:16px}.payc-top{flex-wrap:wrap}.payc-top .btn{width:100%;justify-content:center;min-height:44px}.payc-v{font-size:30px}.payc-chip{min-height:34px}}
+@media(prefers-reduced-motion:reduce){.payc-ok,.payc-ok path,.payc-bar>i{animation:none!important;transition:none!important}}
 /* «Убегающая» кнопка «Войти» на экране входа (LoginScreen): пока не введены логин и пароль (и пока печатают пароль) — узкая, прыгает от мыши, поймать нельзя */
 .lg-run{position:relative;margin-top:14px;height:34px;transition:height .45s var(--spring)}
 .lg-run.on{height:120px}
@@ -9062,11 +9079,6 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
     await reload();
     if (!r.error) back();
   };
-  const setField = async (patch, what) => {
-    const r = await db.from("objects").update(patch).eq("id", obj.id);
-    if (!r.error) await logAction("Объект: " + what, "object:" + obj.name, Object.values(patch).filter((x) => x != null && typeof x !== "object").join(" · "));
-    await reload();
-  };
   const delItem = async (iid) => {
     const it = (obj.items || []).find((i) => i.id === iid) || {};
     const ok = await saveItems((cur) => cur.filter((i) => i.id !== iid));
@@ -9660,11 +9672,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
             {obj.client} · {obj.phone} · менеджер:{" "}
             <b style={{ color: "var(--txt)" }}>{obj.manager || "—"}</b>{/* менеджер — тот, кто создал заявку; менять нельзя */}
             {" "}· мастер:{" "}
-            <select className="inp" style={{ display: "inline-block", width: "auto", padding: "2px 6px", fontSize: 12 }} value={obj.master_id || ""}
-              onChange={(e) => { const m = masters.find((x) => x.id === e.target.value); setField({ master_id: e.target.value || null, master: m ? m.name : obj.master }, "мастер"); }}>
-              <option value="">{obj.master && !obj.master_id ? obj.master + " (без привязки)" : "—"}</option>
-              {masters.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
+            <b style={{ color: "var(--txt)" }}>{(masters.find((m) => m.id === obj.master_id) || {}).name || obj.master || "—"}</b>{/* мастер — только текст (просьба руководителя); меняется в «Изменить объект» */}
           </div>
         </div>
         {/* статус: поле по ширине выбранного слова (не по самому длинному пункту списка) */}
@@ -9694,21 +9702,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
           ? <KPI l={f.clientDebt < 0 ? "Переплата клиента" : "Долг клиента"} v={Math.abs(f.clientDebt)} c={f.clientDebt > 0 ? "var(--bad)" : f.clientDebt < 0 ? "var(--txt)" : "var(--mut)"} />
           : <KPI l="Долг клиента — не учитывается" v={Math.max(0, f.clientDebt)} c="var(--mut)" />}
       </div>}
-      {canPay !== null && (() => {
-        const tot = Math.max(0, f.saleNet), paid = f.paidClient, left = f.clientDebt, pct = tot > 0.004 ? Math.max(0, Math.min(100, (paid / tot) * 100)) : paid > 0 ? 100 : 0;
-        return (
-          <div className={"pay-card sect" + (canPay ? "" : " off")}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="pay-t"><Ic n="cash" /> Оплата клиента</div>
-              <div className="pay-prog"><i style={{ width: pct + "%" }} /></div>
-              <div className="sm">Оплачено <b style={{ color: "var(--ok)" }}>{fmt2(paid)}</b> из {fmt2(tot)} ({Math.round(pct)}%)
-                {left > 0.004 ? <> · осталось <b style={{ color: "var(--bad)" }}>{fmt2(left)}</b></> : left < -0.004 ? <> · переплата <b>{fmt2(-left)}</b></> : tot > 0.004 ? <> · <b style={{ color: "var(--ok)" }}>оплачено полностью ✓</b></> : null}
-              </div>
-              {!canPay && <div className="xs mut" style={{ marginTop: 3 }}>Оплату можно записать после статуса «В процессе».</div>}
-            </div>
-            {canPay && <button className="btn pay-btn" onClick={payClient} title="Записать оплату клиента (Alt+P)"><Ic n="cash" /> {pObj ? "+ Банковский платёж" : "+ Оплата клиента"}</button>}
-          </div>);
-      })()}
+      {canPay !== null && <PayCard f={f} ops={finance_ops.filter((x) => x.object_id === obj.id && x.type === "client_payment" && !x.voided)} on={!!canPay} onPay={payClient} payLabel={pObj ? "Банковский платёж" : "Оплата клиента"} />}
       {pObj && (perech
         ? <PerechPanel obj={obj} data={data} reload={reload} toast={toast} onPay={() => setPerechPay(true)} />
         : <div className="card sect sm" style={{ padding: "10px 14px" }}><Badge c="var(--acc)">Перечисление</Badge> Клиент платит через банк: «Excel клиенту» — в сумах (или в $ — выбор при скачивании). Договор, счета и банковские платежи — у сотрудников с правом «Перечисление».</div>)}
@@ -10082,6 +10076,57 @@ function PercentModal({ obj, batches, onClose, onApply }) {
         <button className="btn pri" disabled={!valid || !list.length || busy} onClick={async () => { setBusy(true); await onApply(p, scope === "all" ? null : Number(scope)); setBusy(false); }}>{busy ? "Применяю…" : "Применить прибыль " + (valid ? fmt(p) + "%" : "")}</button>
       </div>
     </Modal>
+  );
+}
+/* Карточка «Оплата клиента» (декабрь 2026): как «Хранилище iPhone» — крупно остаток, ниже полоса, где каждая оплата — свой отрезок.
+   Навели / нажали на отрезок или на подпись оплаты — видно, когда, сколько и как заплатили. */
+function PayCard({ f, ops, on, onPay, payLabel }) {
+  const [hot, setHot] = useState(null);
+  const [all, setAll] = useState(false);
+  const tot = Math.max(0, f.saleNet), paid = f.paidClient, left = f.clientDebt;
+  const day = (o) => String(o.op_date || o.created_at || "").slice(0, 10);
+  const short = (d) => { const x = new Date(d + "T12:00:00"); return isNaN(x) ? "—" : x.toLocaleDateString("ru-RU", { day: "numeric", month: "short", ...(d.slice(0, 4) !== today().slice(0, 4) ? { year: "numeric" } : {}) }).replace(/ г\.$/, "").replace(".", ""); };
+  const list = on ? [...ops].sort((a, b) => day(a).localeCompare(day(b)) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) : [];
+  const pays = list.filter((o) => Number(o.amount) > 0);
+  // возврат денег клиенту укорачивает полосу с конца (последние оплаты)
+  let back = list.filter((o) => Number(o.amount) < 0).reduce((a, o) => a - Number(o.amount), 0);
+  const refunded = round2(back);
+  const base = Math.max(tot, paid, 0.01);
+  const segs = [...pays].reverse().map((o) => { const a = Number(o.amount), cut = Math.min(back, a); back -= cut; return { o, w: ((a - cut) / base) * 100 }; }).reverse();
+  const pct = tot > 0.004 ? Math.max(0, Math.min(100, (paid / tot) * 100)) : paid > 0 ? 100 : 0;
+  const pctT = pct > 99.5 && left > 0.004 ? 99 : pct > 0 && pct < 1 ? 1 : Math.round(pct); // 100% — только когда долга правда нет
+  const over = on && left < -0.004, full = on && !over && tot > 0.004 && left <= 0.004;
+  const tone = (n) => "color-mix(in srgb,var(--ok) " + [100, 74, 56, 86, 64][n % 5] + "%,var(--panel))";
+  const h = pays.find((o) => o.id === hot);
+  const last = pays[pays.length - 1];
+  const ago = last ? Math.round((new Date(today() + "T12:00:00") - new Date(day(last) + "T12:00:00")) / 864e5) : 0;
+  const agoT = ago <= 0 ? "сегодня" : ago === 1 ? "вчера" : ago + " " + plural(ago, "день", "дня", "дней") + " назад";
+  const chips = all || pays.length <= 5 ? pays : pays.slice(-4);
+  const hov = (o) => ({ onMouseEnter: () => setHot(o.id), onMouseLeave: () => setHot(null), onFocus: () => setHot(o.id), onBlur: () => setHot(null), onClick: () => setHot(o.id) });
+  return (
+    <div className={"payc sect" + (on ? "" : " off") + (full || over ? " done" : "")}>
+      <div className="payc-top">
+        {(full || over) && <svg className="payc-ok" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" /><path d="M13 22.8l6.2 6.2L31.5 16" /></svg>}
+        <div className="payc-main">
+          <div className="payc-l">{h ? short(day(h)) + " · " + (payText(h) || "Оплата клиента") : !on ? "Оплата клиента" : over ? "Переплата клиента" : full ? "Оплачено полностью" : "Осталось получить"}</div>
+          <div className={"payc-v" + (h ? " hot" : on && left > 0.004 ? " due" : "")}>{h ? fmt2(h.amount) : <AnimNum v={over ? -left : full ? paid : on ? Math.max(0, left) : tot} f={fmt2} />}<small>$</small></div>
+        </div>
+        {on && <button className={"btn " + (full || over ? "payc-more" : "pay-btn")} onClick={onPay} title="Записать оплату клиента (Alt+P)"><Ic n="plus" /> {payLabel}</button>}
+      </div>
+      <div className={"payc-bar" + (hot ? " hot" : "")} role="img" aria-label={"Оплачено " + pctT + "%"}>
+        {segs.map(({ o, w }, n) => w > 0 && <i key={o.id} className={hot === o.id ? "on" : ""} style={{ width: w + "%", background: tone(n), "--n": Math.min(n, 6) }} {...hov(o)} />)}
+      </div>
+      <div className="payc-sub">
+        {on ? <span>Оплачено <b>{fmt2(paid)}</b> из {fmt2(tot)}{last ? <> · последняя оплата {agoT}</> : null}{refunded > 0.004 ? <> · возвращено клиенту {fmt2(refunded)}</> : null}</span>
+          : <span>Оплату можно записать после статуса «В процессе»</span>}
+        {on && tot > 0.004 && <b className="payc-pct"><AnimNum v={pctT} />%</b>}
+      </div>
+      {pays.length > 0 && <div className="payc-chips">
+        {chips.length < pays.length && <button type="button" className="payc-chip more" onClick={() => setAll(true)}>ещё {pays.length - chips.length}</button>}
+        {chips.map((o) => <button type="button" key={o.id} className={"payc-chip" + (hot === o.id ? " on" : "")} title={[dt(day(o)), payText(o), o.note].filter(Boolean).join(" · ")} {...hov(o)}>
+          <i style={{ background: tone(pays.indexOf(o)) }} />{short(day(o))}<b>{fmt2(o.amount)}</b></button>)}
+      </div>}
+    </div>
   );
 }
 function ShipModal({ obj, batches, fin, supName, onClose, onShip, onUnship }) {
