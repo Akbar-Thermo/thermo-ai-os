@@ -1204,6 +1204,14 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
         await db.update("requests", "id=eq." + row.id, { lines: L });
         if (f.text) await zkFwdApply({ id: row.id, lines: L }, f.text); else await zkPmDone(L, zkFwdDoneText(L));
       }
+      for (const g of F.post || []) { // отправить в группу расходов (с объектом, если он уже выбран; иначе — «без объекта», auto: потом можно выбрать)
+        const row = (await db.select("requests", "id=eq." + g.id + "&mode=eq." + ZK_INV + "&select=id,lines"))[0];
+        if (!row || row.lines.skip) continue;
+        let L = { ...row.lines, fwd: null, expMsg: null, ...(row.lines.obj ? { noobj: false, auto: false } : { noobj: true, auto: true }), by: row.lines.by || "бот" };
+        await db.update("requests", "id=eq." + row.id, { lines: L });
+        L = await zkPost(row.id, L, await zkCfg());
+        await zkPmDone(L, (L.obj ? "✅ 🏠 <b>" + esc(L.name) + "</b> — " : "📤 ") + esc(L.supName || "") + (L.number ? " №" + esc(L.number) : "") + " · отправлено в группу расходов" + (L.obj ? "" : " без объекта — выберите объект ответом в группе"));
+      }
       for (const k of F.skip || []) {
         const row = (await db.select("requests", "id=eq." + k.id + "&mode=eq." + ZK_INV + "&select=id,lines"))[0];
         if (!row) continue;
