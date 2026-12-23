@@ -2402,33 +2402,20 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
 .te select.inp.obj-st-sel{color:color-mix(in srgb,var(--bc) 82%,var(--txt))!important;font-weight:600}
 .te select.obj-st-sel option{color:var(--txt);font-weight:400}
 /* карточка «Оплата клиента» (PayCard) */
-.payc{background:var(--panel);border-radius:16px;box-shadow:var(--shadow);padding:18px 20px 16px}
-.payc-top{display:flex;align-items:center;gap:14px}
-.payc-main{flex:1;min-width:0}
-.payc-l{font-size:13px;font-weight:500;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.payc-v{font-size:34px;line-height:1.15;font-weight:700;letter-spacing:-.025em;font-variant-numeric:tabular-nums;white-space:nowrap;margin-top:1px;transition:color .2s}
-.payc-v small{font-size:.55em;font-weight:600;color:var(--mut);margin-left:6px;letter-spacing:0}
-.payc-v.due{color:var(--bad)}.payc-v.hot{color:var(--ok)}
-.payc.off .payc-v{color:var(--mut)}
-.payc-ok{width:44px;height:44px;flex:none;animation:apPop .5s var(--spring-pop) backwards}
-.payc-ok circle{fill:var(--ok)}
-.payc-ok path{fill:none;stroke:#fff;stroke-width:3.6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:30;animation:paycTick .45s .28s var(--spring) backwards}
-@keyframes paycTick{from{stroke-dashoffset:30}to{stroke-dashoffset:0}}
-.payc-bar{display:flex;gap:2px;height:18px;margin:14px 0 10px;border-radius:6px;overflow:hidden;background:var(--fill)}
-.payc-bar>i{display:block;height:100%;min-width:4px;flex:none;box-sizing:border-box;cursor:pointer;transition:width .6s var(--spring),opacity .2s;animation:paycGrow .6s calc(var(--n)*90ms + .1s) var(--spring) backwards}
-.payc-bar>i:last-child{flex-shrink:1}
-.payc-bar.hot>i:not(.on){opacity:.35}
-@keyframes paycGrow{from{width:0;min-width:0}}
-.payc-sub{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--mut)}
-.payc-sub b{color:var(--txt);font-weight:600}
-.payc-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.payc-chip{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:8px;padding:5px 10px;background:var(--fill2);color:var(--mut);font-size:12.5px;cursor:pointer;transition:background .18s}
-.payc-chip b{color:var(--txt);font-weight:600;font-variant-numeric:tabular-nums}
-.payc-chip i{width:8px;height:8px;border-radius:2.5px;flex:none}
-.payc-chip:hover,.payc-chip.on{background:var(--fill)}
-.payc-chip:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-@media(max-width:640px){.payc{padding:16px}.payc-top{flex-wrap:wrap}.payc-top .btn{width:100%;justify-content:center;min-height:44px}.payc-v{font-size:30px}.payc-chip{min-height:34px}}
-@media(prefers-reduced-motion:reduce){.payc-ok,.payc-ok path,.payc-bar>i{animation:none!important;transition:none!important}}
+.payc{background:var(--panel);border-radius:12px;box-shadow:var(--shadow);padding:14px 18px 16px}
+.payc-h{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:34px;margin-bottom:10px}
+.payc-h h3{margin:0;font-size:15px;font-weight:600}
+.payc-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.payc-c{display:flex;flex-direction:column;min-width:0;padding:0 18px;border-left:1px solid var(--line)}
+.payc-c:first-child{padding-left:0;border-left:0}
+.payc-l{font-size:12.5px;color:var(--mut)}
+.payc-v{font-size:22px;line-height:1.3;font-weight:600;letter-spacing:-.015em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.payc-v.due{color:var(--bad)}.payc-v.mut{color:var(--mut)}
+.payc-s{font-size:12.5px;color:var(--mut);line-height:1.35}
+.payc-done{color:color-mix(in srgb,var(--ok) 82%,var(--txt));font-weight:600}
+.payc-bar{height:4px;margin-top:14px;border-radius:2px;overflow:hidden;background:var(--fill)}
+.payc-bar>i{display:block;height:100%;border-radius:2px;background:var(--ok);transition:width .5s var(--spring)}
+@media(max-width:640px){.payc{padding:14px 16px 16px}.payc-row{grid-template-columns:1fr}.payc-c,.payc-c:first-child{display:grid;grid-template-columns:1fr auto;align-items:baseline;column-gap:12px;padding:9px 0;border-left:0;border-top:1px solid var(--line)}.payc-c:first-child{border-top:0;padding-top:0}.payc-l{font-size:15px;color:var(--txt)}.payc-v{font-size:17px}.payc-s{grid-column:1/-1}.payc-s:empty{display:none}.payc-bar{margin-top:6px}}
 /* «Убегающая» кнопка «Войти» на экране входа (LoginScreen): пока не введены логин и пароль (и пока печатают пароль) — узкая, прыгает от мыши, поймать нельзя */
 .lg-run{position:relative;margin-top:14px;height:34px;transition:height .45s var(--spring)}
 .lg-run.on{height:120px}
@@ -9702,7 +9689,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
           ? <KPI l={f.clientDebt < 0 ? "Переплата клиента" : "Долг клиента"} v={Math.abs(f.clientDebt)} c={f.clientDebt > 0 ? "var(--bad)" : f.clientDebt < 0 ? "var(--txt)" : "var(--mut)"} />
           : <KPI l="Долг клиента — не учитывается" v={Math.max(0, f.clientDebt)} c="var(--mut)" />}
       </div>}
-      {canPay !== null && <PayCard f={f} ops={finance_ops.filter((x) => x.object_id === obj.id && x.type === "client_payment" && !x.voided)} on={!!canPay} onPay={payClient} payLabel={pObj ? "Банковский платёж" : "Оплата клиента"} />}
+      {canPay !== null && <PayCard f={f} ops={finance_ops.filter((x) => x.object_id === obj.id && x.type === "client_payment" && !x.voided)} on={!!canPay} onPay={payClient} payLabel={pObj ? "Банковский платёж" : "Записать оплату"} />}
       {pObj && (perech
         ? <PerechPanel obj={obj} data={data} reload={reload} toast={toast} onPay={() => setPerechPay(true)} />
         : <div className="card sect sm" style={{ padding: "10px 14px" }}><Badge c="var(--acc)">Перечисление</Badge> Клиент платит через банк: «Excel клиенту» — в сумах (или в $ — выбор при скачивании). Договор, счета и банковские платежи — у сотрудников с правом «Перечисление».</div>)}
@@ -10078,54 +10065,43 @@ function PercentModal({ obj, batches, onClose, onApply }) {
     </Modal>
   );
 }
-/* Карточка «Оплата клиента» (декабрь 2026): как «Хранилище iPhone» — крупно остаток, ниже полоса, где каждая оплата — свой отрезок.
-   Навели / нажали на отрезок или на подпись оплаты — видно, когда, сколько и как заплатили. */
+/* Карточка «Оплата клиента» (декабрь 2026): расчёт в одну строку — сумма − оплачено = осталось; под цифрами — из чего они сложились.
+   Без украшений (просьба руководителя): список самих оплат — ниже, в «Финансовых операциях». */
 function PayCard({ f, ops, on, onPay, payLabel }) {
-  const [hot, setHot] = useState(null);
-  const [all, setAll] = useState(false);
   const tot = Math.max(0, f.saleNet), paid = f.paidClient, left = f.clientDebt;
   const day = (o) => String(o.op_date || o.created_at || "").slice(0, 10);
-  const short = (d) => { const x = new Date(d + "T12:00:00"); return isNaN(x) ? "—" : x.toLocaleDateString("ru-RU", { day: "numeric", month: "short", ...(d.slice(0, 4) !== today().slice(0, 4) ? { year: "numeric" } : {}) }).replace(/ г\.$/, "").replace(".", ""); };
-  const list = on ? [...ops].sort((a, b) => day(a).localeCompare(day(b)) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) : [];
-  const pays = list.filter((o) => Number(o.amount) > 0);
-  // возврат денег клиенту укорачивает полосу с конца (последние оплаты)
-  let back = list.filter((o) => Number(o.amount) < 0).reduce((a, o) => a - Number(o.amount), 0);
-  const refunded = round2(back);
-  const base = Math.max(tot, paid, 0.01);
-  const segs = [...pays].reverse().map((o) => { const a = Number(o.amount), cut = Math.min(back, a); back -= cut; return { o, w: ((a - cut) / base) * 100 }; }).reverse();
-  const pct = tot > 0.004 ? Math.max(0, Math.min(100, (paid / tot) * 100)) : paid > 0 ? 100 : 0;
-  const pctT = pct > 99.5 && left > 0.004 ? 99 : pct > 0 && pct < 1 ? 1 : Math.round(pct); // 100% — только когда долга правда нет
-  const over = on && left < -0.004, full = on && !over && tot > 0.004 && left <= 0.004;
-  const tone = (n) => "color-mix(in srgb,var(--ok) " + [100, 74, 56, 86, 64][n % 5] + "%,var(--panel))";
-  const h = pays.find((o) => o.id === hot);
+  const pays = on ? ops.filter((o) => Number(o.amount) > 0).sort((a, b) => day(a).localeCompare(day(b)) || String(a.created_at || "").localeCompare(String(b.created_at || ""))) : [];
   const last = pays[pays.length - 1];
-  const ago = last ? Math.round((new Date(today() + "T12:00:00") - new Date(day(last) + "T12:00:00")) / 864e5) : 0;
-  const agoT = ago <= 0 ? "сегодня" : ago === 1 ? "вчера" : ago + " " + plural(ago, "день", "дня", "дней") + " назад";
-  const chips = all || pays.length <= 5 ? pays : pays.slice(-4);
-  const hov = (o) => ({ onMouseEnter: () => setHot(o.id), onMouseLeave: () => setHot(null), onFocus: () => setHot(o.id), onBlur: () => setHot(null), onClick: () => setHot(o.id) });
+  const refunded = on ? round2(ops.reduce((a, o) => a + Math.max(0, -Number(o.amount) || 0), 0)) : 0;
+  const pct = tot > 0.004 ? Math.max(0, Math.min(100, (paid / tot) * 100)) : paid > 0 ? 100 : 0;
+  const pctT = pct > 99 && left > 0.004 ? 99 : pct > 0 && pct < 1 ? 1 : Math.round(pct); // 100% — только когда долга правда нет
+  const over = on && left < -0.004, full = on && !over && tot > 0.004 && left <= 0.004;
+  // из чего сумма: только если есть возвраты, скидка или расходы за счёт клиента
+  const parts = [f.retSale > 0.004 && "− возвраты " + fmt2(f.retSale), Math.abs(f.discount) > 0.004 && "− скидка " + fmt2(f.discount), f.clientExp > 0.004 && "+ доп. расходы " + fmt2(f.clientExp)].filter(Boolean);
   return (
-    <div className={"payc sect" + (on ? "" : " off") + (full || over ? " done" : "")}>
-      <div className="payc-top">
-        {(full || over) && <svg className="payc-ok" viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="22" /><path d="M13 22.8l6.2 6.2L31.5 16" /></svg>}
-        <div className="payc-main">
-          <div className="payc-l">{h ? short(day(h)) + " · " + (payText(h) || "Оплата клиента") : !on ? "Оплата клиента" : over ? "Переплата клиента" : full ? "Оплачено полностью" : "Осталось получить"}</div>
-          <div className={"payc-v" + (h ? " hot" : on && left > 0.004 ? " due" : "")}>{h ? fmt2(h.amount) : <AnimNum v={over ? -left : full ? paid : on ? Math.max(0, left) : tot} f={fmt2} />}<small>$</small></div>
+    <div className="payc sect">
+      <div className="payc-h">
+        <h3>Оплата клиента</h3>
+        {on && <button className={"btn" + (full || over ? "" : " pay-btn sm2")} onClick={onPay} title="Записать оплату клиента (Alt+P)"><Ic n="plus" /> {payLabel}</button>}
+      </div>
+      <div className="payc-row">
+        <div className="payc-c">
+          <span className="payc-l">Сумма, $</span>
+          <span className="payc-v">{fmt2(tot)}</span>
+          {parts.length > 0 && <span className="payc-s">товар {fmt2(f.sale)} {parts.join(" ")}</span>}
         </div>
-        {on && <button className={"btn " + (full || over ? "payc-more" : "pay-btn")} onClick={onPay} title="Записать оплату клиента (Alt+P)"><Ic n="plus" /> {payLabel}</button>}
+        <div className="payc-c">
+          <span className="payc-l">Оплачено{on && tot > 0.004 ? " · " + pctT + "%" : ""}</span>
+          <span className="payc-v">{fmt2(paid)}</span>
+          <span className="payc-s">{!on ? "запись — после статуса «В процессе»" : !last ? "оплат ещё не было" : pays.length > 1 ? pays.length + " " + plural(pays.length, "оплата", "оплаты", "оплат") + ", последняя " + dt(day(last)) : dt(day(last)) + (payInfo(last).id ? " · " + payInfo(last).label : "")}{refunded > 0.004 ? " · возвращено " + fmt2(refunded) : ""}</span>
+        </div>
+        <div className="payc-c">
+          <span className="payc-l">{over ? "Переплата" : "Осталось"}</span>
+          <span className={"payc-v" + (!on || full ? " mut" : left > 0.004 ? " due" : "")}>{fmt2(on ? Math.abs(left) : Math.max(0, left))}</span>
+          <span className="payc-s">{full ? <span className="payc-done">Оплачено полностью</span> : over ? "клиент заплатил больше суммы" : !on ? "в долг пока не входит" : ""}</span>
+        </div>
       </div>
-      <div className={"payc-bar" + (hot ? " hot" : "")} role="img" aria-label={"Оплачено " + pctT + "%"}>
-        {segs.map(({ o, w }, n) => w > 0 && <i key={o.id} className={hot === o.id ? "on" : ""} style={{ width: w + "%", background: tone(n), "--n": Math.min(n, 6) }} {...hov(o)} />)}
-      </div>
-      <div className="payc-sub">
-        {on ? <span>Оплачено <b>{fmt2(paid)}</b> из {fmt2(tot)}{last ? <> · последняя оплата {agoT}</> : null}{refunded > 0.004 ? <> · возвращено клиенту {fmt2(refunded)}</> : null}</span>
-          : <span>Оплату можно записать после статуса «В процессе»</span>}
-        {on && tot > 0.004 && <b className="payc-pct"><AnimNum v={pctT} />%</b>}
-      </div>
-      {pays.length > 0 && <div className="payc-chips">
-        {chips.length < pays.length && <button type="button" className="payc-chip more" onClick={() => setAll(true)}>ещё {pays.length - chips.length}</button>}
-        {chips.map((o) => <button type="button" key={o.id} className={"payc-chip" + (hot === o.id ? " on" : "")} title={[dt(day(o)), payText(o), o.note].filter(Boolean).join(" · ")} {...hov(o)}>
-          <i style={{ background: tone(pays.indexOf(o)) }} />{short(day(o))}<b>{fmt2(o.amount)}</b></button>)}
-      </div>}
+      {on && <div className="payc-bar" role="img" aria-label={"Оплачено " + pctT + "%"}><i style={{ width: pct + "%" }} /></div>}
     </div>
   );
 }
