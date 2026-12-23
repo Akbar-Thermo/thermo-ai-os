@@ -569,7 +569,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const rows = await db.select("requests", "mode=in.(" + ZK_CFG + "," + ZK_PEND + "," + ZK_ST + ")&select=id,mode,lines");
     const c = rows.find((r) => r.mode === ZK_CFG), p = rows.find((r) => r.mode === ZK_PEND), st = rows.find((r) => r.mode === ZK_ST);
     const L = (c && c.lines && typeof c.lines === "object" && !Array.isArray(c.lines) ? c.lines : {}) || {};
-    return { c, p, st, sup: L.sup || {}, exp: L.exp ? String(L.exp) : "", pick: Array.isArray(L.pick) ? L.pick.map(String) : [], ord: Array.isArray(L.ord) ? L.ord.map(String) : [], groups: (p && p.lines && Array.isArray(p.lines.groups) ? p.lines.groups : []), k: (st && st.lines && st.lines.k) || {} };
+    return { c, p, st, auto: L.auto === true, sup: L.sup || {}, exp: L.exp ? String(L.exp) : "", pick: Array.isArray(L.pick) ? L.pick.map(String) : [], ord: Array.isArray(L.ord) ? L.ord.map(String) : [], groups: (p && p.lines && Array.isArray(p.lines.groups) ? p.lines.groups : []), k: (st && st.lines && st.lines.k) || {} };
   }
   async function zkPending(z, chat) {
     const gs = z.groups.filter((g) => String(g.id) !== String(chat.id));
@@ -1038,7 +1038,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   const zkWaiting = (L) => (L.kind === "inv" || L.kind === "ret") && !L.obj && !L.retKey && !L.skip && !L.manual && !L.done;
   async function zkAutoPost() {
     const z = await zkCfg();
-    if (!z.exp) return 0;
+    // ВЫКЛЮЧЕНО 23.12.2026: T E сам пересылает накладные в «Rasxodlar» с подписью объекта — бот дублировал. Включить: te_zk.auto = true
+    if (!z.exp || z.auto !== true) return 0;
     const before = new Date(now().getTime() - 2 * 3600e3).toISOString();
     const rows = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + ZK_AUTO_FROM + "&created_at=lte." + before + "&order=created_at.asc&limit=10&select=id,lines"))
       .filter((r) => r.lines && zkWaiting(r.lines) && !r.lines.noobj && !r.lines.expMsg && Array.isArray(r.lines.pm) && r.lines.pm.length);
