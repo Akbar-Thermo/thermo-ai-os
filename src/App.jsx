@@ -3258,12 +3258,15 @@ function supplierStats(sup, objects, ops, whMoves) {
   const balance = round2(purchases - returns - paid); // < 0 — переплата (аванс поставщику)
   return { purchases: round2(purchases), paid: round2(paid), returns: round2(returns), balance, debt: Math.max(0, balance) };
 }
+// база бонуса мастера (решение руководителя, декабрь 2026): прибыль, которая остаётся компании —
+// валовая прибыль (продажа − себестоимость) минус доп. расходы по объекту (бонус в базу не входит)
+const bonusBase = (f) => round2(f.gross - f.expense);
 function masterStats(m, objects, ops) {
   const objs = objects.filter((o) => isLive(o) && (o.master_id === m.id || (o.master && o.master === m.name)));
-  let sale = 0, gross = 0, net = 0, accrued = 0, clientDebt = 0;
+  let sale = 0, gross = 0, net = 0, accrued = 0, clientDebt = 0, base = 0;
   const rows = objs.map((o) => {
     const f = calcObject(o, ops);
-    sale += f.saleNet; gross += f.gross; net += f.net; accrued += f.bonus; clientDebt += Math.max(0, f.clientDebt);
+    sale += f.saleNet; gross += f.gross; net += f.net; accrued += f.bonus; clientDebt += Math.max(0, f.clientDebt); base += bonusBase(f);
     return { o, f };
   });
   const direct = (ops || []).filter((x) => !x.voided && x.type === "bonus" && x.master_id === m.id && !x.object_id).reduce((a, x) => a + (x.amount || 0), 0);
@@ -3271,7 +3274,7 @@ function masterStats(m, objects, ops) {
   const paid = (ops || []).filter((x) => !x.voided && x.type === "bonus_payment" && x.master_id === m.id).reduce((a, x) => a + (x.amount || 0), 0);
   return { rows, count: objs.length, sale, gross, net, accrued, direct, paid, clientDebt,
     debtToMaster: Math.max(0, accrued - paid),
-    suggested: gross * ((m.bonus_percent || 0) / 100) };
+    base, suggested: base * ((m.bonus_percent || 0) / 100) };
 }
 /* ---- Склад Thermo: приход с возвратов, отгрузка на объекты ---- */
 // строка склада для товара: по product_id, а у позиций «вручную» (товара нет в базе) — по названию.
@@ -7120,7 +7123,7 @@ function RequestWizard({ data, reload, toast, openObject, draftKey = WZ_KEY, onM
     if (!newMasterName.trim()) return;
     setSavingMaster(true);
     try {
-      const { data: ins, error } = await db.from("masters").insert(cleanUuids({ name: newMasterName.trim(), phone: newMasterPhone.trim(), status: "active", specialty: "", bonus_percent: 0, note: "" }));
+      const { data: ins, error } = await db.from("masters").insert(cleanUuids({ name: newMasterName.trim(), phone: newMasterPhone.trim(), status: "active", specialty: "", bonus_percent: 10, note: "" }));
       if (error) throw new Error(error.message);
       const m = ins && ins[0];
       if (m) {
@@ -8825,7 +8828,7 @@ function ObjectEditModal({ obj, data, reload, toast, onClose }) {
   const addMaster = async () => {
     if (!mName.trim()) return;
     setBusy(true);
-    const { data: ins, error } = await db.from("masters").insert(cleanUuids({ name: mName.trim(), phone: mPhone.trim(), status: "active", specialty: "", bonus_percent: 0, note: "" }));
+    const { data: ins, error } = await db.from("masters").insert(cleanUuids({ name: mName.trim(), phone: mPhone.trim(), status: "active", specialty: "", bonus_percent: 10, note: "" }));
     setBusy(false);
     const m = !error && ins && ins[0];
     if (!m) return;
@@ -11270,7 +11273,7 @@ function MasterDetail({ m, data, reload, toast, back, openObject, edit, setEdit,
         <button className="btn ph-back" onClick={back}>← Мастера</button>
         <div style={{ marginRight: "auto" }}>
           <h2>{m.name} {m.status !== "active" && <Badge c="#9a9a9a">неактивен</Badge>}</h2>
-          <div className="sm mut">{m.specialty} · {m.phone}{fin ? " · бонус по умолчанию: " + (m.bonus_percent || 0) + "% от валовой" : ""}{m.note ? " · " + m.note : ""}</div>
+          <div className="sm mut">{m.specialty} · {m.phone}{fin ? " · бонус по умолчанию: " + (m.bonus_percent || 0) + "% от прибыли (продажа − себестоимость − расходы)" : ""}{m.note ? " · " + m.note : ""}</div>
         </div>
         {fin && <button className="btn" onClick={() => setEdit(m)}><Ic n="pencil" /> Редактировать</button>}
         {fin && <button className="btn" onClick={() => setAccForm(true)}>+ Начислить бонус</button>}
@@ -11490,7 +11493,7 @@ function MasterForm({ m, all = [], onClose, onSave }) {
         <Fld label="Имя"><input className="inp" value={v.name || ""} onChange={set("name")} autoFocus /></Fld>
         <Fld label="Телефон"><input className="inp" value={v.phone || ""} onChange={set("phone")} /></Fld>
         <Fld label="Специализация"><input className="inp" value={v.specialty || ""} onChange={set("specialty")} /></Fld>
-        <Fld label="% бонуса (от валовой)"><input type="number" className="inp" value={v.bonus_percent} onChange={set("bonus_percent")} /></Fld>
+        <Fld label="% бонуса (от прибыли компании)"><input type="number" className="inp" value={v.bonus_percent} onChange={set("bonus_percent")} /></Fld>
         <Fld label="Статус"><select className="inp" value={v.status || "active"} onChange={set("status")}><option value="active">активен</option><option value="inactive">неактивен</option></select></Fld>
         <Fld label="Заметка"><input className="inp" value={v.note || ""} onChange={set("note")} /></Fld>
       </div>
@@ -17608,7 +17611,7 @@ function AppInner() {
     return () => clearTimeout(t);
   }, [currentUser, role, data.objects, data.finance_ops]);
   // авто-бонус мастеру: когда объект оплачен (статус «Оплачено»/«Закрыто» или клиент оплатил всё),
-  // а бонус по объекту ещё не начислен — начисляем % мастера от валовой прибыли (одна запись «бонус», её можно изменить)
+  // а бонус по объекту ещё не начислен — начисляем % мастера от прибыли компании (bonusBase: валовая − доп. расходы) (одна запись «бонус», её можно изменить)
   const autoBonusBusy = useRef(new Set());
   useEffect(() => {
     if (!currentUser || role !== "boss" || !data.objects.length) return;
@@ -17622,7 +17625,8 @@ function AppInner() {
         if (data.finance_ops.some((x) => x.type === "bonus" && x.object_id === o.id && !x.voided)) continue;
         const f = calcObject(o, data.finance_ops);
         const paid = ["paid", "closed"].includes(o.status) || (f.saleNet > 0 && f.clientDebt <= 0);
-        if (!paid || !(f.gross > 0)) continue;
+        const base = bonusBase(f);
+        if (!paid || !(base > 0)) continue;
         autoBonusBusy.current.add(o.id);
         // программа может быть открыта у руководителя на двух устройствах: перед записью проверяем базу,
         // чтобы бонус по объекту не начислился дважды
@@ -17630,9 +17634,9 @@ function AppInner() {
         let fresh;
         try { fresh = await db.from("finance_ops").select().eq("object_id", o.id).eq("type", "bonus"); } finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); }
         if (fresh.error || (fresh.data || []).some((x) => !x.voided)) continue;
-        const amount = round2(f.gross * pct / 100);
-        const r = await db.from("finance_ops").insert(cleanUuids({ type: "bonus", master_id: m.id, object_id: o.id, amount, note: "авто: " + fmt(pct) + "% от валовой прибыли " + fmt2(f.gross), op_date: today(), user: "авто" }));
-        if (!r.error) { made++; await logAction("Авто-бонус мастеру", "master:" + m.name, "объект «" + o.name + "»: " + fmt(pct) + "% × " + fmt2(f.gross) + " = " + fmt2(amount)); }
+        const amount = round2(base * pct / 100);
+        const r = await db.from("finance_ops").insert(cleanUuids({ type: "bonus", master_id: m.id, object_id: o.id, amount, note: "авто: " + fmt(pct) + "% от прибыли " + fmt2(base) + " (продажа − себестоимость − расходы)", op_date: today(), user: "авто" }));
+        if (!r.error) { made++; await logAction("Авто-бонус мастеру", "master:" + m.name, "объект «" + o.name + "»: " + fmt(pct) + "% × " + fmt2(base) + " = " + fmt2(amount)); }
       }
       if (made) { await reload(); toast("Мастерам начислен бонус по оплаченным объектам: " + made); }
     }, 1500);
