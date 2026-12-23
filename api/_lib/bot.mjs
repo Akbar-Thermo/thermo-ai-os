@@ -837,9 +837,9 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const list = cands.slice(0, 12).map((c, i) => i + ") " + [c.o.name, c.o.client, c.o.address, c.o.master].filter(Boolean).join(" · ") + " · поставка " + c.b.no + (c.d ? " от " + c.d : "") + " · товары: " + (c.b.items || []).slice(0, 8).map((x) => x.name).join("; ")).join("\n");
     const inv = (L.items || []).slice(0, 15).map((x) => x.name + " — " + x.qty + " " + (x.unit || "")).join("; ");
     try {
-      const j = await ai.json({ system: "A heating/plumbing installation company receives supplier invoices in Telegram and must attach each to one of its construction objects. Using the invoice goods, any buyer/address/notes and recent chat messages, choose the object the invoice belongs to. Be conservative: if nothing clearly points to one object, answer -1. Reply with JSON only: {\"pick\":index or -1,\"conf\":0..1,\"why\":\"short reason in Russian\"}",
-        text: "Поставщик: " + (L.supName || "?") + "\nТовары накладной: " + (inv || "—") + "\n\nТекст (с накладной, подпись, сообщения группы):\n" + (ctx || "—") + "\n\nОбъекты:\n" + list, maxTokens: 200, meter: m && m.fn });
-      const i = Number(j && j.pick);
+      const j = await ai.json({ system: "A heating/plumbing installation company receives supplier invoices in Telegram and must attach each to one of its construction objects. Using the invoice goods, any buyer/address/notes and recent chat messages, choose the object the invoice belongs to. Be conservative: if nothing clearly points to one object, answer -1. Reply with JSON only: {\"pick\":index or -1,\"conf\":0..1,\"why\":\"reason in Russian, max 8 words\"}",
+        text: "Поставщик: " + (L.supName || "?") + "\nТовары накладной: " + (inv || "—") + "\n\nТекст (с накладной, подпись, сообщения группы):\n" + (ctx || "—") + "\n\nОбъекты:\n" + list, maxTokens: 300, meter: m && m.fn });
+      const i = j && j.pick != null && j.pick !== "" ? Number(j.pick) : NaN;
       if (Number.isInteger(i) && i >= 0 && i < Math.min(12, cands.length)) return { i, conf: Number(j.conf) || 0, why: String(j.why || "").slice(0, 120) };
     } catch (e) { console.error("zk ai pick:", e && e.message); }
     return null;
@@ -1060,7 +1060,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     return { cap, kb };
   }
   // ждущие накладные (14 дней): заново угадать объект (товары + текст + ИИ) и обновить сообщения у выбирающих. ?rezk=1
-  async function zkReguess(limit = 12) {
+  async function zkReguess(limit = 4) { // CPU функции ~2 с: по 4 накладные за вызов
     const since = new Date(now().getTime() - 14 * 864e5).toISOString();
     // по частям (ресурсы функции): только ещё не пересчитанные (нет rz), за вызов — limit штук
     const all = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&order=created_at.desc&limit=400&select=id,created_at,lines"))
