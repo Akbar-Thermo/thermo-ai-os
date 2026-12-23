@@ -1502,11 +1502,28 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (!ord && !rid) ord = rows.find((r) => Date.parse(r.lines.at || 0) > now().getTime() - 864e5) || null;
     if (!ord) return;
     const L = ord.lines;
-    const cap = "💬 Ответ <b>" + esc(String(L.supName || "Поставщик").toLocaleUpperCase("ru")) + "</b>\n🏠 <b>" + esc(L.name || "—") + "</b> · " + L.batch + "-я поставка\n👤 " + esc(nameOf(msg.from)) + ":\n«" + esc(cut(text, 3000)) + "»";
+    // понятное сообщение: кто, по какому заказу, что написал; сообщения подряд (5 мин) — одним сообщением; кнопка — к переписке в группе
+    const sup = String(L.supName || "Поставщик"), who = nameOf(msg.from), nowMs = now().getTime();
+    const prev = L.rpm && L.rpm.who === who && nowMs - Date.parse(L.rpm.at || 0) < 5 * 60e3 ? L.rpm : null;
+    const texts = [...(prev ? prev.texts : []), cut(text, 1500)].slice(-8);
+    const link = /^-100\d+$/.test(chat) ? "https://t.me/c/" + chat.slice(4) + "/" + msg.message_id : "";
+    const cap = ["💬 <b>" + esc(sup) + "</b> написал по вашему заказу", "",
+      "🏠 Объект: <b>" + esc(L.name || "—") + "</b>", "📦 Поставка №" + L.batch + (L.items && L.items.length ? " · " + L.items.length + " поз." : ""),
+      "👤 Пишет: " + esc(who), "", ...texts.map((t) => "<blockquote>" + esc(t) + "</blockquote>"), "",
+      "Ответить поставщику — в группе <b>" + esc(sup) + "</b>" + (link ? " (кнопка ниже)." : ".")].join("\n");
+    const kb = link ? { inline_keyboard: [[{ text: "↩️ Открыть в группе " + cut(sup, 30), url: link }]] } : undefined;
     let to = L.byTg && L.byTg !== "null" ? [String(L.byTg)] : [];
     if (!to.length) { try { to = (await people()).all().filter((m) => zkCanPick(m, z)).map((m) => m.tg); } catch (e) {} }
-    for (const t of [...new Set(to)]) { try { await send(t, cap); } catch (e) { console.error("zk reply:", e && e.message); } }
-    try { await db.update("requests", "id=eq." + ord.id, { lines: { ...L, replies: (Number(L.replies) || 0) + 1, lastReply: now().toISOString() } }); } catch (e) {}
+    const msgs = {};
+    for (const t of [...new Set(to)]) {
+      try {
+        const pm = prev && prev.msgs && prev.msgs[t];
+        if (pm) { try { await tg("editMessageText", { chat_id: t, message_id: pm, text: cut(cap, 4000), parse_mode: "HTML", ...(kb ? { reply_markup: kb } : {}) }); msgs[t] = pm; continue; } catch (e) {} }
+        const r = await send(t, cut(cap, 4000), kb ? { reply_markup: kb } : {});
+        if (r && r.message_id) msgs[t] = r.message_id;
+      } catch (e) { console.error("zk reply:", e && e.message); }
+    }
+    try { await db.update("requests", "id=eq." + ord.id, { lines: { ...L, replies: (Number(L.replies) || 0) + 1, lastReply: now().toISOString(), rpm: { who, at: now().toISOString(), texts, msgs } } }); } catch (e) {}
   }
   const ZK_HELLO = "📦 <b>Поставки · Thermo Engineering_bot</b>\n\nНакладная, которую поставщик прислал в группу, уходит в группу расходов с названием объекта. Каждая накладная сначала приходит вам сюда: подтвердите или выберите объект — потом отправлю в группу расходов.\nПрайсы запоминаю: напишите <b>прайсы</b>.";
   async function onZakazMessage(msg) {
