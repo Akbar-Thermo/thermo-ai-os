@@ -28,8 +28,13 @@ export const RULES_MODE = "te_tgrules";  // правила «что у кого 
 export const mkey = (s) => [...new Set(low(C.translit(String(s || ""))).replace(/[^\p{L}\p{N}/.]+/gu, " ").split(" ").filter(Boolean))].sort().join(" ");     // действие, предложенное ботом, ждёт «✅»: lines = { tg, user_id, kind, data, exp }
 // похожесть названий товара (накладная ↔ программа): слова без учёта окончаний и порядка, размеры — строго.
 // «Кран шаровой с электроприводом Stahlmann 3/4F 12B» ≈ «Электропривод с шаровым краном Stahlmann 3/4»; «Кран 1/2» ≠ «Кран 3/4»
+const NS_WORDS = new Map(); // кэш разбора названий (накладная сравнивается с тысячами товаров объектов)
 export function nameSim(a, b) {
-  const words = (s) => [...new Set(mkey(s).split(" ").map((w) => (/\d/.test(w) ? w.replace(/[^\d/.,x×]+/g, "") : w)).filter((w) => w.length > 1 || /\d/.test(w)))];
+  const words = (s) => {
+    const k = String(s || ""); let r = NS_WORDS.get(k);
+    if (!r) { r = [...new Set(mkey(k).split(" ").map((w) => (/\d/.test(w) ? w.replace(/[^\d/.,x×]+/g, "") : w)).filter((w) => w.length > 1 || /\d/.test(w)))]; if (NS_WORDS.size > 20000) NS_WORDS.clear(); NS_WORDS.set(k, r); }
+    return r;
+  };
   const A = words(a), B = words(b);
   if (!A.length || !B.length) return 0;
   const same = (x, y) => {
@@ -775,14 +780,14 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (ph.length === 7 && ctxDigits.includes(ph)) sc += 1.5;
     return sc;
   }
-  async function zkCands(supId, items, chatId = "", ctx = "") {
-    const objs = await db.all("objects");
-    let masters = null; try { masters = new Map((await db.all("masters", "", "id,name")).map((x) => [x.id, x.name])); } catch (e) {}
+  async function zkCands(supId, items, chatId = "", ctx = "", pre = null) {
+    const objs = pre ? pre.objs : await db.all("objects");
+    let masters = pre ? pre.masters : null; if (!pre) { try { masters = new Map((await db.all("masters", "", "id,name")).map((x) => [x.id, x.name])); } catch (e) {} }
     const ctxToks = zkToks(ctx), ctxDigits = String(ctx || "").replace(/\D/g, "");
     const old = tzDate(new Date(now().getTime() - 45 * 864e5));
     // заказы, отправленные в эту группу (ботом или сотрудником вручную), — такие поставки выше в списке
     const ordered = new Set();
-    if (chatId) { try { (await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=lines")).forEach((r) => { const L = r.lines || {}; if (L.obj && String(L.chat) === String(chatId)) ordered.add(L.obj + ":" + L.batch); }); } catch (e) {} }
+    if (chatId) { try { (pre && pre.ords ? pre.ords : await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=lines")).forEach((r) => { const L = r.lines || {}; if (L.obj && String(L.chat) === String(chatId)) ordered.add(L.obj + ":" + L.batch); }); } catch (e) {} }
     const out = [];
     for (const o of objs) {
       if (!zkObjOk(o)) continue;
@@ -793,11 +798,11 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
         const all = (b.items || []).filter((i) => i && !i.from_warehouse);
         const its = all.filter((i) => !supId || i.supplier_id === supId);
         // товар этого поставщика в поставке — как раньше; нет — поставка всё равно в списке, если совпадают товары или текст
-        const hitS = items.length && its.length ? items.filter((x) => its.some((y) => simil(x.name, y.name) >= 0.5)).length : 0;
-        const hitA = items.length && all.length ? items.filter((x) => all.some((y) => simil(x.name, y.name) >= 0.5)).length : 0;
-        if (!its.length && !hitA && !tx) continue;
         const shipped = (its.length ? its : all).every((i) => C.isShipped(i)), d = String(b.date || "").slice(0, 10);
-        if (shipped && d && d < old && !tx) continue;
+        if (shipped && d && d < old && !tx) continue; // старые доставленные поставки — не сравниваем (экономим время)
+        const hitS = items.length && its.length ? items.filter((x) => its.some((y) => simil(x.name, y.name) >= 0.5)).length : 0;
+        const hitA = items.length && all.length > its.length ? items.filter((x) => all.some((y) => simil(x.name, y.name) >= 0.5)).length : hitS;
+        if (!its.length && !hitA && !tx) continue;
         const s = items.length ? Math.max(its.length ? hitS / Math.max(items.length, its.length, 1) : 0, 0.7 * hitA / Math.max(items.length, 1)) : 0;
         any = true;
         out.push({ o, b, its, s, tx, shipped: shipped ? 1 : 0, d, ord: ordered.has(o.id + ":" + b.no) ? 1 : 0 });
@@ -840,8 +845,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     return null;
   }
   // догадка: товары (как раньше) → текст (одно явное совпадение) → ИИ. Возвращает { all, guess, why, sure }
-  async function zkGuess(L, supId, chatId, ctx, m) {
-    let all = await zkCands(supId, L.items || [], chatId, ctx);
+  async function zkGuess(L, supId, chatId, ctx, m, pre = null) {
+    let all = await zkCands(supId, L.items || [], chatId, ctx, pre);
     const b0 = all[0], b1 = all[1], items = L.items || [];
     const real = all.filter((c) => !c.fill);
     const sureItems = !!b0 && items.length > 0 && ((b0.s >= 0.5 && (!b1 || b1.s < b0.s * 0.7)) || (real.length === 1 && b0.s >= 0.3));
@@ -1055,21 +1060,26 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     return { cap, kb };
   }
   // ждущие накладные (14 дней): заново угадать объект (товары + текст + ИИ) и обновить сообщения у выбирающих. ?rezk=1
-  async function zkReguess(limit = 120) {
+  async function zkReguess(limit = 12) {
     const since = new Date(now().getTime() - 14 * 864e5).toISOString();
-    const rows = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&order=created_at.desc&limit=" + limit + "&select=id,created_at,lines"))
-      .filter((r) => { const L = r.lines || {}; return L.kind === "inv" && !L.obj && !L.skip && !L.noobj && !L.manual && !L.done && Array.isArray(L.pm) && L.pm.length; });
-    const res = { checked: rows.length, guessed: 0, before: rows.filter((r) => r.lines.guess >= 0).length, edited: 0 };
+    // по частям (ресурсы функции): только ещё не пересчитанные (нет rz), за вызов — limit штук
+    const all = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&order=created_at.desc&limit=400&select=id,created_at,lines"))
+      .filter((r) => { const L = r.lines || {}; return L.kind === "inv" && !L.obj && !L.skip && !L.noobj && !L.manual && !L.done && !L.retKey && Array.isArray(L.pm) && L.pm.length && !L.rz; });
+    const rows = all.slice(0, limit);
+    const res = { checked: rows.length, left: all.length - rows.length, guessed: 0, edited: 0 };
+    if (!rows.length) return res;
+    const pre = { objs: await db.all("objects"), masters: null, ords: await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=lines") };
+    try { pre.masters = new Map((await db.all("masters", "", "id,name")).map((x) => [x.id, x.name])); } catch (e) {}
     const m = meterNew();
     try {
       for (const r of rows) {
         const L = r.lines;
         const ctx = await zkContext(L.chat, r.created_at, { buyer: L.buyer }, "");
-        const G = await zkGuess(L, L.sup, L.chat, ctx, m);
-        const L2 = { ...L, guess: G.guess, why: G.why, cands: G.all.slice(0, 6).map((c) => ({ obj: c.o.id, name: c.o.name || "", batch: c.b.no, draft: !C.isLive(c.o) })) };
+        const G = await zkGuess(L, L.sup, L.chat, ctx, m, pre);
+        const L2 = { ...L, rz: 1, guess: G.guess, why: G.why, cands: G.all.slice(0, 6).map((c) => ({ obj: c.o.id, name: c.o.name || "", batch: c.b.no, draft: !C.isLive(c.o) })) };
         if (G.guess >= 0) res.guessed++;
-        if (JSON.stringify(L2.cands) === JSON.stringify(L.cands) && L2.guess === L.guess) continue;
         await db.update("requests", "id=eq." + r.id, { lines: L2 });
+        if (JSON.stringify(L2.cands) === JSON.stringify(L.cands) && L2.guess === L.guess) continue;
         const { cap, kb } = zkAskView(r.id, L2);
         for (const p of L.pm) {
           if (!p.msg) continue;
