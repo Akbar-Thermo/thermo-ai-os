@@ -7,6 +7,7 @@
 // Excel (прайсы в .xlsx): index.ts кладёт библиотеку в globalThis.TE_XLSX. Подключение: один раз ?setup=1.
 import { createHash, createHmac } from "node:crypto";
 import { attInitCheck } from "../../../src/att.mjs";
+import { ordSheetPng } from "../../../src/ordsheet.mjs";
 import { makeRest } from "../tg/_lib/rest.mjs";
 import { makeBot } from "../tg/_lib/bot.mjs";
 import { makeAI } from "../tg/_lib/ai.mjs";
@@ -79,6 +80,11 @@ async function attRoute(req, kind) {
 }
 
 Deno.serve(async (req) => {
+  // проверка картинки заказа (образец, без данных базы): ?sheet=test → PNG
+  if (new URL(req.url).searchParams.get("sheet") === "test") {
+    const png = await ordSheetPng({ title: "ЛИСТ ДОСТАВКИ: Образец · поставка №1", info: ["Адрес: —", "Клиент: —", "Мастер: —"], section: "ПОСТАВКА №1", supplier: "Поставщик", rows: [{ name: "Отвод 25 MM", brand: "Pilsa", qty: 40, unit: "шт" }] });
+    return png ? new Response(png, { headers: { "Content-Type": "image/png", ...CORS } }) : cjson(500, { ok: false, error: "картинка не нарисована (см. логи)" });
+  }
   // «📤 Заказ поставщикам» из программы: программа пишет строку zk_order_req (сессия), потом будит бота — ответ: что отправлено
   if (new URL(req.url).searchParams.get("ordq") === "1") {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
