@@ -62,6 +62,7 @@ export const tkMin = (iso) => { const d = tk(iso); return d.getUTCHours() * 60 +
 export const hmOf = (m) => (m == null ? "" : String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"));
 export const minOf = (hm) => { const [h, m] = String(hm).split(":").map(Number); return h * 60 + (m || 0); };
 export const durTxt = (m) => { m = Math.max(0, Math.round(m || 0)); const h = Math.floor(m / 60), r = m % 60; return h ? h + " soat" + (r ? " " + r + " daq" : "") : r + " daq"; };
+export const durRu = (m) => { m = Math.max(0, Math.round(m || 0)); const h = Math.floor(m / 60), r = m % 60; return h ? h + " ч" + (r ? " " + r + " мин" : "") : r + " мин"; };
 export const dowOf = (day) => new Date(day + "T12:00:00Z").getUTCDay();
 export function monthDays(ym) {
   const [y, m] = ym.split("-").map(Number), n = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -110,29 +111,29 @@ export function attMonth(cfg, records, people, ym, today) {
 
 const fmtN = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 export const attSum = fmtN;
-// Excel uchun jadval (bitta varaq): avval xulosa, keyin har kun
+// Excel (один лист, по-русски): сначала итоги, потом по дням
 export function attTable(rep, cfg) {
   const h = (m) => Math.round((m / 60) * 10) / 10;
-  const T = [["Davomat · " + rep.ym + " · ish vaqti " + cfg.start + "–" + cfg.end + " · ish kunlari: " + rep.workDays], [],
-    ["Xodim", "Kelgan kun", "Kelmagan", "Kechikish (marta)", "Kechikish (daq)", "Erta ketish (marta)", "Erta ketish (daq)", "Ishlagan soat", "Ish vaqtida (soat)", "Oylik", "Hisoblangan"]];
+  const T = [["Посещаемость · " + rep.ym + " · график " + cfg.start + "–" + cfg.end + " · рабочих дней: " + rep.workDays], [],
+    ["Сотрудник", "Дней пришёл", "Пропуски", "Опоздания (раз)", "Опоздания (мин)", "Ранний уход (раз)", "Ранний уход (мин)", "Отработано (ч)", "В рабочее время (ч)", "Оклад", "К выплате"]];
   rep.rows.forEach((r) => T.push([r.name, r.present, r.absent, r.lateN, r.lateMin, r.earlyN, r.earlyMin, h(r.hours), h(r.sched), r.salary || "", r.salary ? r.due : ""]));
-  T.push([], ["Kunlar bo'yicha"], ["Xodim", "Sana", "Keldi", "Ketdi", "Ishladi (soat)", "Kechikish (daq)", "Erta ketish (daq)", "Izoh"]);
+  T.push([], ["По дням"], ["Сотрудник", "Дата", "Пришёл", "Ушёл", "Отработано (ч)", "Опоздание (мин)", "Ранний уход (мин)", "Примечание"]);
   rep.rows.forEach((r) => r.days.forEach((d) => {
-    if (d.inM == null && !(d.workday && rep.rows && r.absentDays.includes(d.day))) return;
-    const note = [d.inM == null ? "kelmagan" : "", d.open ? "ketish belgilanmagan" : "", d.manual ? "qo'lda" : "", d.warn ? "lokatsiya aniqligi yo'q" : ""].filter(Boolean).join(", ");
+    if (d.inM == null && !(d.workday && r.absentDays.includes(d.day))) return;
+    const note = [d.inM == null ? "не пришёл" : "", d.open ? "уход не отмечен" : "", d.manual ? "вручную" : "", d.warn ? "нет точности локации" : ""].filter(Boolean).join(", ");
     T.push([r.name, d.day.split("-").reverse().join("."), hmOf(d.inM), hmOf(d.outM), d.work ? h(d.work) : "", d.late || "", d.early || "", note]);
   }));
   return T;
 }
-// Telegram uchun qisqa matn
+// короткий текст для Telegram (по-русски)
 export function attText(rep, esc = (s) => s) {
-  const L = ["🕘 <b>Davomat · " + rep.ym + "</b> (ish kunlari: " + rep.pastDays + (rep.pastDays !== rep.workDays ? " / " + rep.workDays : "") + ")", ""];
-  if (!rep.rows.length) L.push("Xodimlar yo'q.");
+  const L = ["🕘 <b>Посещаемость · " + rep.ym + "</b> (рабочих дней: " + rep.pastDays + (rep.pastDays !== rep.workDays ? " из " + rep.workDays : "") + ")", ""];
+  if (!rep.rows.length) L.push("Сотрудников нет.");
   rep.rows.forEach((r) => {
-    L.push("👤 <b>" + esc(r.name) + "</b> — " + r.present + " kun" + (r.absent ? ", kelmagan " + r.absent : "") + " · " + durTxt(r.hours));
-    const x = [r.lateN ? "kechikish " + r.lateN + " marta (" + durTxt(r.lateMin) + ")" : "", r.earlyN ? "erta ketish " + r.earlyN + " marta" : "", r.open ? "ketish belgilanmagan " + r.open : ""].filter(Boolean);
+    L.push("👤 <b>" + esc(r.name) + "</b> — дней: " + r.present + (r.absent ? ", пропусков: " + r.absent : "") + " · " + durRu(r.hours));
+    const x = [r.lateN ? "опоздания: " + r.lateN + " (" + durRu(r.lateMin) + ")" : "", r.earlyN ? "ранний уход: " + r.earlyN : "", r.open ? "уход не отмечен: " + r.open : ""].filter(Boolean);
     if (x.length) L.push("   ⚠️ " + x.join(", "));
-    if (r.salary) L.push("   💰 " + fmtN(r.due) + " / " + fmtN(r.salary) + " so'm");
+    if (r.salary) L.push("   💰 " + fmtN(r.due) + " из " + fmtN(r.salary) + " сум");
   });
   return L.join("\n");
 }

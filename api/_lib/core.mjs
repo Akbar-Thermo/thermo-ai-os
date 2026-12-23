@@ -8661,7 +8661,7 @@ var isoAddDays = (iso, n) => {
   return localIso(d);
 };
 var kIsUsd = (b) => b === "usd" || b === "cardUsd";
-var kLineAmt = (r) => fmtDot(r.amt) + (kIsUsd(r.bucket) ? " $" : " sum") + (r.transfer ? " (perechisleniye)" : r.bucket === "card" || r.bucket === "cardUsd" ? " (karta)" : "");
+var kLineAmt = (r) => fmtDot(r.amt) + (kIsUsd(r.bucket) ? " $" : " \u0441\u0443\u043C") + (r.transfer ? " (\u043F\u0435\u0440\u0435\u0447\u0438\u0441\u043B\u0435\u043D\u0438\u0435)" : r.bucket === "card" || r.bucket === "cardUsd" ? " (\u043A\u0430\u0440\u0442\u0430)" : "");
 function kassaOps(data, ops, from, to = from) {
   const objById = {};
   (data.objects || []).forEach((o) => {
@@ -8758,20 +8758,20 @@ function kassaText({ open, sys, manual, conv }) {
     o[k] = parseNum(open[k]);
   });
   const showCard = KASSA_KEYS.slice(2).some((k) => o[k] || bal[k]) || counted.some((r) => r.bucket === "card" || r.bucket === "cardUsd");
-  const money = (b) => fmtDot(b.uzs) + " sum va " + fmtDot(b.usd) + " $" + (showCard ? ", karta " + [b.card || !b.cardUsd ? fmtDot(b.card) + " sum" : "", b.cardUsd ? fmtDot(b.cardUsd) + " $" : ""].filter(Boolean).join(" va ") : "");
+  const money = (b) => fmtDot(b.uzs) + " \u0441\u0443\u043C \u0438 " + fmtDot(b.usd) + " $" + (showCard ? ", \u043A\u0430\u0440\u0442\u0430 " + [b.card || !b.cardUsd ? fmtDot(b.card) + " \u0441\u0443\u043C" : "", b.cardUsd ? fmtDot(b.cardUsd) + " $" : ""].filter(Boolean).join(" \u0438 ") : "");
   const cv = (conv || []).filter((c) => parseNum(c.usd) > 0 && parseNum(c.uzs) > 0);
   const inc = counted.filter((r) => r.dir === "in"), out = counted.filter((r) => r.dir === "out");
-  const parts = ["Kechagi kundan ostatka :\n" + money(o)];
-  if (inc.length) parts[0] += "\nPrixod :\n" + inc.map((r) => line(r, r.label)).join("\n");
-  if (cv.length) parts.push("Konvertatsiya :\n" + cv.map((c) => c.dir === "uzs2usd" ? fmtDot(parseNum(c.uzs)) + " sum - " + fmtDot(parseNum(c.usd)) + "$" : fmtDot(parseNum(c.usd)) + "$ - " + fmtDot(parseNum(c.uzs)) + " sum").join("\n"));
-  if (out.length) parts.push("Rasxod :\n" + out.map((r) => line(r, r.label)).join("\n"));
-  parts.push("Ostatka : " + money(bal));
+  const parts = ["\u041E\u0441\u0442\u0430\u0442\u043E\u043A \u0441\u043E \u0432\u0447\u0435\u0440\u0430 :\n" + money(o)];
+  if (inc.length) parts[0] += "\n\u041F\u0440\u0438\u0445\u043E\u0434 :\n" + inc.map((r) => line(r, r.label)).join("\n");
+  if (cv.length) parts.push("\u041A\u043E\u043D\u0432\u0435\u0440\u0442\u0430\u0446\u0438\u044F :\n" + cv.map((c) => c.dir === "uzs2usd" ? fmtDot(parseNum(c.uzs)) + " \u0441\u0443\u043C - " + fmtDot(parseNum(c.usd)) + "$" : fmtDot(parseNum(c.usd)) + "$ - " + fmtDot(parseNum(c.uzs)) + " \u0441\u0443\u043C").join("\n"));
+  if (out.length) parts.push("\u0420\u0430\u0441\u0445\u043E\u0434 :\n" + out.map((r) => line(r, r.label)).join("\n"));
+  parts.push("\u041E\u0441\u0442\u0430\u0442\u043E\u043A : " + money(bal));
   const off = sys.filter((r) => !r.on), info = [];
   const cli = off.filter((r) => r.t === "client_payment"), sup = off.filter((r) => r.t === "supplier_payment"), other = off.filter((r) => r.t !== "client_payment" && r.t !== "supplier_payment");
-  if (cli.length) info.push("Klient to'lovlari :\n" + cli.map((r) => line(r, r.short)).join("\n"));
-  if (sup.length) info.push("Postavshiklarga to'lov :\n" + sup.map((r) => line(r, r.short)).join("\n"));
+  if (cli.length) info.push("\u041E\u043F\u043B\u0430\u0442\u044B \u043A\u043B\u0438\u0435\u043D\u0442\u043E\u0432 :\n" + cli.map((r) => line(r, r.short)).join("\n"));
+  if (sup.length) info.push("\u041E\u043F\u043B\u0430\u0442\u044B \u043F\u043E\u0441\u0442\u0430\u0432\u0449\u0438\u043A\u0430\u043C :\n" + sup.map((r) => line(r, r.short)).join("\n"));
   const rest = [...other, ...man.filter((m) => !m.on)];
-  if (rest.length) info.push("Kassaga kirmagan :\n" + rest.map((r) => (r.dir === "in" ? "+" : "\u2212") + line(r, r.label)).join("\n"));
+  if (rest.length) info.push("\u041D\u0435 \u0432\u043E\u0448\u043B\u043E \u0432 \u043A\u0430\u0441\u0441\u0443 :\n" + rest.map((r) => (r.dir === "in" ? "+" : "\u2212") + line(r, r.label)).join("\n"));
   const main = parts.join("\n\n"), supText = info.join("\n\n");
   return { text: main + (supText ? "\n\n" + supText : ""), main, supText, close: bal, showCard };
 }

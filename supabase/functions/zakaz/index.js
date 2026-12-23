@@ -62,20 +62,20 @@ const hmac = (key, text, raw) => { const h = createHmac("sha256", key).update(te
 let appInfo = null;
 async function attRoute(req, kind) {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-  if (!TOKEN) return cjson(200, { ok: false, text: "Bot sozlanmagan" });
+  if (!TOKEN) return cjson(200, { ok: false, text: "Бот не настроен" });
   if (kind === "info") {
     if (!appInfo || Date.now() - appInfo.t > 5 * 60000) { try { const me = await tg("getMe", {}); appInfo = { t: Date.now(), bot: me.username, app: !!me.has_main_web_app }; } catch (e) { return cjson(200, { ok: false }); } }
     return cjson(200, { ok: true, bot: appInfo.bot, app: appInfo.app });
   }
   if (req.method !== "POST") return cjson(405, { ok: false });
   let b = null; try { b = await req.json(); } catch (e) { b = null; }
-  if (!b) return cjson(400, { ok: false, text: "So'rov noto'g'ri" });
+  if (!b) return cjson(400, { ok: false, text: "Неверный запрос" });
   const v = attInitCheck(b.init, TOKEN, hmac);
-  if (!v) return cjson(200, { ok: false, text: "Telegram tasdig'i o'tmadi. Sahifani Telegram ichida qayta oching." });
+  if (!v) return cjson(200, { ok: false, text: "Не прошла проверка Telegram. Откройте страницу заново в Telegram." });
   const code = String((/^K([A-Za-z0-9]{6,32})$/.exec(v.start) || [])[1] || b.code || "").slice(0, 32);
   try {
     return cjson(200, await getBot().attWeb({ tgId: v.user.id, code, lat: Number(b.lat), lon: Number(b.lon), acc: b.acc == null || b.acc === "" ? null : Number(b.acc) }));
-  } catch (e) { console.error("zakaz att:", e && e.message); return cjson(200, { ok: false, text: "Xato: " + String((e && e.message) || e).slice(0, 120) }); }
+  } catch (e) { console.error("zakaz att:", e && e.message); return cjson(200, { ok: false, text: "Ошибка: " + String((e && e.message) || e).slice(0, 120) }); }
 }
 
 Deno.serve(async (req) => {
@@ -109,7 +109,7 @@ Deno.serve(async (req) => {
     catch (e) {
       console.error("zakaz:", e && e.message);
       const chat = (upd.message && upd.message.chat) || (upd.callback_query && upd.callback_query.message && upd.callback_query.message.chat);
-      if (chat && chat.type === "private") { try { await tg("sendMessage", { chat_id: chat.id, text: "⚠️ Xato: " + String((e && e.message) || e).replace(/^\w+: /, "").slice(0, 200) }); } catch (e2) {} }
+      if (chat && chat.type === "private") { try { await tg("sendMessage", { chat_id: chat.id, text: "⚠️ Ошибка: " + String((e && e.message) || e).replace(/^\w+: /, "").slice(0, 200) }); } catch (e2) {} }
     }
   }
   return json(200, { ok: true });

@@ -14280,7 +14280,7 @@ function VozvratSection({ objects, finance_ops, suppliers, whMoves }) {
    • Конвертация $ ⇄ сум — по курсу системы.
    • Остаток на конец дня запоминается в заметке (lines.kassa) и подставляется «остатком со вчера» в следующий отчёт
      (если между отчётами были дни без отчёта — их операции тоже учитываются, по галочкам по умолчанию).
-   • Не отмеченные операции показаны в заметке после «Ostatka»: «Klient to'lovlari», «Postavshiklarga to'lov», «Kassaga kirmagan». */
+   • Не отмеченные операции показаны в заметке после «Остаток»: «Оплаты клиентов», «Оплаты поставщикам», «Не вошло в кассу». */
 const KASSA_TYPES = ["company_income", "client_payment", "company_expense", "expense", "bonus_payment", "supplier_payment"];
 const KASSA_IN_T = ["company_income", "client_payment"];
 const KASSA_DEF = ["company_income", "company_expense", "expense", "bonus_payment"]; // в кассе по умолчанию
@@ -14295,7 +14295,7 @@ const fmtDot = (n) => {
 const isoAddDays = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return localIso(d); };
 const kIsUsd = (b) => b === "usd" || b === "cardUsd";
 // сумма строки: «65.000 sum», «500 $», «200.000 sum (karta)», «1.000.000 sum (perechisleniye)»
-const kLineAmt = (r) => fmtDot(r.amt) + (kIsUsd(r.bucket) ? " $" : " sum") + (r.transfer ? " (perechisleniye)" : r.bucket === "card" || r.bucket === "cardUsd" ? " (karta)" : "");
+const kLineAmt = (r) => fmtDot(r.amt) + (kIsUsd(r.bucket) ? " $" : " сум") + (r.transfer ? " (перечисление)" : r.bucket === "card" || r.bucket === "cardUsd" ? " (карта)" : "");
 // операции системы с from по to (включительно), по порядку записи
 function kassaOps(data, ops, from, to = from) {
   const objById = {};
@@ -14349,22 +14349,22 @@ function kassaText({ open, sys, manual, conv }) {
   const bal = kassaBal(open, counted, conv);
   const o = {}; KASSA_KEYS.forEach((k) => { o[k] = parseNum(open[k]); });
   const showCard = KASSA_KEYS.slice(2).some((k) => o[k] || bal[k]) || counted.some((r) => r.bucket === "card" || r.bucket === "cardUsd");
-  const money = (b) => fmtDot(b.uzs) + " sum va " + fmtDot(b.usd) + " $" + (showCard ? ", karta " + [b.card || !b.cardUsd ? fmtDot(b.card) + " sum" : "", b.cardUsd ? fmtDot(b.cardUsd) + " $" : ""].filter(Boolean).join(" va ") : "");
+  const money = (b) => fmtDot(b.uzs) + " сум и " + fmtDot(b.usd) + " $" + (showCard ? ", карта " + [b.card || !b.cardUsd ? fmtDot(b.card) + " сум" : "", b.cardUsd ? fmtDot(b.cardUsd) + " $" : ""].filter(Boolean).join(" и ") : "");
   const cv = (conv || []).filter((c) => parseNum(c.usd) > 0 && parseNum(c.uzs) > 0);
   const inc = counted.filter((r) => r.dir === "in"), out = counted.filter((r) => r.dir === "out");
-  const parts = ["Kechagi kundan ostatka :\n" + money(o)];
-  if (inc.length) parts[0] += "\nPrixod :\n" + inc.map((r) => line(r, r.label)).join("\n");
-  if (cv.length) parts.push("Konvertatsiya :\n" + cv.map((c) => (c.dir === "uzs2usd" ? fmtDot(parseNum(c.uzs)) + " sum - " + fmtDot(parseNum(c.usd)) + "$" : fmtDot(parseNum(c.usd)) + "$ - " + fmtDot(parseNum(c.uzs)) + " sum")).join("\n"));
-  if (out.length) parts.push("Rasxod :\n" + out.map((r) => line(r, r.label)).join("\n"));
-  parts.push("Ostatka : " + money(bal));
+  const parts = ["Остаток со вчера :\n" + money(o)];
+  if (inc.length) parts[0] += "\nПриход :\n" + inc.map((r) => line(r, r.label)).join("\n");
+  if (cv.length) parts.push("Конвертация :\n" + cv.map((c) => (c.dir === "uzs2usd" ? fmtDot(parseNum(c.uzs)) + " сум - " + fmtDot(parseNum(c.usd)) + "$" : fmtDot(parseNum(c.usd)) + "$ - " + fmtDot(parseNum(c.uzs)) + " сум")).join("\n"));
+  if (out.length) parts.push("Расход :\n" + out.map((r) => line(r, r.label)).join("\n"));
+  parts.push("Остаток : " + money(bal));
   // не отмеченные — для сведения, после остатка
   const off = sys.filter((r) => !r.on), info = [];
   const cli = off.filter((r) => r.t === "client_payment"), sup = off.filter((r) => r.t === "supplier_payment"), other = off.filter((r) => r.t !== "client_payment" && r.t !== "supplier_payment");
-  if (cli.length) info.push("Klient to'lovlari :\n" + cli.map((r) => line(r, r.short)).join("\n"));
-  if (sup.length) info.push("Postavshiklarga to'lov :\n" + sup.map((r) => line(r, r.short)).join("\n"));
+  if (cli.length) info.push("Оплаты клиентов :\n" + cli.map((r) => line(r, r.short)).join("\n"));
+  if (sup.length) info.push("Оплаты поставщикам :\n" + sup.map((r) => line(r, r.short)).join("\n"));
   // прочие не отмеченные (и ручные без галочки): знак + / − — приход или расход
   const rest = [...other, ...man.filter((m) => !m.on)];
-  if (rest.length) info.push("Kassaga kirmagan :\n" + rest.map((r) => (r.dir === "in" ? "+" : "−") + line(r, r.label)).join("\n"));
+  if (rest.length) info.push("Не вошло в кассу :\n" + rest.map((r) => (r.dir === "in" ? "+" : "−") + line(r, r.label)).join("\n"));
   const main = parts.join("\n\n"), supText = info.join("\n\n");
   return { text: main + (supText ? "\n\n" + supText : ""), main, supText, close: bal, showCard };
 }
@@ -14420,7 +14420,7 @@ function KassaNoteModal({ data, ops, date0, onClose, onSaved, toast }) {
     const ov = {}; KASSA_KEYS.forEach((k) => { ov[k] = parseNum(op[k]); });
     const sameAsChain = chain && KASSA_KEYS.every((k) => Math.abs(ov[k] - (chain[k] || 0)) < 0.005);
     const manualOpen = open ? !sameAsChain : !!(saved && saved.openManual) || (!chain && KASSA_KEYS.some((k) => ov[k] !== 0));
-    const lines = { title: "Kassa " + dt(date), text: rep.text, color: "#3ddc7d", pinned: false, shared: same ? !!same.lines.shared : false,
+    const lines = { title: "Касса " + dt(date), text: rep.text, color: "#3ddc7d", pinned: false, shared: same ? !!same.lines.shared : false,
       user_id: user.id, author: user.name || user.username, updated_at: new Date().toISOString(),
       kassa: { date, open: ov, openManual: manualOpen, close: rep.close, conv, pick, manual: manual.filter((m) => parseNum(m.amt) > 0) } };
     const r = same ? await db.from("requests").update({ lines: { ...same.lines, ...lines, color: same.lines.color || lines.color, pinned: !!same.lines.pinned } }).eq("id", same.id)
@@ -16103,7 +16103,7 @@ function AttCard({ data, reload, toast, users = [] }) {
   const rep = recs ? ATT.attMonth(cfg, recs, ppl, ym, ym === today.slice(0, 7) ? today : ym < today.slice(0, 7) ? null : today) : null;
   const h1 = (m) => (m ? (Math.round((m / 60) * 10) / 10).toString().replace(".", ",") + " ч" : "—");
   const excel = async () => {
-    try { const bytes = await tableXlsxBytes("Davomat " + ym, ATT.attTable(rep, cfg)); downloadBlob("Davomat_" + ym + ".xlsx", new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); }
+    try { const bytes = await tableXlsxBytes("Посещаемость " + ym, ATT.attTable(rep, cfg)); downloadBlob("Посещаемость_" + ym + ".xlsx", new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })); }
     catch (e) { toast("Excel не получился: " + (e.message || e)); }
   };
   // правка дня вручную: все отметки этого дня заменяются на «пришёл/ушёл» (src = manual)
@@ -16143,8 +16143,8 @@ function AttCard({ data, reload, toast, users = [] }) {
                   <td><b>{r.name}</b>{r.open ? <span className="xs" style={{ color: "var(--warn)" }}> · уход не отмечен: {r.open}</span> : null}</td>
                   <td className="r">{r.present}</td>
                   <td className="r" style={r.absent ? { color: "var(--bad)" } : null}>{r.absent || "—"}</td>
-                  <td className="r" style={r.lateN ? { color: "var(--warn)" } : null}>{r.lateN ? r.lateN + " · " + ATT.durTxt(r.lateMin).replace("soat", "ч").replace("daq", "мин") : "—"}</td>
-                  <td className="r">{r.earlyN ? r.earlyN + " · " + ATT.durTxt(r.earlyMin).replace("soat", "ч").replace("daq", "мин") : "—"}</td>
+                  <td className="r" style={r.lateN ? { color: "var(--warn)" } : null}>{r.lateN ? r.lateN + " · " + ATT.durRu(r.lateMin) : "—"}</td>
+                  <td className="r">{r.earlyN ? r.earlyN + " · " + ATT.durRu(r.earlyMin) : "—"}</td>
                   <td className="r">{h1(r.hours)}</td>
                   <td className="r">{r.salary ? <b>{fmt(r.due)}</b> : <span className="xs mut">оклад не указан</span>}</td>
                 </tr>
@@ -16210,9 +16210,9 @@ function AttQrCard({ cfg, row, botName, reload, toast }) {
   const print = async () => {
     const svg = await QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
     const w = window.open("", "_blank"); if (!w) return toast("Браузер заблокировал окно печати");
-    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Davomat QR</title><style>body{font-family:-apple-system,Segoe UI,Inter,Arial,sans-serif;text-align:center;margin:40px}h1{font-size:44px;margin:0 0 8px}p{font-size:22px;margin:6px 0;color:#333}.q{width:420px;height:420px;margin:28px auto}.q svg{width:100%;height:100%}.s{font-size:16px;color:#777}</style></head><body>'
-      + '<h1>Davomat · Thermo Engineering</h1><p>Kelganda va ketayotganda skaner qiling</p><div class="q">' + svg + '</div>'
-      + '<p>1. Telefon kamerasi bilan skaner qiling</p><p>2. Telegramda <b>Start</b> ni bosing</p><p>3. «📍 Lokatsiyani yuborish» tugmasini bosing</p><p class="s">@' + botName + '</p>'
+    w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Посещаемость QR</title><style>body{font-family:-apple-system,Segoe UI,Inter,Arial,sans-serif;text-align:center;margin:40px}h1{font-size:44px;margin:0 0 8px}p{font-size:22px;margin:6px 0;color:#333}.q{width:420px;height:420px;margin:28px auto}.q svg{width:100%;height:100%}.s{font-size:16px;color:#777}</style></head><body>'
+      + '<h1>Посещаемость · Thermo Engineering</h1><p>Сканируйте, когда пришли и когда уходите</p><div class="q">' + svg + '</div>'
+      + '<p>1. Отсканируйте камерой телефона</p><p>2. Откроется Telegram — разрешите доступ к локации (один раз)</p><p>3. Готово: «✅ Пришли 08:57»</p><p class="s">@' + botName + '</p>'
       + '<script>setTimeout(function(){window.print()},300)<\/script></body></html>');
     w.document.close();
   };
@@ -16224,7 +16224,7 @@ function AttQrCard({ cfg, row, botName, reload, toast }) {
           <h3 style={{ marginTop: 0 }}>QR-код для офиса</h3>
           <div className="sm mut" style={{ marginBottom: 8 }}>{app
             ? "Сотрудник сканирует код → в Telegram сразу открывается окно отметки и само берёт локацию (разрешение — один раз). "
-            : "Сотрудник сканирует код → в Telegram открывается бот → «Start» → «📍 Belgilash» (локация берётся сама) или «📍 Lokatsiyani yuborish». "}
+            : "Сотрудник сканирует код → в Telegram открывается бот → «Start» → «📍 Отметиться» (локация берётся сама) или «📍 Отправить локацию». "}
             Пришёл или ушёл — определяется само (первая отметка за день — «пришёл»; повтор в течение 10 минут не считается). Дальше {cfg.office ? cfg.office.r : 150} м от офиса — не засчитывается. Отмечаются только сотрудники, подключённые к боту.</div>
           {app === false && botName && <div className="xs att-app-hint" style={{ marginBottom: 8, padding: "8px 10px", borderRadius: 8, background: "var(--panel2)" }}>
             Чтобы QR открывал окно отметки сразу (без «Start»): @BotFather → <b>/mybots</b> → @{botName} → <b>Bot Settings</b> → <b>Configure Mini App</b> → <b>Enable Mini App</b> → ссылка <span className="mono">{ATT.ATT_APP_URL}</span>. Потом обновите эту страницу и распечатайте QR заново (старый тоже продолжит работать).</div>}

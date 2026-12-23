@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="uz">
+<html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>Davomat · Thermo Engineering</title>
+<title>Посещаемость · Thermo Engineering</title>
 <!-- Telegram Mini App: ofisdagi QR → shu sahifa → lokatsiya (Telegram LocationManager, bir marta ruxsat) → bot «keldi/ketdi» yozadi.
      Tekshiruv serverda: Telegram imzosi (initData) + QR kod + ofisgacha masofa (supabase/functions/zakaz ?att=1, src/att.mjs). -->
 <script src="https://telegram.org/js/telegram-web-app.js?57"></script>
@@ -25,8 +25,8 @@
 </style>
 </head>
 <body>
-<div class="wrap" id="v"><div class="spin"></div><h1>Lokatsiya aniqlanmoqda…</h1><div class="sub">Bir necha soniya kuting</div></div>
-<div class="brand">Thermo Engineering · davomat</div>
+<div class="wrap" id="v"><div class="spin"></div><h1>Определяю локацию…</h1><div class="sub">Подождите несколько секунд</div></div>
+<div class="brand">Thermo Engineering · посещаемость</div>
 <script>
 (function () {
   var API = "https://ettbatawccumoqrrtyql.supabase.co/functions/v1/zakaz?att=1";
@@ -37,9 +37,9 @@
     v.innerHTML = '<div class="ic ' + (cls || "") + '">' + icon + "</div><h1>" + esc(title) + "</h1>" + (sub ? '<div class="sub">' + esc(sub) + "</div>" : "") + (who ? '<div class="who">' + esc(who) + "</div>" : "") + (btn || "");
   }
   function haptic(t) { try { W.HapticFeedback.notificationOccurred(t); } catch (e) {} }
-  function closeBtn() { return '<button class="sec" onclick="Telegram.WebApp.close()">Yopish</button>'; }
-  function retryBtn() { return '<button onclick="location.reload()">Qayta urinish</button>'; }
-  if (!W || !W.initData) { show("📱", "bad", "Telegram ichida oching", "Ofisdagi QR kodni telefon kamerasi bilan skaner qiling — sahifa Telegram'da ochiladi."); return; }
+  function closeBtn() { return '<button class="sec" onclick="Telegram.WebApp.close()">Закрыть</button>'; }
+  function retryBtn() { return '<button onclick="location.reload()">Попробовать снова</button>'; }
+  if (!W || !W.initData) { show("📱", "bad", "Откройте в Telegram", "Отсканируйте QR-код в офисе камерой телефона — страница откроется в Telegram."); return; }
   try { W.ready(); W.expand(); } catch (e) {}
   var q = new URLSearchParams(location.search);
   var code = q.get("k") || "";
@@ -47,23 +47,23 @@
   if (/^K/.test(sp)) code = sp.slice(1);
 
   function send(lat, lon, acc) {
-    show('<div class="spin"></div>', "", "Belgilanmoqda…", "");
+    show('<div class="spin"></div>', "", "Отмечаю…", "");
     fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ init: W.initData, code: code, lat: lat, lon: lon, acc: acc }) })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (j && j.ok) {
           haptic("success");
           var icon = j.dup ? "ℹ️" : j.kind === "out" ? "👋" : "✅";
-          show(icon, "ok", j.text || "Belgilandi", (j.sub || "") + (j.noOffice ? " · Ofis joyi hali belgilanmagan" : ""), closeBtn(), j.name);
+          show(icon, "ok", j.text || "Отмечено", (j.sub || "") + (j.noOffice ? " · Место офиса ещё не задано" : ""), closeBtn(), j.name);
           if (!j.dup) setTimeout(function () { try { W.close(); } catch (e) {} }, 6000);
-        } else { haptic("error"); show("❌", "bad", "Belgilanmadi", (j && j.text) || "Xato", retryBtn() + closeBtn()); }
+        } else { haptic("error"); show("❌", "bad", "Не отмечено", (j && j.text) || "Ошибка", retryBtn() + closeBtn()); }
       })
-      .catch(function () { haptic("error"); show("📶", "bad", "Internet yo'q", "Aloqani tekshirib, qayta urinib ko'ring.", retryBtn()); });
+      .catch(function () { haptic("error"); show("📶", "bad", "Нет интернета", "Проверьте связь и попробуйте снова.", retryBtn()); });
   }
   function denied(lm) {
     haptic("warning");
-    show("📍", "bad", "Lokatsiyaga ruxsat bering", "Davomat uchun bot sizning joyingizni faqat shu bosishda ko'radi.",
-      (lm ? '<button onclick="Telegram.WebApp.LocationManager.openSettings()">Sozlamalarni ochish</button>' : "") + retryBtn());
+    show("📍", "bad", "Разрешите доступ к локации", "Бот видит ваше место только в момент отметки.",
+      (lm ? '<button onclick="Telegram.WebApp.LocationManager.openSettings()">Открыть настройки</button>' : "") + retryBtn());
   }
   function browserGeo() {
     if (!navigator.geolocation) return denied(false);
