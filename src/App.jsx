@@ -2050,7 +2050,7 @@ select.inp:active:not(:disabled){transform:translateY(1px)}
 .te.dark .seg button.on,.te.dark .st-filter button.on,.te.dark .sec-tabs button.on{background:#636366!important}
 .sec-tabs button .ic{color:var(--acc)}
 /* метки и счётчики — «капсулы», как в Apple */
-.bdg{border-radius:999px!important;background:color-mix(in srgb,var(--bc,#8e8e93) 15%,transparent)!important;color:color-mix(in srgb,var(--bc,#8e8e93) 45%,var(--txt))!important;border:0!important;font-weight:500!important;padding:2px 10px 2px 8px!important}
+.bdg{border-radius:999px!important;background:var(--fill2)!important;border:0!important;font-weight:500!important;padding:2px 10px 2px 8px!important}
 .tab-n,.chat-badge,.npanel-cnt{border-radius:999px!important}
 .tab-n{background:var(--bad)!important;color:#fff!important}
 /* таблицы — как списки Finder: тихая шапка, «волосяные» линии, мягкое выделение строки */
@@ -2404,11 +2404,12 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
   .fw-tilt,.fw-tilt-back{rotate:none!important}
   .te.fine .inp,.te.fine .obj-q,.te.fine .lr-q{transition:none!important}
 }
-/* статус объекта в карточке (выбор) — тот же мягкий фон цвета статуса, что и у меток .bdg */
-.te.dark .bdg{background:color-mix(in srgb,var(--bc,#98989d) 22%,transparent)!important}
-.te select.inp.obj-st-sel{background-color:color-mix(in srgb,var(--bc) 15%,transparent)!important;color:color-mix(in srgb,var(--bc) 45%,var(--txt))!important;font-weight:600}
-.te.dark select.inp.obj-st-sel{background-color:color-mix(in srgb,var(--bc) 22%,transparent)!important}
-.te select.obj-st-sel option{background:var(--panel);color:var(--txt);font-weight:400}
+/* статус объекта — само слово цветом статуса, без плашки и точки; в карточке и в открытом списке выбора — те же цвета */
+.st-txt{color:color-mix(in srgb,var(--bc) 82%,var(--txt));font-weight:600;white-space:nowrap}
+.objt .st-txt{font-size:var(--fs-sm)}
+.ph h2 .st-txt{font-size:17px;margin-left:8px;letter-spacing:0}
+.te select.inp.obj-st-sel{color:color-mix(in srgb,var(--bc) 82%,var(--txt))!important;font-weight:600}
+.te select.obj-st-sel option{color:var(--txt);font-weight:400}
 /* «Убегающая» кнопка «Войти» на экране входа (LoginScreen): пока не введены логин и пароль (и пока печатают пароль) — узкая, прыгает от мыши, поймать нельзя */
 .lg-run{position:relative;margin-top:14px;height:34px;transition:height .45s var(--spring)}
 .lg-run.on{height:120px}
@@ -3962,6 +3963,8 @@ const Badge = ({ c, children }) => {
   // спокойный вид (как статусы в SAP Fiori / Linear): нейтральная плашка, цвет — только у точки
   return <span className="bdg" style={{ "--bc": col }}>{children}</span>;
 };
+// статус объекта: слово цветом статуса (просьба руководителя, декабрь 2026) — вместо капсулы <Badge>
+const StText = ({ c, children }) => <span className="st-txt" style={{ "--bc": c }}>{children}</span>;
 // недавно открытые объекты (у каждого сотрудника на этом устройстве): Ctrl+K и список «Объекты»
 const recentKey = () => "te:recent:" + ((CURRENT_USER && CURRENT_USER.id) || "");
 const recentGet = () => { try { const a = JSON.parse(localStorage.getItem(recentKey()) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
@@ -4457,7 +4460,7 @@ function SelectPopupHost() {
   const listRef = useRef(null);
   const fine = typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(pointer: fine)").matches : true;
   const optsOf = (sel) => [...sel.options].filter((o) => !o.hidden).map((o) => ({
-    value: o.value, label: o.textContent, disabled: o.disabled,
+    value: o.value, label: o.textContent, disabled: o.disabled, c: o.dataset.c || "",
     group: o.parentElement && o.parentElement.tagName === "OPTGROUP" ? o.parentElement.label : "",
   }));
   const open = (sel) => {
@@ -4559,7 +4562,7 @@ function SelectPopupHost() {
               {head}
               <div data-act={i === st.act ? "1" : "0"} className={o.disabled ? "" : "clk pick-row"} onClick={() => choose(o)}
                 style={{ padding: "8px 11px", borderBottom: "1px solid var(--line)", fontSize: 13, fontWeight: isCur ? 700 : 500,
-                  color: o.disabled ? "var(--mut)" : o.value === "__add__" ? "var(--acc)" : "var(--txt)",
+                  color: o.disabled ? "var(--mut)" : o.value === "__add__" ? "var(--acc)" : o.c ? "color-mix(in srgb," + o.c + " 82%,var(--txt))" : "var(--txt)",
                   backgroundColor: i === st.act ? "var(--acc-tint)" : "var(--panel)", display: "flex", gap: 8, alignItems: "center" }}>
                 <span style={{ flex: 1, minWidth: 0, whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.35 }}>{o.label || "—"}</span>
                 {isCur && <span style={{ color: "var(--acc)" }}>✓</span>}
@@ -8719,7 +8722,7 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
                     <div style={{ minWidth: 0 }}><div style={{ fontWeight: 700 }}>{o.name}{fin && ci0 > 0 && <span className="ci-tag none" title="Позиций без себестоимости">нет себест.: {ci0}</span>}{fin && ci1 > 0 && <span className="ci-tag over" title="Позиций с себестоимостью выше цены продажи">&gt; цены: {ci1}</span>}{fin && ci2 > 0 && <span className="ci-tag nosup" title="Позиций без поставщика">нет пост.: {ci2}</span>}{fin && ns > 0 && <span className="ci-tag unship" title="Позиций ещё не отгружено — «Отгрузить товар» в карточке объекта">не отгружено: {ns}</span>}</div>{(o.client || o.phone || o.address) && <div className="xs mut objt-sub">{[o.client, o.phone, o.address].filter(Boolean).join(" · ")}</div>}</div>
                   </div></td>
                   <td className="objt-ms sm">{o.master || masterName[o.master_id] || <span className="mut">—</span>}</td>
-                  <td className="objt-st">{xlOnly ? <span title="История из Excel — только просмотр, в долги и отчёты не входит"><Badge c="var(--t-neutral)">из Excel</Badge></span> : <Badge c={st.c}>{archive && isArchived(o) ? "Закрыто" : st.label.replace(" (старый статус)", "")}</Badge>}</td>
+                  <td className="objt-st">{xlOnly ? <span title="История из Excel — только просмотр, в долги и отчёты не входит"><Badge c="var(--t-neutral)">из Excel</Badge></span> : <StText c={st.c}>{archive && isArchived(o) ? "Закрыто" : st.label.replace(" (старый статус)", "")}</StText>}</td>
                   <td className="num objt-sum">{fmt(xlOnly ? lg.net : f.saleNet)}</td>
                   <td className="num objt-debt" style={{ fontWeight: 700, color: debt > 0.004 ? "var(--bad)" : debt < -0.004 ? "var(--ok)" : "var(--mut)" }} title={debt < -0.004 ? "переплата клиента" : ""}>{debt > 0.004 ? fmt(debt) : debt < -0.004 ? "+" + fmt(-debt) : "—"}{pc && isLive(o) && Math.abs(pc.debt) > 0.004 && <div className="xs" style={{ fontWeight: 600 }}>{pc.debt > 0 ? sumFmt(pc.debt) + " сум" : "аванс " + sumFmt(-pc.debt) + " сум"}</div>}
                     {debt > 0.004 && lastPay && <div className="xs objt-lastpay" style={{ fontWeight: 500, color: payAge > 30 ? "var(--warn)" : "var(--mut)" }} title={"Последняя оплата клиента: " + dt(lastPay)}>опл. {dt(lastPay)} · {payAge} дн.</div>}</td>
@@ -9611,7 +9614,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         <div className={"osb" + (osb ? " on" : "")}>
           <button className="btn xs" onClick={back} title="К списку объектов">←</button>
           <b className="osb-n" title={obj.name}>{obj.name}</b>
-          <Badge c={stById(obj.status).c}>{stById(obj.status).label.replace(" (старый статус)", "")}</Badge>
+          <StText c={stById(obj.status).c}>{stById(obj.status).label.replace(" (старый статус)", "")}</StText>
           <span className="osb-sp" />
           <span className="sm osb-m osb-sum">Сумма <b>{fmt2(f.saleNet)}</b></span>
           {isLive(obj) && Math.abs(f.clientDebt) > 0.004 && <span className="sm osb-m">{f.clientDebt > 0 ? <>Долг <b style={{ color: "var(--bad)" }}>{fmt2(f.clientDebt)}</b></> : <>Переплата <b>{fmt2(-f.clientDebt)}</b></>}</span>}
@@ -9622,7 +9625,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
       <div ref={phRef} className="row sect ph ph-obj">
         <button className="btn ph-back" onClick={back}>← {backLabel}</button>
         <div style={{ marginRight: "auto" }}>
-          <h2>{obj.name} <Badge c={stById(obj.status).c}>{stById(obj.status).label.replace(" (старый статус)", "")}</Badge></h2>
+          <h2>{obj.name} <StText c={stById(obj.status).c}>{stById(obj.status).label.replace(" (старый статус)", "")}</StText></h2>
           <div className="sm mut">
             {obj.client} · {obj.phone} · менеджер:{" "}
             <b style={{ color: "var(--txt)" }}>{obj.manager || "—"}</b>{/* менеджер — тот, кто создал заявку; менять нельзя */}
@@ -9638,7 +9641,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         {isArchived(obj) ? <button className="btn" disabled={arcBusy} title="Вернуть объект в раздел «Объекты»" onClick={() => setArchived(false)}><Ic n="undo" /> Вернуть из архива</button>
         : ["payment", "paid"].includes(obj.status) && <button className="btn" disabled={arcBusy} title="Объект завершён — убрать в раздел «Архив». Деньги и долги учитываются как раньше" onClick={() => setArchived(true)}><Ic n="archive" /> Закрыть</button>}
         {!isArchived(obj) && <select className="inp obj-st-sel" title="Статус объекта" style={{ "--bc": stById(obj.status).c, width: (String(stById(obj.status).label.replace(" (старый статус)", "")).length * (isPhone() ? 9.8 : 8.2) + 46) + "px" }} value={obj.status} onChange={(e) => setStatus(e.target.value)}>
-          {statusOptions(obj.status).map((s) => { const off = s.id === "paid" && obj.status !== "paid" && !fullyPaid(obj, finance_ops); return <option key={s.id} value={s.id} disabled={off}>{s.label}{off ? " — после оплаты 100%" : ""}</option>; })}
+          {statusOptions(obj.status).map((s) => { const off = s.id === "paid" && obj.status !== "paid" && !fullyPaid(obj, finance_ops); return <option key={s.id} value={s.id} disabled={off} data-c={s.c}>{s.label}{off ? " — после оплаты 100%" : ""}</option>; })}
         </select>}
         {/* все выгрузки — в одном меню «Документы», всегда в этом порядке */}
         <DropMenu label="Документы" icon="file" title="Excel клиенту, лист доставки, себестоимость, акт сверки" items={[
@@ -11333,7 +11336,7 @@ function MasterDetail({ m, data, reload, toast, back, openObject, edit, setEdit,
               <tr key={o.id} className="clk" onClick={() => openObject(o.id)}>
                 <td style={{ fontWeight: 600 }}>{o.name}</td>
                 <td className="sm">{o.client}</td>
-                <td><Badge c={stById(o.status).c}>{stById(o.status).label}</Badge></td>
+                <td><StText c={stById(o.status).c}>{stById(o.status).label}</StText></td>
                 <td className="num">{fmt(f.saleNet)}</td>
                 {fin && <td className="num" style={{ color: f.gross >= 0 ? "var(--ok)" : "var(--bad)" }}>{fmt(f.gross)}</td>}
                 {fin && <td className="num">{fmt(f.bonus)}</td>}
@@ -11740,7 +11743,7 @@ function DeliveryTab({ data, reload, toast, openId, setOpenId }) {
             <div><div className="xs mut">Адрес</div><div style={{ fontWeight: 700 }}>{obj.address || "—"}</div></div>
             <div><div className="xs mut">Клиент</div><div style={{ fontWeight: 700 }}>{obj.client || "—"}{obj.phone && <> · <a style={{ color: "inherit" }} href={"tel:" + String(obj.phone).replace(/[^\d+]/g, "")}>{obj.phone}</a></>}</div></div>
             <div><div className="xs mut">Мастер</div><div style={{ fontWeight: 700 }}>{(m && m.name) || obj.master || "—"}{m && m.phone && <> · <a style={{ color: "inherit" }} href={"tel:" + String(m.phone).replace(/[^\d+]/g, "")}>{m.phone}</a></>}</div></div>
-            <div><div className="xs mut">Статус</div><Badge c={stById(obj.status).c}>{stById(obj.status).label}</Badge></div>
+            <div><div className="xs mut">Статус</div><StText c={stById(obj.status).c}>{stById(obj.status).label}</StText></div>
           </div>
         </div>
         {batches.map((b) => {
