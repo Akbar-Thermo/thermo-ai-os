@@ -8904,6 +8904,24 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
   const [openBatches, setOpenBatches] = useState({}); // поставки (накладные) по умолчанию свёрнуты
   const [itemQ, setItemQ] = useState(""); // поиск по товарам объекта (по названию; несколько слов — все должны быть)
   const [delBatch, setDelBatch] = useState(null);
+  // «📤 Заказ поставщикам» — Thermo Engineering_bot сам разошлёт поставку по группам поставщиков (права проверяет бот)
+  const zkOn = useMemo(() => { const r = (data.requests || []).find((x) => x.mode === ZK_MODE); const sup = r && r.lines && r.lines.sup; return !!(sup && Object.keys(sup).length); }, [data.requests]);
+  const [ordBusy, setOrdBusy] = useState(null);
+  const sendOrder = async (b) => {
+    if (ordBusy) return;
+    if (!window.confirm("Отправить заказ поставки №" + b.no + " поставщикам в Telegram (каждому — в его группу)?")) return;
+    setOrdBusy(b.no);
+    try {
+      const ins = await db.from("zk_order_req").insert({ obj: obj.id, batch: Number(b.no) });
+      if (ins && ins.error) throw new Error(ins.error.message || "не удалось");
+      const j = await (await fetch(import.meta.env.VITE_SUPABASE_URL + "/functions/v1/zakaz?ordq=1", { method: "POST" })).json();
+      const r = ((j && j.results) || []).find((x) => x && x.ok !== undefined) || null;
+      if (!r) toast("Заказ поставлен в очередь — бот отправит в течение минуты");
+      else if (!r.ok) toast("⚠ " + (r.error || "Не отправлено"), "err");
+      else toast((r.sent && r.sent.length ? "📤 Отправлено: " + r.sent.join(", ") : "Новых заказов нет") + (r.already && r.already.length ? " · раньше: " + r.already.join(", ") : "") + (r.miss && r.miss.length ? " · нет группы: " + r.miss.join(", ") : ""), r.miss && r.miss.length ? "err" : undefined);
+    } catch (e) { toast("⚠ Заказ: " + (e.message || e), "err"); }
+    setOrdBusy(null);
+  };
   const [editOp, setEditOp] = useState(null);
   const [delAsk, setDelAsk] = useState(null);
   const toggleBatch = (no) => setOpenBatches((o) => ({ ...o, [no]: !o[no] }));
@@ -9703,6 +9721,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
                       {fin && !costMode && (() => { const n0 = b.items.filter((i) => costIssue(i) === "none").length, n1 = b.items.filter((i) => costIssue(i) === "over").length; const n2 = b.items.filter(noSup).length; return <>{n0 > 0 && <span className="ci-tag none">нет себест.: {n0}</span>}{n1 > 0 && <span className="ci-tag over">себест. &gt; цены: {n1}</span>}{n2 > 0 && <span className="ci-tag nosup">нет поставщика: {n2}</span>}</>; })()}
                       {b.items.some((i) => !isShipped(i)) ? <span style={{ color: "var(--warn)" }}> · не отгружено: {b.items.filter((i) => !isShipped(i)).length}</span> : b.items.some((i) => i.shipped) ? <span style={{ color: "var(--ok)" }}> · отгружено ✓</span> : null}
                       <span className="xs mut" style={{ fontWeight: 500 }}>  — нажмите чтобы {closedBatches[b.no] ? "раскрыть" : "свернуть"}</span>
+                      {!costMode && fin && zkOn && <button className="btn xs batch-ord" title="Thermo Engineering_bot отправит заказ этой поставки каждому поставщику в его группу" disabled={!!ordBusy} onClick={(e) => { e.stopPropagation(); sendOrder(b); }}>{ordBusy === b.no ? "…" : "📤"} Заказ поставщикам</button>}
                       {!costMode && fin && <button className="btn xs dng batch-del" title="Удалить всю поставку (все её позиции)" onClick={(e) => { e.stopPropagation(); setDelBatch(b); }}><Ic n="trash" /> Удалить поставку</button>}
                     </td>
                   </tr>

@@ -79,6 +79,13 @@ async function attRoute(req, kind) {
 }
 
 Deno.serve(async (req) => {
+  // «📤 Заказ поставщикам» из программы: программа пишет строку zk_order_req (сессия), потом будит бота — ответ: что отправлено
+  if (new URL(req.url).searchParams.get("ordq") === "1") {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    if (!TOKEN) return cjson(200, { ok: false, results: [] });
+    try { return cjson(200, { ok: true, ...(await getBot().handle({ te_ordq: true })) }); }
+    catch (e) { console.error("zakaz ordq:", e && e.message); return cjson(200, { ok: false, error: String((e && e.message) || e).slice(0, 200), results: [] }); }
+  }
   const att = new URL(req.url).searchParams.get("att");
   if (att) return attRoute(req, att);
   // старые вкладки программы ещё могут «будить» бота (?poke=1) — больше ничего не делает
