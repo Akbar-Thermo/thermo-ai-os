@@ -18350,7 +18350,7 @@ function AppInner() {
     // названия и группы (декабрь 2026, утвердил руководитель): Обзор · Работа · Склад · Деньги · Система
     { id: "dash", ru: "Дашборд", uz: "Dashboard", tabs: ["dash"] },
     { id: "report", tabs: ["report"] },
-    { id: "objects", ru: "Объекты", uz: "Ob'ektlar", tabs: ["objects", "request", "usta", "archive"] },
+    { id: "objects", ru: "Объекты", uz: "Ob'ektlar", tabs: ["request", "usta", "objects", "archive"], main: "objects" },
     { id: "delivery", tabs: ["delivery"] },
     { id: "heat", tabs: ["heat"] },
     { id: "products", ru: "Товары", uz: "Tovarlar", tabs: ["products", "wh"] },
@@ -18383,7 +18383,7 @@ function AppInner() {
   // последняя открытая вкладка в каждом разделе — пункт меню открывает её
   const lastSub = useRef({});
   useEffect(() => { lastSub.current[secOf(tab).id] = tab; }, [tab]);
-  const secTarget = (sid) => { const x = secOf(sid), ts = secTabs(x), l = lastSub.current[x.id]; return ts.includes(l) ? l : ts[0] || sid; };
+  const secTarget = (sid) => { const x = secOf(sid), ts = secTabs(x), l = lastSub.current[x.id]; return ts.includes(l) ? l : ts.includes(x.main) ? x.main : ts[0] || sid; }; // main — что открывает пункт меню в первый раз
   const curSec = secOf(tab), curSub = secTabs(curSec);
   // открыть объект по ссылке (дашборд, поиск, мастера…): закрытый — в «Архиве», остальные — в «Объектах»
   const openObj = (id) => { const o = (data.objects || []).find((x) => x.id === id); setOpenId(id); setTab(isArchived(o) && roleTabs.includes("archive") ? "archive" : "objects"); };
