@@ -2050,7 +2050,7 @@ select.inp:active:not(:disabled){transform:translateY(1px)}
 .te.dark .seg button.on,.te.dark .st-filter button.on,.te.dark .sec-tabs button.on{background:#636366!important}
 .sec-tabs button .ic{color:var(--acc)}
 /* метки и счётчики — «капсулы», как в Apple */
-.bdg{border-radius:999px!important;background:var(--fill2)!important;border:0!important;font-weight:500!important;padding:2px 10px 2px 8px!important}
+.bdg{border-radius:999px!important;background:color-mix(in srgb,var(--bc,#8e8e93) 15%,transparent)!important;color:color-mix(in srgb,var(--bc,#8e8e93) 45%,var(--txt))!important;border:0!important;font-weight:500!important;padding:2px 10px 2px 8px!important}
 .tab-n,.chat-badge,.npanel-cnt{border-radius:999px!important}
 .tab-n{background:var(--bad)!important;color:#fff!important}
 /* таблицы — как списки Finder: тихая шапка, «волосяные» линии, мягкое выделение строки */
@@ -2404,6 +2404,11 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
   .fw-tilt,.fw-tilt-back{rotate:none!important}
   .te.fine .inp,.te.fine .obj-q,.te.fine .lr-q{transition:none!important}
 }
+/* статус объекта в карточке (выбор) — тот же мягкий фон цвета статуса, что и у меток .bdg */
+.te.dark .bdg{background:color-mix(in srgb,var(--bc,#98989d) 22%,transparent)!important}
+.te select.inp.obj-st-sel{background-color:color-mix(in srgb,var(--bc) 15%,transparent)!important;color:color-mix(in srgb,var(--bc) 45%,var(--txt))!important;font-weight:600}
+.te.dark select.inp.obj-st-sel{background-color:color-mix(in srgb,var(--bc) 22%,transparent)!important}
+.te select.obj-st-sel option{background:var(--panel);color:var(--txt);font-weight:400}
 /* «Убегающая» кнопка «Войти» на экране входа (LoginScreen): пока не введены логин и пароль (и пока печатают пароль) — узкая, прыгает от мыши, поймать нельзя */
 .lg-run{position:relative;margin-top:14px;height:34px;transition:height .45s var(--spring)}
 .lg-run.on{height:120px}
@@ -9632,7 +9637,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         {/* статус: поле по ширине выбранного слова (не по самому длинному пункту списка) */}
         {isArchived(obj) ? <button className="btn" disabled={arcBusy} title="Вернуть объект в раздел «Объекты»" onClick={() => setArchived(false)}><Ic n="undo" /> Вернуть из архива</button>
         : ["payment", "paid"].includes(obj.status) && <button className="btn" disabled={arcBusy} title="Объект завершён — убрать в раздел «Архив». Деньги и долги учитываются как раньше" onClick={() => setArchived(true)}><Ic n="archive" /> Закрыть</button>}
-        {!isArchived(obj) && <select className="inp obj-st-sel" title="Статус объекта" style={{ width: (String(stById(obj.status).label.replace(" (старый статус)", "")).length * (isPhone() ? 9.8 : 8.2) + 46) + "px" }} value={obj.status} onChange={(e) => setStatus(e.target.value)}>
+        {!isArchived(obj) && <select className="inp obj-st-sel" title="Статус объекта" style={{ "--bc": stById(obj.status).c, width: (String(stById(obj.status).label.replace(" (старый статус)", "")).length * (isPhone() ? 9.8 : 8.2) + 46) + "px" }} value={obj.status} onChange={(e) => setStatus(e.target.value)}>
           {statusOptions(obj.status).map((s) => { const off = s.id === "paid" && obj.status !== "paid" && !fullyPaid(obj, finance_ops); return <option key={s.id} value={s.id} disabled={off}>{s.label}{off ? " — после оплаты 100%" : ""}</option>; })}
         </select>}
         {/* все выгрузки — в одном меню «Документы», всегда в этом порядке */}
