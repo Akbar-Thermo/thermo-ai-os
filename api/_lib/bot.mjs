@@ -1034,7 +1034,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     return L;
   }
   // 2 часа никто не выбрал объект — в группу расходов «объект не определён»; карточки у выбирающих остаются: объект можно выбрать позже
-  const ZK_AUTO_FROM = "2026-12-23T08:00:00Z"; // старые (до включения) — не трогаем, чтобы не засыпать группу
+  const ZK_AUTO_FROM = "2026-12-22T19:00:00Z"; // с 23.12 00:00 по Ташкенту (утренние 23.12 отправлены по просьбе руководителя); // старые (до включения) — не трогаем, чтобы не засыпать группу
   const zkWaiting = (L) => (L.kind === "inv" || L.kind === "ret") && !L.obj && !L.retKey && !L.skip && !L.manual && !L.done;
   async function zkAutoPost() {
     const z = await zkCfg();
