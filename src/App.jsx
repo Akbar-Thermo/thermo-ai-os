@@ -446,6 +446,8 @@ const CSS = `
 @media(max-width:820px){.dash .kpi[style*="span 2"]{grid-column:auto!important}}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scrollbar-width:none;-ms-overflow-style:none}html::-webkit-scrollbar,body::-webkit-scrollbar{width:0;height:0;display:none}
+/* фон самой страницы — как у программы: если .te короче окна, снизу не видно белой полосы */
+html:not(.booting):has(.te){background:#f2f2f7}html:not(.booting):has(.te.dark){background:#1c1c1e}
 .te{font-family:var(--sans);background:var(--bg);color:var(--txt);min-height:100vh;font-size:var(--fs-md);line-height:1.45;-webkit-font-smoothing:antialiased;font-feature-settings:"tnum" 1}
 .te ::selection{background:var(--acc-ring)}
 .hdr{display:flex;align-items:center;gap:14px;padding:12px 22px;border-bottom:2px solid var(--acc);flex-wrap:wrap;position:sticky;top:0;background:var(--hdr-bg);color:var(--hdr-txt);z-index:50;transition:transform .25s ease}
