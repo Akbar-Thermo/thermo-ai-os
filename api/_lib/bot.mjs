@@ -877,7 +877,18 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const rid = msg.reply_to_message && msg.reply_to_message.message_id;
     const g0 = sure ? L.cands[0] : null;
     const ord = (rid && ords.find((r) => Number(r.lines.msg) === Number(rid))) || (g0 && ords.find((r) => r.lines.obj === g0.obj && Number(r.lines.batch) === Number(g0.batch))) || null;
-    if (ord) {
+    // та же накладная (поставщик + номер) уже приходила за 14 дней — предупредить; сама в расходы второй раз не уходит
+    const sumOf = (X) => (X.items || []).reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.price) || 0), 0) || Number(X.total) || 0;
+    if (L.number && L.sup) {
+      const since14 = new Date(now().getTime() - 14 * 864e5).toISOString();
+      const prev = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since14 + "&order=created_at.desc&limit=300&select=id,created_at,lines"))
+        .find((r) => r.lines && r.lines.sup === L.sup && String(r.lines.number || "").trim().toLowerCase() === L.number.trim().toLowerCase() && !/^(дубль|повтор)/.test(String(r.lines.skip || "")));
+      if (prev) {
+        const a = sumOf(prev.lines), b = sumOf(L), P = prev.lines;
+        L.rep = { id: prev.id, at: prev.created_at, same: Math.abs(a - b) < 0.01, was: a, now: b, sent: !!(P.expMsg || P.fwd), obj: P.name || "" };
+      }
+    }
+    if (ord && !L.rep) {
       const O = ord.lines;
       let L2 = { ...L, obj: O.obj, name: O.name || "", batch: O.batch, diff: zkDiff(O.items, items), by: "zakaz", ord: ord.id, ordBy: O.byTg || null };
       const row2 = (await db.insert("requests", { mode: ZK_INV, source: "config", lines: L2 }))[0];
@@ -1257,7 +1268,10 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const tot = it.reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.price) || 0), 0) || Number(L.total) || 0;
     const g = L.guess >= 0 ? (L.cands || [])[L.guess] : null;
     const ret = L.kind === "ret";
-    const cap = ret ? zkRetAskText(L, tot, g) : cut("🧾 <b>Накладная</b> · " + esc(L.supName || "?") + (L.number ? " · №" + esc(L.number) : "") + (tot ? " · " + (L.cur === "uzs" ? sum(tot) : usd(tot)) : "") +
+    const R = L.rep, money = (v) => (L.cur === "uzs" ? sum(v) : usd(v));
+    const repTxt = R ? "⚠️ <b>ПОВТОР</b>: №" + esc(L.number) + " уже приходила " + dt(tzDate(new Date(R.at))).slice(0, 5) + " " + tzTime(new Date(R.at)) + (R.obj ? " (🏠 " + esc(R.obj) + ")" : "") +
+      (R.same ? " — та же сумма." + (R.sent ? " Уже в группе расходов — скорее всего, «❌ Не нужно»." : "") : " — сумма изменилась: было " + money(R.was) + ", стало " + money(R.now) + ". Это исправленная накладная?") + "\n" : "";
+    const cap = ret ? zkRetAskText(L, tot, g) : cut(repTxt + "🧾 <b>Накладная</b> · " + esc(L.supName || "?") + (L.number ? " · №" + esc(L.number) : "") + (tot ? " · " + (L.cur === "uzs" ? sum(tot) : usd(tot)) : "") +
       (g ? "\nБот предполагает: 🏠 <b>" + esc(g.name) + "</b> · " + g.batch + "-я поставка" + (L.why ? " <i>(" + esc(L.why) + ")</i>" : "") : "") + "\n" + ((L.cands || []).length ? "Какой объект? Выберите — потом отправлю в группу расходов." : "Открытых поставок от этого поставщика не найдено."), 1000);
     const kb = { inline_keyboard: [...(L.cands || []).map((c, i) => [{ text: cut((i === L.guess ? "✅ " : ret ? "↩️ " : c.draft ? "📝 " : "🏠 ") + c.name + (ret ? " · " + dt(c.date) + " · " + usd(c.sum) : " · " + c.batch + "-я поставка" + (c.draft ? " (черновик)" : "")), 60), callback_data: "zo:" + id + ":" + i }]),
       [{ text: "✍️ Ввести вручную", callback_data: "zm:" + id }],
