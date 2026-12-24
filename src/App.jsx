@@ -5050,7 +5050,9 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
       if (sf && !sfSet.has(p.supplier_id)) continue;
       if (onlyWh && !whSet.has(p.id)) continue;
       const bf = sbr[p.supplier_id];
-      if (bf && bf.length && !bf.includes(String(p.brand || "").trim())) continue;
+      // у товаров, добавленных вручную, бренд пустой: при поиске по словам фильтр брендов их не прячет (12.2026)
+      const br = String(p.brand || "").trim();
+      if (bf && bf.length && !bf.includes(br) && (br || !words.length)) continue;
       const s = idx[i];
       if (words.every((w) => s.includes(w))) out.push(p);
     }
@@ -11920,10 +11922,12 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   // приход вручную: товар из базы или новый; если строка склада есть — добавляем количество
   const inOne = async (v) => {
     const qty = parseNum(v.qty), cost = parseNum(v.cost), price = parseNum(v.price);
-    const f = await whFind(v.product_id || null, v.name, "");
+    let f = await whFind(v.product_id || null, v.name, "");
+    // строка вписана вручную, а на складе уже лежит такая же, ещё не связанная с базой, — прибавляем к ней и связываем
+    if (!f.error && !f.row && v.fromBlank) f = await whFind(null, v.name, "");
     if (f.error) return { ok: false };
     let r;
-    if (f.row) r = await db.from("warehouse").update({ qty: round2((Number(f.row.qty) || 0) + qty), cost, price, ...(v.supplier_id ? { supplier_id: v.supplier_id } : {}) }).eq("id", f.row.id);
+    if (f.row) r = await db.from("warehouse").update({ ...(v.fromBlank && v.product_id && !f.row.product_id ? { product_id: v.product_id } : {}), qty: round2((Number(f.row.qty) || 0) + qty), cost, price, ...(v.supplier_id ? { supplier_id: v.supplier_id } : {}) }).eq("id", f.row.id);
     else r = await db.from("warehouse").insert(cleanUuids({ product_id: v.product_id || null, name: v.name, qty, cost, price, unit: v.unit || "шт", size: "", supplier_id: v.supplier_id || null }));
     if (r.error) return { ok: false };
     await db.from("wh_moves").insert(cleanUuids({ product_id: v.product_id || null, name: v.name, qty, dir: "in", object_id: null, object_name: null, op_date: v.op_date || today(), user: curUserName(), note: "приход вручную" + (v.note ? ": " + v.note : "") }));
@@ -11937,7 +11941,33 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
     return { ok: true, debtNote, debt: v.supplier_id && v.toDebt && !debtNote.includes("⚠") ? qty * cost : 0 };
   };
   // несколько строк прихода: записываем по очереди; при ошибке окно остаётся открытым с непринятыми строками
-  const submitIn = async (list) => {
+  /* Вписанное вручную («Пустая строка») попадает и в «Товары»: иначе товар лежит на складе, а в поиске при добавлении
+     в объект его нет (12.2026). Такой товар у этого поставщика уже есть в базе — связываем с ним, не дублируем. */
+  const inToBase = async (list) => {
+    const nm = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/[«»"“”„'`]/g, "").replace(/\s+/g, " ").trim();
+    const base = (data.products || []).filter((p) => !p.perech);
+    const fresh = new Map();
+    let code = nextProductCode(base);
+    const out = list.map((v) => {
+      if (v.product_id) return v;
+      const same = base.find((p) => p.status !== "archive" && nm(p.name) === nm(v.name) && (p.supplier_id || "") === (v.supplier_id || ""));
+      if (same) return { ...v, product_id: same.id, fromBlank: true };
+      const k = nm(v.name) + "|" + (v.supplier_id || "");
+      if (!fresh.has(k)) fresh.set(k, { id: uuid(), code: String(code++), sku: null, name: v.name, category: "", size: "", unit: v.unit || "шт", cost: parseNum(v.cost), price: parseNum(v.price),
+        stock: 0, brand: "", supplier_id: v.supplier_id || null, status: "active", min_stock: 0, price_updated: new Date().toISOString() });
+      return { ...v, product_id: fresh.get(k).id, fromBlank: true };
+    });
+    if (!fresh.size) return out;
+    const add = [...fresh.values()];
+    const res = await db.from("products").insert(add.map(cleanUuids));
+    if (res.error) return null; // ошибка уже на экране; приход не записан, строки остались в окне
+    await logAction("Добавлен товар (со склада)", "products", add.map((x) => x.name).join(", ").slice(0, 400));
+    await reload(["products"]); // обычный reload() базу товаров не перечитывает — без этого в поиске товар появится не сразу
+    return out;
+  };
+  const submitIn = async (list0) => {
+    const list = await inToBase(list0);
+    if (!list) return false;
     let done = 0, debt = 0, warn = "";
     for (const v of list) {
       const r = await inOne(v);
