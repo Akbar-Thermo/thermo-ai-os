@@ -10892,14 +10892,16 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
   // товары не из объекта (из базы товаров): клиент вернул то, чего в объекте нет. Возврат — по цене,
   // которую вы укажете (по умолчанию цена товара в базе); себестоимость и поставщик — из базы.
   // item_id у такой операции — новый (не совпадает ни с одной позицией), поэтому она не влияет на «уже возвращено» позиций
+  // цена продажи в базе не указана (0) — считаем так же, как при добавлении товара в объект: себестоимость + обычная наценка
+  const xPrice = (p) => round2(retailOf(p));
   const objPids = useMemo(() => new Set(items.map((i) => i.product_id).filter(Boolean)), [items]);
   const [extras, setExtras] = useState(() => (draft && Array.isArray(draft.extras) ? draft.extras : []).map((e) => {
     const p = pById.get(e.pid); if (!p || objPids.has(p.id)) return null;
-    const qn = Number(e.qty) > 0 ? round2(Number(e.qty)) : 0, pr = Number(e.price) >= 0 ? round2(Number(e.price)) : round2(Number(p.price) || 0);
+    const qn = Number(e.qty) > 0 ? round2(Number(e.qty)) : 0, pr = Number(e.price) >= 0 ? round2(Number(e.price)) : xPrice(p);
     return { k: uuid(), p, qty: qn, txt: qn ? String(qn) : "", price: pr, ptxt: String(pr) };
   }).filter(Boolean));
   // выбор — как у позиций объекта: ввели количество в «Вернуть» — товар в возврате; цена продажи правится в той же строке
-  const newExtra = (p) => { const pr = round2(Number(p.price) || 0); return { k: uuid(), p, qty: 0, txt: "", price: pr, ptxt: String(pr) }; };
+  const newExtra = (p) => { const pr = xPrice(p); return { k: uuid(), p, qty: 0, txt: "", price: pr, ptxt: String(pr) }; };
   const setExtra = (p, patch) => setExtras((ex) => (ex.some((e) => e.p.id === p.id) ? ex.map((e) => (e.p.id === p.id ? { ...e, ...patch } : e)) : [...ex, { ...newExtra(p), ...patch }]));
   const setExtraQty = (p, val) => { const t = String(val ?? "").replace(",", "."), n = parseNum(t); setExtra(p, { txt: t, qty: t.trim() !== "" && n > 0 ? round2(n) : 0 }); };
   const setExtraPrice = (p, val) => { const t = String(val ?? "").replace(",", "."), n = parseNum(t); setExtra(p, { ptxt: t, price: n >= 0 ? round2(n) : 0 }); };
@@ -11069,12 +11071,12 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
                 <td className="num ret-dk">{r.avail}</td>
                 <td className="ret-q"><div className="ret-step">
                   <button type="button" className="btn xs" tabIndex={-1} disabled={r.avail === 0 || !r.ret} onClick={() => step(i, -1)}>−</button>
-                  <input type="number" inputMode="decimal" className="inp no-spin" min={0} max={r.avail} step="any" value={r.txt} placeholder="0" disabled={r.avail === 0}
+                  <input type="number" inputMode="decimal" className="inp no-spin" min={0} max={r.avail} step="any" value={r.txt} aria-label="Вернуть, количество" disabled={r.avail === 0}
                     onFocus={(e) => e.target.select()} onChange={(e) => setRet(i, e.target.value)} />
                   <button type="button" className="btn xs" tabIndex={-1} disabled={r.avail === 0 || r.ret >= r.avail} onClick={() => step(i, 1)}>+</button>
                   {r.avail > 0 && <button type="button" className="btn xs ret-all" tabIndex={-1} disabled={r.ret >= r.avail} onClick={() => setRet(i, String(r.avail))}>все</button>}
                 </div></td>
-                <td className="num ret-sum" style={{ fontWeight: 700 }}>{fmt(r.ret * (r.item.price || 0))}</td>
+                <td className="num ret-sum" style={{ fontWeight: 700 }}>{r.ret > 0 ? fmt(r.ret * (r.item.price || 0)) : ""}</td>
               </tr>
               );
             })}
@@ -11087,7 +11089,7 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
                 <tr key={p.id} className={"ret-x" + (qn > 0 ? " on" : "")}>
                   <td className="sm ret-name" style={{ fontWeight: 600 }}>{p.name}<div className="xs mut">{[p.code, brandOf(p, sup), sup || "поставщик не указан"].filter(Boolean).join(" · ")} · <span className="ret-xtag">не из объекта</span></div>
                     <div className="xs ret-xm">
-                      <label className="ret-xf"><span className="mut">цена продажи</span><input type="number" inputMode="decimal" className="inp no-spin ret-xprice" min={0} step="any" title="Цена продажи (возврата клиенту) за единицу — по ней уменьшится долг клиента" value={e ? e.ptxt : String(round2(Number(p.price) || 0))} onFocus={(ev) => ev.target.select()} onChange={(ev) => setExtraPrice(p, ev.target.value)} /><span className="mut">/ {p.unit || "шт"}</span></label>
+                      <label className="ret-xf"><span className="mut">цена продажи</span><input type="number" inputMode="decimal" className="inp no-spin ret-xprice" min={0} step="any" title="Цена продажи (возврата клиенту) за единицу — по ней уменьшится долг клиента" value={e ? e.ptxt : xPrice(p) > 0 ? String(xPrice(p)) : ""} onFocus={(ev) => ev.target.select()} onChange={(ev) => setExtraPrice(p, ev.target.value)} /><span className="mut">/ {p.unit || "шт"}</span></label>
                       {fin && <span className="ret-xcost" title="Себестоимость из базы товаров — с ней товар придёт на Склад Thermo (или уменьшит долг поставщику)">себестоимость <b>{Number(p.cost) > 0 ? fmt(p.cost) : "не указана"}</b>{Number(p.cost) > 0 ? " / " + (p.unit || "шт") : ""}</span>}
                     </div></td>
                   <td className="num mut ret-dk">—</td>
@@ -11095,11 +11097,11 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
                   <td className="num mut ret-dk">—</td>
                   <td className="ret-q"><div className="ret-step">
                     <button type="button" className="btn xs" tabIndex={-1} disabled={!qn} onClick={() => setExtraQty(p, String(Math.max(0, round2(qn - 1))))}>−</button>
-                    <input type="number" inputMode="decimal" className="inp no-spin" min={0} step="any" value={e ? e.txt : ""} placeholder="0" onFocus={(ev) => ev.target.select()} onChange={(ev) => setExtraQty(p, ev.target.value)} />
+                    <input type="number" inputMode="decimal" className="inp no-spin" min={0} step="any" value={e ? e.txt : ""} aria-label="Вернуть, количество" onFocus={(ev) => ev.target.select()} onChange={(ev) => setExtraQty(p, ev.target.value)} />
                     <button type="button" className="btn xs" tabIndex={-1} onClick={() => setExtraQty(p, String(round2(qn + 1)))}>+</button>
                     {qn > 0 && <button type="button" className="btn xs ret-all" tabIndex={-1} title="Убрать из возврата" onClick={() => dropExtra(p)}>✕</button>}
                   </div></td>
-                  <td className="num ret-sum" style={{ fontWeight: 700 }}>{fmt(qn * (e ? e.price : Number(p.price) || 0))}</td>
+                  <td className="num ret-sum" style={{ fontWeight: 700 }}>{qn > 0 ? fmt(qn * (e ? e.price : xPrice(p))) : ""}</td>
                 </tr>
               );
             })}
