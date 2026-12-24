@@ -1024,6 +1024,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   }
   async function zkPost(id, L, z) {
     if (!z.exp) return L;
+    // накладная без объекта в группу расходов не идёт (решение руководителя 24.12.2026): ждёт выбора в личке
+    if (L.kind !== "ret" && !L.obj && !(L.manual && L.name)) return L;
     if ((L.obj || L.retObj) && L.master == null) L = { ...L, master: await zkMaster(L.obj || L.retObj) };
     const cap = zkCaption(L);
     let r = null;
@@ -1209,6 +1211,13 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
         await db.update("requests", "id=eq." + row.id, { lines: L });
         if (f.text) await zkFwdApply({ id: row.id, lines: L }, f.text); else await zkPmDone(L, zkFwdDoneText(L));
       }
+      for (const g of F.ask || []) {
+        const row = (await db.select("requests", "id=eq." + g.id + "&mode=eq." + ZK_INV + "&select=id,lines"))[0];
+        if (!row || row.lines.skip || row.lines.obj) continue;
+        const L = { ...row.lines, fwd: null, expMsg: null, noobj: false, auto: false, pm: [] };
+        await db.update("requests", "id=eq." + row.id, { lines: L });
+        await zkAsk(row.id, L, await zkCfg());
+      }
       for (const g of F.post || []) { // отправить в группу расходов (с объектом, если он уже выбран; иначе — «без объекта», auto: потом можно выбрать)
         const row = (await db.select("requests", "id=eq." + g.id + "&mode=eq." + ZK_INV + "&select=id,lines"))[0];
         if (!row || row.lines.skip) continue;
@@ -1273,7 +1282,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       try { const r = await tg("copyMessage", { chat_id: m.tg, from_chat_id: L.chat, message_id: L.msg, caption: cap, parse_mode: "HTML", reply_markup: kb }); pm.push({ tg: String(m.tg), msg: r && r.message_id, cap: true }); }
       catch (e) { try { const r = await send(m.tg, cap, { reply_markup: kb }); pm.push({ tg: String(m.tg), msg: r && r.message_id }); } catch (e2) { /* человек ещё не открыл бота */ } }
     }
-    if (!pm.length) return zkPost(id, L, z); // некому выбрать — в группу как «объект не определён»
+    if (!pm.length) { await db.update("requests", "id=eq." + id, { lines: L }); return; } // некому выбрать — ждёт (без объекта в группу не шлём)
     await db.update("requests", "id=eq." + id, { lines: { ...L, pm } });
   }
   function zkAskView(id, L) {
@@ -1288,7 +1297,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       (g ? "\nБот предполагает: 🏠 <b>" + esc(g.name) + "</b> · " + g.batch + "-я поставка" + (L.why ? " <i>(" + esc(L.why) + ")</i>" : "") : "") + "\n" + ((L.cands || []).length ? "Какой объект? Выберите — потом отправлю в группу расходов." : "Открытых поставок от этого поставщика не найдено."), 1000);
     const kb = { inline_keyboard: [...(L.cands || []).map((c, i) => [{ text: cut((i === L.guess ? "✅ " : ret ? "↩️ " : c.draft ? "📝 " : "🏠 ") + c.name + (ret ? " · " + dt(c.date) + " · " + usd(c.sum) : " · " + c.batch + "-я поставка" + (c.draft ? " (черновик)" : "")), 60), callback_data: "zo:" + id + ":" + i }]),
       [{ text: "✍️ Ввести вручную", callback_data: "zm:" + id }],
-      [{ text: ret ? "📤 Отправить без сверки" : "📤 Отправить без объекта", callback_data: "zu:" + id }, { text: "❌ Не нужно", callback_data: "zn:" + id }]] };
+      ret ? [{ text: "📤 Отправить без сверки", callback_data: "zu:" + id }, { text: "❌ Не нужно", callback_data: "zn:" + id }] : [{ text: "❌ Не нужно", callback_data: "zn:" + id }]] }; // без объекта в группу не шлём (24.12.2026)
     return { cap, kb };
   }
   // ждущие накладные (14 дней): заново угадать объект (товары + текст + ИИ) и обновить сообщения у выбирающих. ?rezk=1
@@ -1453,7 +1462,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       return send(me.tg, "✍️ <b>" + esc(L.supName || "Накладная") + "</b>" + (L.number ? " · №" + esc(L.number) : "") + "\nНапишите название объекта — с этим текстом отправлю в группу расходов:", { reply_markup: { force_reply: true, input_field_placeholder: "например: Юнусабад, коттедж Каримовой" } });
     }
     if (act === "zu" && L.fwd) return ans("Уже в группе расходов (переслал " + (L.fwd.by || "сотрудник") + ")", true);
-    if (act === "zu") { // объект не нашёлся — в расходы с пометкой «obyekt aniqlanmadi»
+    if (act === "zu" && L.kind !== "ret") return ans("Без объекта в группу расходов не отправляется — выберите объект, «✍️ Ввести вручную» или «❌ Не нужно»", true);
+    if (act === "zu") { // возврат без сверки
       L = { ...L, noobj: true, by: me.name };
       await db.update("requests", "id=eq." + row.id, { lines: L });
       await ans("Отправлено");
