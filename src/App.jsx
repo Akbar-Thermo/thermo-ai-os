@@ -2421,6 +2421,19 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
 .payc-bar{height:4px;margin-top:14px;border-radius:2px;overflow:hidden;background:var(--fill)}
 .payc-bar>i{display:block;height:100%;border-radius:2px;background:var(--ok);transition:width .5s var(--spring)}
 @media(max-width:640px){.payc{padding:14px 16px 16px}.payc-row{grid-template-columns:1fr}.payc-c,.payc-c:first-child{display:grid;grid-template-columns:1fr auto;align-items:baseline;column-gap:12px;padding:9px 0;border-left:0;border-top:1px solid var(--line)}.payc-c:first-child{border-top:0;padding-top:0}.payc-l{font-size:15px;color:var(--txt)}.payc-v{font-size:17px}.payc-s{grid-column:1/-1}.payc-s:empty{display:none}.payc-bar{margin-top:6px}}
+/* «Добавить позиции» / «Новая поставка»: без заголовка, товары — списком на всё свободное место */
+.modal.m-full.bare{padding-top:max(16px,calc(env(titlebar-area-height,0px) + 10px))!important}
+.add-bar{gap:8px;margin-bottom:10px;align-items:center;position:relative;z-index:5}
+.add-bar .modal-x{flex:none}
+.pick-host{overflow:hidden;border:1px solid var(--line);border-radius:var(--r-sm);display:flex;flex-direction:column}
+.pick-full{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+.pick-full .pick-scroll{flex:1 1 0;min-height:0;overscroll-behavior:contain}
+.pick-full .pick-row{display:flex;align-items:center;gap:14px}
+.pick-full .pick-in{flex:1;min-width:0}
+.pick-qty{display:flex;align-items:center;gap:8px;flex:none}
+.pick-qty .inp{width:96px;font-weight:600}
+.pick-added{flex:none;font-size:var(--fs-xs);font-weight:600;color:color-mix(in srgb,var(--ok) 82%,var(--txt))}
+@media(max-width:700px){.modal.m-full.bare{padding-top:calc(12px + env(safe-area-inset-top,0px))!important}.m-full .pick-host{height:calc(100dvh - 330px);min-height:280px}.add-bar{flex-wrap:wrap}.pick-qty .inp{width:70px}.pick-qty .btn{padding:0 10px}}
 /* «Убегающая» кнопка «Войти» на экране входа (LoginScreen): пока не введены логин и пароль (и пока печатают пароль) — узкая, прыгает от мыши, поймать нельзя */
 .lg-run{position:relative;margin-top:14px;height:34px;transition:height .45s var(--spring)}
 .lg-run.on{height:120px}
@@ -4036,7 +4049,7 @@ function useTopKeys(ref, keys) {
 }
 // окно: фокус сразу в первое поле; Esc — закрыть (если в поле не набран текст); Ctrl+Enter — главная кнопка окна
 // thru — фон окна не перехватывает щелчки: можно перейти в другой раздел, не закрывая окно
-function Modal({ title, onClose, children, w = 640, cls = "", noBgClose = false, thru = false }) {
+function Modal({ title, onClose, children, w = 640, cls = "", noBgClose = false, thru = false, bare = false }) {
   const bgRef = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -4072,12 +4085,12 @@ function Modal({ title, onClose, children, w = 640, cls = "", noBgClose = false,
   }, []);
   return (
     <div ref={bgRef} className={"modal-bg" + (thru ? " thru" : "")} onMouseDown={(e) => { if (e.target === e.currentTarget && !noBgClose) onClose(); }}>
-      <div className={"modal" + (cls ? " " + cls : "")} style={{ maxWidth: w }}>
-        <div className="row modal-h">
+      <div className={"modal" + (cls ? " " + cls : "") + (bare ? " bare" : "")} style={{ maxWidth: w }} role={bare ? "dialog" : undefined} aria-label={bare ? title : undefined}>
+        {!bare && <div className="row modal-h">
           <span className="modal-h-sp" />
           <h3>{title}</h3>
           <button type="button" className="modal-x" title="Закрыть (Esc)" aria-label="Закрыть" onClick={onClose}><Ic n="xmark" s={13} /></button>
-        </div>
+        </div>}
         {children}
       </div>
     </div>
@@ -4990,7 +5003,9 @@ if (typeof window !== "undefined" && !window.__teCtrl2) {
   }, true);
   window.addEventListener("blur", () => { ctrlDown = false; ctrlLast = 0; });
 }
-function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnPick = false, whQty = null, whSim = null, whStock = null, whRes = null, whAge = null, whExact = null, askQty = false, persistKey = null }) {
+function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnPick = false, whQty = null, whSim = null, whStock = null, whRes = null, whAge = null, whExact = null, askQty = false, persistKey = null, fill = null }) {
+  /* fill = { host, show, onShow, added } — список товаров не всплывающим окном, а на всё свободное место окна (host):
+     виден сразу, без набранного текста; количество вводится прямо в строке товара; added — { товар → сколько уже добавлено } */
   // askQty: после выбора товара сразу спрашиваем количество (Enter — добавить и вернуться к поиску)
   const [pend, setPend] = useState(() => { if (!persistKey) return null; try { const id = (JSON.parse(localStorage.getItem(persistKey) || "{}") || {}).pend; return id ? products.find((p) => p.id === id) || null : null; } catch (e) { return null; } });
   const [pq, setPq] = useState(() => { if (!persistKey) return "1"; try { return (JSON.parse(localStorage.getItem(persistKey) || "{}") || {}).pq || "1"; } catch (e) { return "1"; } });
@@ -5026,17 +5041,19 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
     } catch (e) {}
   }, [q, pend, pq, sfs, sbr]);
   const sfSet = useMemo(() => new Set(sfs), [sfs]);
-  const [open, setOpen] = useState(false);
+  const [open0, setOpen0] = useState(false);
+  const open = fill ? fill.show : open0;
+  const setOpen = (v) => { if (fill) fill.onShow(v); else setOpen0(v); };
   const boxRef = useRef(null);
   useEffect(() => {
-    if (!open) return;
+    if (!open || fill) return;
     const h = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) { setOpen(false); setPend(null); } };
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, [open]);
   // список виден, пока поиск «открыт» (клик мимо — закрывает, текст поиска остаётся; клик в поле — снова открывает)
   const [onlyWh, setOnlyWh] = useState(false); // галочка «Со склада»: только товары, которые лежат на Складе Thermo
-  const active = open && (q.trim().length >= 2 || sf || onlyWh);
+  const active = open && (!!fill || q.trim().length >= 2 || sf || onlyWh);
   // порядок — обычный (как в «Товары»); товары со Склада Thermo вперёд НЕ поднимаем (мешали искать) — остаток склада виден в строке товара
   const whSet = useMemo(() => new Set((whStock || []).map((p) => p.id)), [whStock]);
   const whLabel = (p) => {
@@ -5092,6 +5109,8 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
   const cancelQty = () => { setPend(null); backToSearch(); };
   const supCount = useMemo(() => { const m = {}; products.forEach((p) => { if (p.supplier_id && p.status !== "archive") m[p.supplier_id] = (m[p.supplier_id] || 0) + 1; }); return m; }, [products]);
   const onKeyDown = (e) => {
+    // на весь экран: Esc — сначала стереть поиск, потом — к добавленным; добавленных нет — закрывается окно
+    if (fill && e.key === "Escape") { if (q) { e.preventDefault(); setQ(""); setActiveIdx(-1); } else if (open && fill.canHide) { e.preventDefault(); setOpen(false); } return; }
     if (!hits.length) return;
     // по кругу: с последнего ↓ — на первый, с первого ↑ — на последний
     if (e.key === "ArrowDown") { e.preventDefault(); setActiveIdx((i) => (i + 1 >= hits.length ? 0 : i + 1)); }
@@ -5102,7 +5121,7 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
     else if (e.key === "Escape") { if (q || open) e.preventDefault(); setQ(""); setActiveIdx(-1); setOpen(false); }
   };
   const start = Math.max(0, Math.floor(top / ROW) - 8);
-  const end = Math.min(hits.length, Math.ceil((top + BOX_H) / ROW) + 8);
+  const end = Math.min(hits.length, Math.ceil((top + (fill ? window.innerHeight : BOX_H)) / ROW) + 8);
   const noHits = active && !hits.length;
   return (
     <div ref={boxRef} style={{ position: "relative", minWidth: 220, flex: 1, zIndex: hits.length || noHits ? 999 : "auto" }}>
@@ -5110,8 +5129,8 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
         {suppliers.length > 0 && <SupBrandFilter suppliers={suppliers} products={products} sfs={sfs} setSfs={setSfs} sbr={sbr} setSbr={setSbr}
           onChange={() => { setOpen(true); setActiveIdx(-1); }} onDone={() => { setOpen(true); setTimeout(() => { if (searchRef.current) searchRef.current.focus(); }, 0); }} />}
         <input data-esc="1" ref={searchRef} className="inp" style={{ flex: "1 1 180px", width: "auto", minWidth: 0 }} placeholder={sf ? (sfs.length === 1 ? "Поиск среди товаров поставщика…" : "Поиск среди товаров выбранных поставщиков…") : placeholder || "Поиск товара для добавления…"} value={q}
-          onChange={(e) => { setQ(e.target.value); setActiveIdx(-1); setOpen(true); }}
-          onFocus={() => setOpen(true)}
+          onChange={(e) => { setQ(e.target.value); setActiveIdx(-1); if (fill) setPend(null); setOpen(true); }}
+          onFocus={() => { if (!fill) setOpen(true); }}
           onKeyDown={onKeyDown} />
         {whStock && whStock.length > 0 && <label className="row clk sm only-wh" title="Показать только товары, которые лежат на Складе Thermo; выбранный товар сразу отмечается «со склада»"
           style={{ gap: 5, flexWrap: "nowrap", padding: "0 8px", border: "1px solid " + (onlyWh ? "var(--ok)" : "var(--line)"), borderRadius: 8, color: onlyWh ? "var(--ok)" : "var(--mut)", fontWeight: 700, whiteSpace: "nowrap" }}>
@@ -5119,7 +5138,7 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
           <Ic n="warehouse" /> Со склада ({whStock.length})
         </label>}
       </div>
-      {pend && (
+      {pend && !fill && (
         <div style={{ position: "absolute", top: "105%", left: 0, right: 0, backgroundColor: "var(--panel)", border: "1px solid var(--line)", borderRadius: "var(--r-xl)", zIndex: 1001, boxShadow: "0 16px 44px rgba(0,0,0,.18)", padding: "12px 14px" }}>
           <div className="sm" style={{ fontWeight: 700, marginBottom: 8 }}>{pend.name}</div>
           <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
@@ -5134,23 +5153,31 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
           <div className="xs mut" style={{ marginTop: 6 }}>Enter — добавить и искать дальше · Esc — назад к списку</div>
         </div>
       )}
-      {!pend && (hits.length > 0 || noHits) && (
-        <div style={{ position: "absolute", top: "105%", left: 0, right: 0, backgroundColor: "var(--panel)", border: "1px solid var(--line)", borderRadius: "var(--r-xl)", zIndex: 1000, boxShadow: "0 16px 44px rgba(0,0,0,.18), 0 0 0 1px color-mix(in srgb,var(--acc) 15%,transparent)", isolation: "isolate", overflow: "hidden" }}>
-          <div className="xs mut" style={{ padding: "6px 11px", borderBottom: "1px solid var(--line)", display: "flex", justifyContent: "space-between" }}>
-            <span>{noHits ? "Ничего не найдено" : "Найдено: " + hits.length}</span>
+      {(fill || !pend) && (hits.length > 0 || noHits) && (fill ? (x) => (fill.host ? createPortal(x, fill.host) : null) : (x) => x)(
+        <div className={fill ? "pick-full" : undefined} style={fill ? undefined : { position: "absolute", top: "105%", left: 0, right: 0, backgroundColor: "var(--panel)", border: "1px solid var(--line)", borderRadius: "var(--r-xl)", zIndex: 1000, boxShadow: "0 16px 44px rgba(0,0,0,.18), 0 0 0 1px color-mix(in srgb,var(--acc) 15%,transparent)", isolation: "isolate", overflow: "hidden" }}>
+          <div className="xs mut pick-cap" style={{ padding: "6px 11px", borderBottom: "1px solid var(--line)", display: "flex", justifyContent: "space-between" }}>
+            <span>{noHits ? "Ничего не найдено" : (fill && !q.trim() ? "Товаров: " : "Найдено: ") + hits.length.toLocaleString("ru-RU")}</span>
             {hits.length > 1 && <span>↑↓ выбор · Enter добавить</span>}
           </div>
           {hits.length > 0 && (
-            <div ref={setListRef} onScroll={(e) => setTop(e.currentTarget.scrollTop)} style={{ maxHeight: BOX_H, overflow: "auto" }}>
+            <div ref={setListRef} onScroll={(e) => setTop(e.currentTarget.scrollTop)} className="pick-scroll" style={{ maxHeight: fill ? undefined : BOX_H, overflow: "auto" }}>
               <div style={{ height: hits.length * ROW, position: "relative" }}>
                 {hits.slice(start, end).map((p, k) => {
                   const i = start + k;
                   return (
                     <div key={p.id} className={"clk pick-row" + (whSet.has(p.id) ? " pick-wh" : "")} title={p.name}
                       style={{ position: "absolute", top: i * ROW, left: 0, right: 0, height: ROW, boxSizing: "border-box", padding: "7px 11px", borderBottom: "1px solid var(--line)", backgroundColor: i === activeIdx ? "var(--acc-tint)" : whSet.has(p.id) ? "var(--wh-tint)" : "var(--panel)", boxShadow: whSet.has(p.id) ? "inset 3px 0 0 var(--ok)" : "none", overflow: "hidden" }}
-                      onClick={() => pick(p)}>
+                      onClick={() => { if (!(fill && pend && pend.id === p.id)) pick(p); }}>
+                      <div className="pick-in">
                       <div className="pick-name">{p.name}</div>
                       <div className="xs mono" style={{ color: "var(--mut)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{[p.code, brandOf(p, supName[p.supplier_id]), supName[p.supplier_id]].filter(Boolean).join(" · ")} · {Number(p.price) > 0 ? money(p.price) : "≈" + money(retailOf(p))}{Number(p.stock) > 0 ? " · ост. " + fmt(p.stock) : ""}{whLabel(p) ? <b style={{ color: "var(--ok)" }}> · <Ic n="warehouse" /> {whLabel(p)}</b> : null}{whRes && whRes[p.id] ? <span className="wh-res" style={{ color: "var(--warn)", fontWeight: 600 }} title={"В брони: " + whRes[p.id].objs.join(", ")}> · <Ic n="lock" /> бронь {fmt(whRes[p.id].qty)} ({whRes[p.id].objs.slice(0, 2).join(", ")}{whRes[p.id].objs.length > 2 ? "…" : ""})</span> : null}{whAge && whAge[p.id] >= WH_OLD_DAYS && whSet.has(p.id) ? <span className="wh-age" style={{ color: "var(--warn)", fontWeight: 700 }} title="Лежит на складе давно — продать в первую очередь"> · <Ic n="hourglass" /> {whAge[p.id]} дн.</span> : null}</div>
+                      </div>
+                      {fill && (pend && pend.id === p.id ? <div className="pick-qty" onClick={(e) => e.stopPropagation()}>
+                        <input type="number" className="inp" autoFocus min={0} step="any" aria-label="Количество" value={pq} onFocus={(e) => e.target.select()} onChange={(e) => setPq(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); confirmQty(); } else if (e.key === "Escape") { e.preventDefault(); cancelQty(); } }} />
+                        <span className="sm mut">{p.unit || "шт"}</span>
+                        <button type="button" className="btn pri" disabled={!(parseNum(pq) > 0)} onClick={confirmQty}>Добавить</button>
+                      </div> : fill.added && fill.added[p.id] ? <span className="pick-added">добавлено {fmt(fill.added[p.id])} {p.unit || "шт"}</span> : null)}
                     </div>
                   );
                 })}
@@ -10606,6 +10633,11 @@ function saveAddDraft(key, rows, bDate) { try { if (rows.length) localStorage.se
 function AddItemsModal({ perechCat = false, draftKey = "", fin = true, products, suppliers, newBatch, onClose, onSave, whQty = {}, whSim = {}, whStock = null, whRes = null, whAge = null, whExact = {}, batches = [], onProductsAdded = null }) {
   const draft0 = useMemo(() => (draftKey ? loadAddDraft(draftKey) : null), []);
   const [rows, setRows] = useState(() => (draft0 ? draft0.rows : []));
+  // на всём свободном месте — список товаров базы (поиск) или уже добавленные строки; пока ничего не добавлено — всегда товары
+  const [list, setList] = useState(!draft0);
+  const [listHost, setListHost] = useState(null);
+  const showList = list || !rows.length;
+  const added = useMemo(() => { const m = {}; rows.forEach((x) => { if (x.product_id) m[x.product_id] = round2((m[x.product_id] || 0) + parseNum(x.qty)); }); return m; }, [rows]);
   // новая строка — сверху списка; в объект строки сохраняются в порядке добавления
   const addRow = (r) => setRows((prev) => {
     const ex = r.product_id ? prev.find((x) => x.product_id === r.product_id) : null;
@@ -10671,22 +10703,25 @@ function AddItemsModal({ perechCat = false, draftKey = "", fin = true, products,
   const tryClose = onClose; // без вопроса: введённое остаётся черновиком и вернётся при следующем открытии
   return (
     <>
-    <Modal title={newBatch ? "Новая поставка" : "Добавить позиции вручную"} onClose={tryClose} w={fin ? 960 : 860} cls="m-full" thru>
-      <div className="row" style={{ marginBottom: 10 }}>
-        <ProductPicker askQty products={products} suppliers={suppliers} whQty={whQty} whSim={whSim} whStock={whStock} placeholder="найти товар в базе и добавить строку…" whRes={whRes} whAge={whAge} whExact={whExact} onPick={async (p, n, o) => {
+    <Modal title={newBatch ? "Новая поставка" : "Добавить позиции вручную"} onClose={tryClose} w={fin ? 960 : 860} cls="m-full" thru bare>
+      <div className="row add-bar">
+        <ProductPicker fill={{ host: listHost, show: showList, onShow: setList, canHide: rows.length > 0, added }} askQty products={products} suppliers={suppliers} whQty={whQty} whSim={whSim} whStock={whStock} placeholder="найти товар в базе и добавить строку…" whRes={whRes} whAge={whAge} whExact={whExact} onPick={async (p, n, o) => {
           // аналог другого поставщика на складе — только если своего не хватает и согласились
           const want = n || 1, exQ = (whExact || {})[p.id] || 0, sim = whSim[p.id];
           const alt = sim && exQ < want ? await askWhAlt(p, exQ, sim, want) : false;
           addRow({ product_id: p.id, name: p.name, size: p.size, unit: p.unit, qty: want, cost: p.cost, price: retailOf(p), supplier_id: p.supplier_id, alt, ...(o && o.fromWh ? { fromWh: true } : {}) });
         }} />
-        <button className="btn" onClick={blank}>+ Пустая строка (товара нет в базе)</button>
+        <button className="btn" onClick={() => { setList(false); blank(); }}>+ Пустая строка (товара нет в базе)</button>
+        {rows.length > 0 && <span className="seg add-seg"><button type="button" className={showList ? "on" : ""} onClick={() => setList(true)}>Товары</button><button type="button" className={showList ? "" : "on"} onClick={() => setList(false)}>Добавлено: {rows.length}</button></span>}
+        <button type="button" className="modal-x" title="Закрыть (Esc) — введённое сохранится" aria-label="Закрыть" onClick={tryClose}><Ic n="xmark" s={13} /></button>
       </div>
       {newBatch && <div className="row" style={{ marginBottom: 10, gap: 8 }}>
         <span className="sm mut">Дата накладной:</span>
         <input type="date" className="inp" style={{ width: 160 }} value={bDate} max={today()} onChange={(e) => setBDate(e.target.value || today())} />
         {bDate !== today() && <span className="xs" style={{ color: "var(--warn)" }}>задним числом — поставки выстроятся по датам</span>}
       </div>}
-      <div ref={addBoxRef} className="mf-grow" style={{ overflow: "auto", border: "1px solid var(--line)", borderRadius: 8, maxHeight: 360 }}>
+      <div ref={setListHost} className="mf-grow pick-host" style={{ display: showList ? undefined : "none" }} />
+      <div ref={addBoxRef} className="mf-grow" style={{ overflow: "auto", border: "1px solid var(--line)", borderRadius: 8, maxHeight: 360, display: showList ? "none" : undefined }}>
         <table className={"t add-t" + (fin ? " fin" : "")} style={{ minWidth: fin ? 860 : 760 }}>
           <thead><tr><th>Наименование</th><th style={{width:70}}>Ед.</th><th style={{width:80}}>Кол-во</th>{fin && <th style={{width:100}}>Себест.</th>}<th style={{width:110}}>Цена</th><th style={{width:140}}>Поставщик</th><th></th></tr></thead>
           <tbody>
