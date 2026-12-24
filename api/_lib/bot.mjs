@@ -749,7 +749,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       ...zkMasterLine(L),
       ...(zkNumDate(L) ? ["🧾 " + zkNumDate(L)] : []),
       tot ? "Сумма: <b>" + (L.cur === "uzs" ? sum(tot) + "</b>" + (totU ? " ≈ " + usd(totU) : "") : usd(tot) + "</b>") + (it.length ? " · " + it.length + " поз." : "") : "Сумма: не прочитана"];
-    if (L.diff && L.diff.length) lines.push("⚠️ " + L.diff.slice(0, 5).map((d) => cut(d, 60)).join("; "));
+    // расхождения — названия товаров целиком, каждое с новой строки (просьба руководителя 24.12.2026)
+    if (L.diff && L.diff.length) L.diff.slice(0, 8).forEach((d) => lines.push("⚠️ " + esc(d)));
     return cut(lines.join("\n"), 1000);
   }
   const tok = (s) => new Set(mkey(s).split(" ").filter((w) => w.length > 1));
@@ -759,8 +760,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (!invItems.length) return out;
     (ordItems || []).forEach((oi) => {
       const best = invItems.map((x) => ({ x, s: simil(oi.name, x.name) })).sort((a, b) => b.s - a.s)[0];
-      if (!best || best.s < 0.5) out.push(cut(oi.name, 30) + " — нет в накладной");
-      else if (Math.abs((Number(best.x.qty) || 0) - (Number(oi.qty) || 0)) > 0.001) out.push(cut(oi.name, 30) + ": в программе " + C.fmt(Number(oi.qty) || 0) + ", пришло " + C.fmt(best.x.qty));
+      if (!best || best.s < 0.5) out.push(String(oi.name || "").trim() + " — нет в накладной");
+      else if (Math.abs((Number(best.x.qty) || 0) - (Number(oi.qty) || 0)) > 0.001) out.push(String(oi.name || "").trim() + ": в программе " + C.fmt(Number(oi.qty) || 0) + ", пришло " + C.fmt(best.x.qty));
     });
     return out;
   }
@@ -1210,6 +1211,26 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
         const L = { ...row.lines, noobj: false, auto: false, expMsg: null, fwd: { by: f.by || "сотрудник", at: now().toISOString(), manual: true } };
         await db.update("requests", "id=eq." + row.id, { lines: L });
         if (f.text) await zkFwdApply({ id: row.id, lines: L }, f.text); else await zkPmDone(L, zkFwdDoneText(L));
+      }
+      if (F.recap) {
+        const since = new Date(now().getTime() - (Number(F.recap.days) || 7) * 864e5).toISOString();
+        const rows = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&order=created_at.asc&limit=300&select=id,lines")).filter((r) => r.lines && r.lines.kind !== "ret" && r.lines.obj && r.lines.expMsg && r.lines.exp);
+        let done = 0;
+        for (const r of rows.slice(0, 40)) {
+          let L = r.lines;
+          try {
+            const o = (await db.select("objects", "id=eq." + L.obj + "&select=*"))[0];
+            const b = o && C.objBatches(o).find((x) => x.no === Number(L.batch));
+            const its = b ? (b.items || []).filter((i) => i && !i.from_warehouse && (!L.sup || i.supplier_id === L.sup)) : null;
+            if (its) L = { ...L, diff: zkDiff(its, L.items || []) };
+            const cap = zkCaption(L);
+            try { await tg("editMessageCaption", { chat_id: L.exp, message_id: L.expMsg, caption: cap, parse_mode: "HTML" }); }
+            catch (e) { if (!/not modified/i.test(String(e && e.message))) { try { await tg("editMessageText", { chat_id: L.exp, message_id: L.expMsg, text: cap, parse_mode: "HTML" }); } catch (e2) {} } }
+            await db.update("requests", "id=eq." + r.id, { lines: L });
+            done++;
+          } catch (e) { console.error("zkfix recap:", e && e.message); }
+        }
+        console.log("zkfix recap:", done, "of", rows.length);
       }
       for (const g of F.ask || []) {
         const row = (await db.select("requests", "id=eq." + g.id + "&mode=eq." + ZK_INV + "&select=id,lines"))[0];
