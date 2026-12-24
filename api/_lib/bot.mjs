@@ -894,14 +894,12 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
         L.rep = { id: prev.id, at: prev.created_at, same: Math.abs(a - b) < 0.01, was: a, now: b, sent: !!(P.expMsg || P.fwd), obj: P.name || "" };
       }
     }
-    if (ord && !L.rep) {
+    // накладная на наш заказ: объект заказа — первым с ✅, но в группу расходов — только после подтверждения (решение руководителя 24.12.2026)
+    if (ord) {
       const O = ord.lines;
-      let L2 = { ...L, obj: O.obj, name: O.name || "", batch: O.batch, diff: zkDiff(O.items, items), by: "zakaz", ord: ord.id, ordBy: O.byTg || null };
-      const row2 = (await db.insert("requests", { mode: ZK_INV, source: "config", lines: L2 }))[0];
-      if (!row2) return;
-      L2 = await zkPost(row2.id, L2, z);
-      if (O.byTg) { try { await send(O.byTg, "🧾 <b>" + esc(L2.supName || "") + "</b> прислал накладную · 🏠 " + esc(L2.name) + " · " + L2.batch + "-я поставка — отправлено в группу расходов." + (L2.diff && L2.diff.length ? "\n⚠️ " + esc(L2.diff.slice(0, 5).join("; ")) : "")); } catch (e) {} }
-      return;
+      const c0 = { obj: O.obj, name: O.name || "", batch: O.batch, draft: false };
+      L.cands = [c0, ...(L.cands || []).filter((c) => !(c.obj === O.obj && Number(c.batch) === Number(O.batch)))].slice(0, 6);
+      L.guess = 0; L.why = "заказ в эту группу"; L.ord = ord.id; L.ordBy = O.byTg || null;
     }
     const row = (await db.insert("requests", { mode: ZK_INV, source: "config", lines: L }))[0];
     if (!row) return;
@@ -1037,8 +1035,23 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const note = zkNoteText(L);
     await grpNote(L.chat, L.msg, note);
     await grpSelf(z.exp, L.expMsg, cap + "\n" + note, "document");
+    if (L.rep && L.expMsg) { try { await zkDropOld(L, z); } catch (e) { console.error("zk drop old:", e && e.message); } }
     await zkIdleWarn(L);
     return L;
+  }
+  const tgLink = (chat, msg) => (/^-100\d+$/.test(String(chat)) ? "https://t.me/c/" + String(chat).slice(4) + "/" + msg : "");
+  // в группе расходов от одной накладной (поставщик + номер) остаётся только последняя: старую убрать, пометить «заменена»
+  async function zkDropOld(L, z) {
+    const prev = (await db.select("requests", "id=eq." + L.rep.id + "&mode=eq." + ZK_INV + "&select=id,lines"))[0];
+    if (!prev) return;
+    const P = prev.lines, where = P.expMsg ? { chat: P.exp, msg: P.expMsg } : P.fwd && P.fwd.msg ? { chat: P.fwd.chat || z.exp, msg: P.fwd.msg } : null;
+    let gone = !where;
+    if (where) { try { await tg("deleteMessage", { chat_id: where.chat, message_id: where.msg }); gone = true; } catch (e) { gone = /not found/i.test(String(e && e.message)); } }
+    await db.update("requests", "id=eq." + prev.id, { lines: { ...P, skip: "повтор: заменена новой (" + tzTime(now()) + ")", replacedBy: L.expMsg } });
+    if (!gone && where) {
+      const t = "⚠️ " + esc(L.supName || "") + " №" + esc(L.number || "") + ": новая накладная отправлена в группу расходов, а старую бот убрать не смог — удалите её вручную" + (tgLink(where.chat, where.msg) ? ": " + tgLink(where.chat, where.msg) : ".");
+      for (const m of zkPickers(await people(), z)) { try { await send(m.tg, t); } catch (e) {} }
+    }
   }
   // уже отправлена в расходы без объекта (через 2 ч) — объект выбрали позже: исправить подпись того же сообщения, не слать второе
   async function zkPostOrFix(id, L, z) {
@@ -1194,6 +1207,78 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     rows.sort((a, b) => String(b.lines.fwd.at).localeCompare(String(a.lines.fwd.at)));
     return zkFwdApply(rows[0], text);
   }
+  // ---------- 18:00 Пн–Сб: сверка накладных дня с группой расходов → отчёт выбирающим в личку (в группу бот сам ничего не шлёт) ----------
+  const zkKey = (L) => (L.sup && L.number ? L.sup + "|" + String(L.number).trim().toLowerCase() : "");
+  const zkTot = (L) => (L.items || []).reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.price) || 0), 0) || Number(L.total) || 0;
+  const zkLbl = (L) => (L.supName || "?") + (L.number ? " №" + L.number : "") + (zkTot(L) ? " · " + (L.cur === "uzs" ? sum(zkTot(L)) : usd(zkTot(L))) : "");
+  // сообщение бота ещё в группе? правка подписи: «not found» — удалено
+  async function zkAlive(L) {
+    try { await tg("editMessageCaption", { chat_id: L.exp, message_id: L.expMsg, caption: zkCaption(L), parse_mode: "HTML" }); return true; }
+    catch (e) { return !/message to edit not found|message not found/i.test(String(e && e.message)); }
+  }
+  async function zkCheckDay(force = false) {
+    const day = tzDate(now()), hm = tzTime(now());
+    if (!force && (dowOf(day) === 0 || !isDue(hm, "18:00") || !(await markOnce("zk:check:" + day)))) return null;
+    const z = await zkCfg();
+    if (!z.exp) return null;
+    const since = new Date(day + "T00:00:00+05:00").toISOString();
+    const rows = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&order=created_at.asc&limit=300&select=id,created_at,lines"))
+      .filter((r) => r.lines && (r.lines.kind === "inv" || r.lines.kind === "ret"));
+    if (!rows.length) return { n: 0 };
+    const ok = [], gone = [], wait = [], skip = [];
+    for (const r of rows) {
+      const L = r.lines;
+      if (L.skip) skip.push(r);
+      else if (L.expMsg && L.exp) ((await zkAlive(L)) ? ok : gone).push(r);
+      else if (L.fwd) ok.push(r);
+      else if (!L.obj && !(L.manual && L.name) && L.kind !== "ret") wait.push(r);
+      else gone.push(r); // объект выбран, а в группе нет
+    }
+    const byK = new Map();
+    ok.forEach((r) => { const k = zkKey(r.lines); if (k) byK.set(k, [...(byK.get(k) || []), r]); });
+    const dup = [...byK.values()].filter((a) => a.length > 1);
+    const lines = ["🧾 <b>Сверка накладных за " + dt(day) + ": " + rows.length + "</b>",
+      "✅ В группе расходов: " + ok.length, "⏳ Ждут объекта: " + wait.length, "❌ Нет в группе (удалены): " + gone.length, "♻️ Дубли в группе: " + dup.length, "➖ Не нужны / заменены: " + skip.length];
+    const kb = [];
+    if (gone.length) { lines.push("", "<b>Нет в группе:</b>"); gone.forEach((r) => { lines.push("• " + esc(zkLbl(r.lines)) + (r.lines.name ? " · 🏠 " + esc(r.lines.name) : "")); kb.push([{ text: cut("🔁 Отправить снова: " + zkLbl(r.lines), 60), callback_data: "zg:" + r.id }]); }); }
+    if (wait.length) { lines.push("", "<b>Ждут объекта:</b>"); wait.forEach((r) => { lines.push("• " + esc(zkLbl(r.lines))); kb.push([{ text: cut("🏠 Выбрать объект: " + zkLbl(r.lines), 60), callback_data: "zq:" + r.id }]); }); }
+    if (dup.length) { lines.push("", "<b>Дубли в группе:</b>"); dup.forEach((a) => { const last = a[a.length - 1]; lines.push("• " + esc(zkLbl(last.lines)) + " — " + a.length + " раза"); kb.push([{ text: cut("🧹 Оставить последнюю: " + zkLbl(last.lines), 60), callback_data: "zv:" + last.id }]); }); }
+    if (!gone.length && !wait.length && !dup.length) lines.push("", "Всё в порядке ✅");
+    const text = cut(lines.join("\n"), 4000), mk = kb.length ? { reply_markup: { inline_keyboard: kb.slice(0, 40) } } : {};
+    for (const m of zkPickers(await people(), z)) { try { await send(m.tg, text, mk); } catch (e) {} }
+    return { n: rows.length, ok: ok.length, gone: gone.length, wait: wait.length, dup: dup.length };
+  }
+  // «🔁 Отправить снова» (из сверки): только с объектом — подтверждение = это нажатие
+  async function zkRepost(cq, ans, me, id) {
+    if (!/^[0-9a-f-]{36}$/i.test(id || "")) return ans();
+    const row = (await db.select("requests", "id=eq." + id + "&mode=eq." + ZK_INV + "&select=id,lines"))[0];
+    if (!row || row.lines.skip) return ans("Уже не нужно", true);
+    const z = await zkCfg();
+    let L = row.lines;
+    if (!L.obj && !(L.manual && L.name)) return zkResend(cq, ans, me, id);
+    if (L.expMsg && L.exp && (await zkAlive(L))) return ans("Уже в группе расходов", true);
+    L = { ...L, expMsg: null, fwd: null, by: L.by || me.name };
+    await db.update("requests", "id=eq." + id, { lines: L });
+    L = await zkPost(id, L, z);
+    return ans(L.expMsg ? "Отправлено в группу расходов" : "Не получилось отправить", true);
+  }
+  // «🧹 Оставить последнюю» (из сверки): более старые такие же (поставщик + номер) — убрать из группы
+  async function zkKeepLast(cq, ans, me, id) {
+    if (!/^[0-9a-f-]{36}$/i.test(id || "")) return ans();
+    const row = (await db.select("requests", "id=eq." + id + "&mode=eq." + ZK_INV + "&select=id,created_at,lines"))[0];
+    if (!row || !zkKey(row.lines)) return ans("Не найдено", true);
+    const since = new Date(now().getTime() - 14 * 864e5).toISOString(), k = zkKey(row.lines);
+    const old = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&select=id,created_at,lines"))
+      .filter((r) => r.id !== row.id && r.lines && !r.lines.skip && zkKey(r.lines) === k && (r.lines.expMsg || r.lines.fwd) && r.created_at <= row.created_at);
+    let n = 0, fail = 0;
+    for (const r of old) {
+      const P = r.lines, w = P.expMsg ? { chat: P.exp, msg: P.expMsg } : { chat: (P.fwd && P.fwd.chat) || (await zkCfg()).exp, msg: P.fwd && P.fwd.msg };
+      let okd = !w.msg;
+      if (w.msg) { try { await tg("deleteMessage", { chat_id: w.chat, message_id: w.msg }); okd = true; } catch (e) { okd = /not found/i.test(String(e && e.message)); } }
+      if (okd) { n++; await db.update("requests", "id=eq." + r.id, { lines: { ...P, skip: "повтор: оставлена последняя (" + me.name + ")" } }); } else fail++;
+    }
+    return ans(n ? "Убрано старых: " + n + (fail ? ", не смог убрать: " + fail + " — удалите вручную" : "") : fail ? "Не смог убрать — удалите старую вручную" : "Старых в группе нет", true);
+  }
   // te_zkfix (пишется вручную в базе): { del: [{chat, msg}], fwd: [{id, by, text}], skip: [{id, why}] } — один раз
   async function zkFixQueue() {
     const rows = await db.select("requests", "mode=eq.te_zkfix&select=id,lines");
@@ -1212,6 +1297,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
         await db.update("requests", "id=eq." + row.id, { lines: L });
         if (f.text) await zkFwdApply({ id: row.id, lines: L }, f.text); else await zkPmDone(L, zkFwdDoneText(L));
       }
+      if (F.check) { try { console.log("zkfix check:", JSON.stringify(await zkCheckDay(true))); } catch (e) { console.error("zkfix check:", e && e.message); } }
       if (F.recap) {
         const since = new Date(now().getTime() - (Number(F.recap.days) || 7) * 864e5).toISOString();
         const rows = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&order=created_at.asc&limit=300&select=id,lines")).filter((r) => r.lines && r.lines.kind !== "ret" && r.lines.obj && r.lines.expMsg && r.lines.exp);
@@ -1313,7 +1399,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const ret = L.kind === "ret";
     const R = L.rep, money = (v) => (L.cur === "uzs" ? sum(v) : usd(v));
     const repTxt = R ? "⚠️ <b>ПОВТОР</b>: №" + esc(L.number) + " уже приходила " + dt(tzDate(new Date(R.at))).slice(0, 5) + " " + tzTime(new Date(R.at)) + (R.obj ? " (🏠 " + esc(R.obj) + ")" : "") +
-      (R.same ? " — та же сумма." + (R.sent ? " Уже в группе расходов — скорее всего, «❌ Не нужно»." : "") : " — сумма изменилась: было " + money(R.was) + ", стало " + money(R.now) + ". Это исправленная накладная?") + "\n" : "";
+      (R.same ? " — та же сумма." : " — сумма изменилась: было " + money(R.was) + ", стало " + money(R.now) + ".") +
+      (R.sent ? " Старая уже в группе расходов: выберете объект — новая заменит её (в группе останется последняя); не нужна — «❌ Не нужно»." : "") + "\n" : "";
     const cap = ret ? zkRetAskText(L, tot, g) : cut(repTxt + "🧾 <b>Накладная</b> · " + esc(L.supName || "?") + (L.number ? " · №" + esc(L.number) : "") + (tot ? " · " + (L.cur === "uzs" ? sum(tot) : usd(tot)) : "") +
       (g ? "\nБот предполагает: 🏠 <b>" + esc(g.name) + "</b> · " + g.batch + "-я поставка" + (L.why ? " <i>(" + esc(L.why) + ")</i>" : "") : "") + "\n" + ((L.cands || []).length ? "Какой объект? Выберите — потом отправлю в группу расходов." : "Открытых поставок от этого поставщика не найдено."), 1000);
     const kb = { inline_keyboard: [...(L.cands || []).map((c, i) => [{ text: cut((i === L.guess ? "✅ " : ret ? "↩️ " : c.draft ? "📝 " : "🏠 ") + c.name + (ret ? " · " + dt(c.date) + " · " + usd(c.sum) : " · " + c.batch + "-я поставка" + (c.draft ? " (черновик)" : "")), 60), callback_data: "zo:" + id + ":" + i }]),
@@ -1455,6 +1542,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (!me) return ans("Ваш аккаунт не подключён (подключите через Thermo Engineering_bot)", true);
     if (act === "zy") return zkStaffPick(cq, ans, me, id, n2);
     if (act === "zq") return zkResend(cq, ans, me, id);
+    if (act === "zg") return zkRepost(cq, ans, me, id);
+    if (act === "zv") return zkKeepLast(cq, ans, me, id);
     if (act === "zl" || act === "zk" || act === "zw" || act === "zb") return zkPriceCb(act, id, n2, cq, ans, me);
     if (act !== "zo" && act !== "zn" && act !== "zu" && act !== "zm") return ans();
     if (!/^[0-9a-f-]{36}$/i.test(id || "")) return ans();
@@ -3619,7 +3708,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     try { await reminders(sent); } catch (e) { console.error("tg reminders:", e && e.message); }
     if (unified) { try { await attTick(); } catch (e) { console.error("att tick:", e && e.message); } }
     if (unified) { try { await zkFixQueue(); } catch (e) { console.error("zk fix:", e && e.message); } }
-    if (unified) { try { await zkAutoPost(); } catch (e) { console.error("zk auto:", e && e.message); } try { await zkDigest(); } catch (e) { console.error("zk digest:", e && e.message); } try { await ordQueue(); } catch (e) { console.error("ordq:", e && e.message); } }
+    if (unified) { try { await zkAutoPost(); } catch (e) { console.error("zk auto:", e && e.message); } try { await zkCheckDay(); } catch (e) { console.error("zk check:", e && e.message); } try { await ordQueue(); } catch (e) { console.error("ordq:", e && e.message); } }
     const cf = await cfg();
     const rp = repCfg(cf.c && cf.c.lines);
     const day = tzDate(now()), hm = tzTime(now());
