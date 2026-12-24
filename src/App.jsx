@@ -632,7 +632,12 @@ table.t tr:hover td{background:var(--hover)}
 .modal-bg{position:fixed;inset:0;background:rgba(18,24,27,.45);display:flex;align-items:flex-start;justify-content:center;z-index:100;padding:30px 14px;overflow:auto;backdrop-filter:blur(2px)}
 .modal{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-xl);padding:22px;width:100%;box-shadow:0 24px 60px rgba(18,24,27,.22)}
 .te.dark .modal{box-shadow:0 24px 60px rgba(0,0,0,.5)}
-.ret-find{display:flex;gap:6px;align-items:center;margin-bottom:10px}.ret-find .inp{flex:1}
+.ret-find{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.ret-q-in{display:flex;gap:6px;align-items:center;flex:1 1 220px;min-width:0}.ret-q-in .inp{flex:1;min-width:0}
+.ret-find>div:not(.ret-q-in){flex:0 0 220px!important;min-width:0}
+.ret-only{gap:7px;flex:0 0 auto;flex-wrap:nowrap;white-space:nowrap;padding:0 4px;font-weight:600;color:var(--mut)}
+.ret-only.on{color:var(--acc)}.ret-only[aria-disabled=true]{opacity:.5}
+@media(max-width:700px){.ret-find{flex-wrap:wrap}.ret-find .ret-q-in{order:-1;flex:1 0 100%}.ret-find>div:not(.ret-q-in){flex:1 1 150px!important}.ret-only{min-height:44px}}
 .ret-box{overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm);margin-bottom:14px;max-height:340px}
 .ret-step{display:flex;gap:4px;align-items:center}.ret-step .inp{width:64px;text-align:center;padding-left:4px;padding-right:4px}
 .ret-ph{display:none}.ret-more{display:block;margin:8px auto}
@@ -10897,7 +10902,7 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
   const objPids = useMemo(() => new Set(items.map((i) => i.product_id).filter(Boolean)), [items]);
   const [extras, setExtras] = useState(() => (draft && Array.isArray(draft.extras) ? draft.extras : []).map((e) => {
     const p = pById.get(e.pid); if (!p || objPids.has(p.id)) return null;
-    const qn = Number(e.qty) > 0 ? round2(Number(e.qty)) : 0, pr = Number(e.price) >= 0 ? round2(Number(e.price)) : xPrice(p);
+    const qn = Number(e.qty) > 0 ? round2(Number(e.qty)) : 0, pr = Number(e.price) > 0 ? round2(Number(e.price)) : xPrice(p);
     return { k: uuid(), p, qty: qn, txt: qn ? String(qn) : "", price: pr, ptxt: String(pr) };
   }).filter(Boolean));
   // выбор — как у позиций объекта: ввели количество в «Вернуть» — товар в возврате; цена продажи правится в той же строке
@@ -10931,7 +10936,21 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
   }));
   const step = (idx, d) => { const r = rows[idx]; setRet(idx, String(Math.max(0, Math.min(r.avail, round2((r.ret || 0) + d))))); };
   // поиск по названию; отгруженное (можно вернуть) — сверху, неотгруженное — свёрнуто
-  const [q, setQ] = useState("");
+  const [q, setQ0] = useState("");
+  // фильтр «поставщики → бренды» — тот же, что в поиске товаров; действует и на позиции объекта, и на базу
+  const [sfs, setSfs] = useState([]);
+  const [sbr, setSbr] = useState({});
+  const sf = sfs.length > 0;
+  const passSup = (sid, brand) => { if (!sf) return true; if (!sid || !sfs.includes(sid)) return false; const b = sbr[sid], br = String(brand || "").trim(); return !b || !b.length || b.includes(br) || (!br && !!q.trim()); }; // товар без бренда при поиске по словам не прячем — как в поиске товаров
+  const rowPass = (r) => !sf || r.parts.some((pt) => { const p = pById.get(pt.item.product_id); return passSup(pt.item.supplier_id || (p && p.supplier_id), p && p.brand); });
+  // галочка «Только выбранные»: собирает всё, где введено количество (без учёта поиска и фильтра). Состав запоминается при включении —
+  // строка не исчезает, пока в ней стирают и заново вводят количество. Новый поиск или фильтр галочку снимает
+  const [picked, setPicked] = useState(null);
+  const X_LIMIT = 40;
+  const [xLim, setXLim] = useState(X_LIMIT);
+  const setQ = (v) => { setQ0(v); setPicked(null); setXLim(X_LIMIT); };
+  const onFilter = () => { setPicked(null); setXLim(X_LIMIT); };
+  const showPicked = (on) => setPicked(on ? new Set([...rows.filter((r) => r.ret > 0).map((r) => r.key), ...extras.filter((e) => e.qty > 0).map((e) => e.p.id)]) : null);
   const anyAvail = rows.some((r) => r.avail > 0);
   const [showAll, setShowAll] = useState(false);
   const toks = normPName(q).split(" ").filter(Boolean);
@@ -10940,12 +10959,12 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
   // позиции объекта ищутся так же: по названию позиции и по её товару в базе (код, бренд, поставщик…)
   const rowText = (r) => prodSearchText({ ...(pById.get(r.item.product_id) || {}), name: [r.item.name, (pById.get(r.item.product_id) || {}).name].filter(Boolean).join(" "), code: r.item.code || (pById.get(r.item.product_id) || {}).code }, r.parts.map((pt) => supOf(pt.item)).join(" "));
   const view = rows.map((r, idx) => ({ r, idx }))
-    .filter(({ r }) => !qWords.length || qWords.every((w) => rowText(r).includes(w)))
+    .filter(({ r }) => (picked ? r.ret > 0 || picked.has(r.key) : rowPass(r) && (!qWords.length || qWords.every((w) => rowText(r).includes(w)))))
     .sort((x, y) => ((famAvail.has(y.r.fam)) - (famAvail.has(x.r.fam))) || x.idx - y.idx);
-  const hiddenCnt = anyAvail && !showAll ? view.filter(({ r }) => r.avail === 0 && r.ret === 0).length : 0;
+  const hiddenCnt = anyAvail && !showAll && !picked ? view.filter(({ r }) => r.avail === 0 && r.ret === 0).length : 0;
   const shown = hiddenCnt ? view.filter(({ r }) => r.avail > 0 || r.ret > 0) : view;
   // поиск скрыл строки, где уже введено количество — подсказка, чтобы они не «потерялись»
-  const offSearch = qWords.length ? rows.filter((r) => r.ret > 0).length - view.filter(({ r }) => r.ret > 0).length : 0;
+  const offSearch = (qWords.length || sf) && !picked ? rows.filter((r) => r.ret > 0).length - view.filter(({ r }) => r.ret > 0).length : 0;
   const extrasOn = extras.filter((e) => e.qty > 0);
   const totalSum = rows.reduce((a, r) => a + r.ret * (r.item.price || 0), 0) + extrasOn.reduce((a, e) => a + e.qty * e.price, 0);
   const totalCnt = rows.filter((r) => r.ret > 0).length + extrasOn.length;
@@ -10953,16 +10972,16 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
   // поиск в базе — как при добавлении товара в объект (ProductPicker): все слова в любом порядке, по названию,
   // другим названиям, коду, артикулу, размеру, бренду, категории и поставщику, латиницей тоже; архив не показываем;
   // порядок — как в «Товары»
-  const X_LIMIT = 40;
   const dbIdx = useMemo(() => {
     const sn = {}; (suppliers || []).forEach((x) => { sn[x.id] = x.name; });
     return (products || []).filter((p) => !objPids.has(p.id) && p.status !== "archive").sort(productOrder).map((p) => ({ p, t: prodSearchText(p, sn[p.supplier_id]) }));
   }, [products, suppliers, objPids]);
-  const dbFound = q.trim().length >= 2 ? dbIdx.filter((x) => qWords.every((w) => x.t.includes(w))) : [];
-  const dbHits = dbFound.slice(0, X_LIMIT).map((x) => x.p);
+  // выбран поставщик — его товары видны и без текста поиска
+  const dbFound = useMemo(() => (!picked && (q.trim().length >= 2 || sf) ? dbIdx.filter((x) => passSup(x.p.supplier_id, x.p.brand) && qWords.every((w) => x.t.includes(w))) : []), [dbIdx, q, sfs, sbr, picked]);
+  const dbHits = dbFound.slice(0, xLim).map((x) => x.p);
   // строки «из базы»: уже выбранные + найденные; выбранный при поиске товар остаётся на месте, пока поиск не изменится
   const dbIds = new Set(dbHits.map((p) => p.id));
-  const xRows = [...extras.filter((e) => e.qty > 0 && !dbIds.has(e.p.id)).map((e) => ({ p: e.p, e })), ...dbHits.map((p) => ({ p, e: extras.find((x) => x.p.id === p.id) }))];
+  const xRows = [...extras.filter((e) => (e.qty > 0 || (picked && picked.has(e.p.id))) && !dbIds.has(e.p.id)).map((e) => ({ p: e.p, e })), ...dbHits.map((p) => ({ p, e: extras.find((x) => x.p.id === p.id) }))];
   const batch = uuid();
   const noSup = rows.filter((r) => r.ret > 0 && r.parts.some((pt) => pt.avail > 0 && !pt.item.supplier_id)).length + extrasOn.filter((e) => !e.p.supplier_id).length;
   const [busy, setBusy] = useState(false);
@@ -11045,8 +11064,13 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
     <Modal title="Возврат товара" onClose={tryClose} w={780} cls={"m-ret" + (kb ? " kb" : "") + (kb && inList ? " kb-list" : "")}>
       {showRestored && <div className="row sm ret-restored"><span style={{ marginRight: "auto" }}>↺ Восстановлен незаконченный возврат{draft && draft.at ? " от " + new Date(draft.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""} — проверьте количества и оформите</span>
         <button type="button" className="btn xs" onClick={clearAll}>Очистить</button></div>}
-      <div className="ret-find"><input className="inp" type="search" data-esc="1" data-phone-nofocus="1" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.preventDefault(); setQ(""); } }} placeholder="🔎 Найти товар: в объекте или в базе товаров" />
-        {q && <button type="button" className="btn xs ret-clr" title="Очистить поиск" onClick={() => setQ("")}>✕</button>}</div>
+      <div className="ret-find">
+        {suppliers.length > 0 && <SupBrandFilter suppliers={suppliers} products={products} sfs={sfs} setSfs={setSfs} sbr={sbr} setSbr={setSbr} onChange={onFilter} width="100%" />}
+        <div className="ret-q-in"><input className="inp" type="search" data-esc="1" data-phone-nofocus="1" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.preventDefault(); setQ(""); } }} placeholder={sf ? "🔎 Найти среди товаров выбранных поставщиков" : "🔎 Найти товар: в объекте или в базе товаров"} />
+          {q && <button type="button" className="btn xs ret-clr" title="Очистить поиск" onClick={() => setQ("")}>✕</button>}</div>
+        <label className={"row clk sm ret-only" + (picked ? " on" : "")} title="Собрать в список всё, где уже введено количество" aria-disabled={!picked && !totalCnt}>
+          <input type="checkbox" checked={!!picked} disabled={!picked && !totalCnt} onChange={(e) => showPicked(e.target.checked)} />Только выбранные ({totalCnt})</label>
+      </div>
       {!anyAvail && rows.length > 0 && <div className="sm" style={{ color: "var(--warn)", margin: "0 0 10px" }}>Товар ещё не отгружен клиенту — вернуть нечего. Сначала «Отгрузить товар».</div>}
       <div className="ret-box" onFocus={() => setInList(true)} onBlur={() => setInList(false)}>
         <table className="t ret-t">
@@ -11081,7 +11105,8 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
               );
             })}
             {!rows.length && !extras.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 20 }}>В объекте нет материалов — товар из базы можно найти через поиск выше</td></tr>}
-            {rows.length > 0 && !view.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 14 }}>В объекте не найдено{dbHits.length ? " — есть в базе товаров (ниже)" : " · в базе товаров тоже нет"}</td></tr>}
+            {picked && !shown.length && !xRows.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 14 }}>Ничего не выбрано</td></tr>}
+            {!picked && rows.length > 0 && !view.length && <tr><td colSpan={6} className="mut" style={{ textAlign: "center", padding: 14 }}>В объекте не найдено{dbHits.length ? " — есть в базе товаров (ниже)" : " · в базе товаров тоже нет"}</td></tr>}
             {xRows.length > 0 && <tr className="ret-xh"><td colSpan={6}>Из базы товаров — в объекте нет <span className="mut">· введите количество в «Вернуть»; цена продажи — в строке; себестоимость и поставщик — из базы</span></td></tr>}
             {xRows.map(({ p, e }) => {
               const sup = supN.get(p.supplier_id) || "", qn = e ? e.qty : 0;
@@ -11105,11 +11130,11 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
                 </tr>
               );
             })}
-            {dbFound.length > X_LIMIT && <tr><td colSpan={6} className="mut xs" style={{ textAlign: "center", padding: 10 }}>В базе найдено {dbFound.length} — показаны первые {X_LIMIT}, уточните поиск</td></tr>}
+            {dbFound.length > xLim && <tr><td colSpan={6} className="mut xs" style={{ textAlign: "center", padding: 10 }}>В базе найдено {dbFound.length} — показаны первые {xLim} <button type="button" className="btn xs" style={{ marginLeft: 8 }} onClick={() => setXLim((n) => n + 100)}>Показать ещё</button></td></tr>}
           </tbody>
         </table>
         {hiddenCnt > 0 && <button type="button" className="btn xs ret-more" onClick={() => setShowAll(true)}>показать не отгруженные ({hiddenCnt})</button>}
-        {offSearch > 0 && <button type="button" className="btn xs ret-more ret-off" onClick={() => setQ("")}>Ещё выбрано вне поиска: {offSearch} поз. — показать всё</button>}
+        {offSearch > 0 && <button type="button" className="btn xs ret-more ret-off" onClick={() => showPicked(true)}>Ещё выбрано вне поиска: {offSearch} поз. — показать выбранные</button>}
       </div>
       {/* куда вернуть: два больших варианта в одну строку (под пальцем на планшете), пояснение — к выбранному */}
       <div className="ret-dest">
