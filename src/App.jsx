@@ -11059,7 +11059,11 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
               return (
               <tr key={r.key} className={(r.ret > 0 ? "on" : "") + famCls} style={{ background: r.ret > 0 ? "var(--acc-tint)" : "none", opacity: r.avail === 0 ? 0.45 : 1 }}>
                 <td className="sm ret-name" style={{ fontWeight: 600 }}>{famN > 1 && famTop && <div className="ret-fam-tag">Один товар — {famN} цены</div>}{r.item.name}<div className="xs mut">{metaOf(r) && <span className="mono">{metaOf(r)} · </span>}{fmt(r.item.price)} / {r.item.unit}{r.notShipped && <span style={{ color: "var(--warn)" }}> · не отгружено</span>}{r.partShipped && <span style={{ color: "var(--warn)" }}> · часть не отгружена</span>}<span className="ret-ph"> · в объекте {fmt(r.item.qty)}{r.done ? ", уже возвр. " + fmt(r.done) : ""} · можно вернуть <b>{fmt(r.avail)}</b></span></div>
-                  <div className="ret-src">{r.parts.map((pt) => <div key={pt.item.id}>Поставка №{pt.item.batch_no || 1}{supOf(pt.item) ? " · " + supOf(pt.item) : ""} · {fmt(pt.item.qty)} {pt.item.unit || "шт"}{pt.done ? " · возвр. " + fmt(pt.done) : ""}{!pt.given ? " · не отгружено" : ""}</div>)}</div></td>
+                  {/* один товар — одна строка: без разбивки количества по поставкам (просьба руководителя); подробно — в подсказке */}
+                  <div className="ret-src" title={r.parts.map((pt) => "Поставка №" + (pt.item.batch_no || 1) + ": " + fmt(pt.item.qty) + " " + (pt.item.unit || "шт") + (pt.done ? ", возвр. " + fmt(pt.done) : "") + (!pt.given ? ", не отгружено" : "")).join("\n")}>{(() => {
+                    const sups = [...new Set(r.parts.map((pt) => supOf(pt.item)).filter(Boolean))], nos = [...new Set(r.parts.map((pt) => pt.item.batch_no || 1))].sort((a, b) => a - b);
+                    return [sups.join(", "), (nos.length > 1 ? "поставки " : "поставка ") + nos.map((n) => "№" + n).join(", ")].filter(Boolean).join(" · ");
+                  })()}</div></td>
                 <td className="num ret-dk">{r.item.qty}</td>
                 <td className="num mut ret-dk">{r.done}</td>
                 <td className="num ret-dk">{r.avail}</td>
