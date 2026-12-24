@@ -740,11 +740,16 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   const zkNumDate = (L) => [L.number ? "№" + esc(L.number) : "", /^\d{4}-\d{2}-\d{2}$/.test(L.date || "") ? dt(L.date) : ""].filter(Boolean).join(" · ");
   function zkCaption(L) {
     if (L.kind === "ret") return zkRetCaption(L);
-    // 1-я строка — поставщик (жирно, заглавными), 2-я — объект, 3-я — мастер, ниже — расхождения с программой (названия целиком)
+    const it = L.items || [];
+    const tot = it.reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.price) || 0), 0) || Number(L.total) || 0;
+    const totU = it.reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.cost) || 0), 0) || (L.cur === "uzs" && L.rate >= 1000 ? C.round2(tot / L.rate) : 0);
+    // 1-qator — postavshik (qalin, katta harflar), 2-qator — obyekt, keyin № / sana va summa (вернули 24.12.2026 по просьбе руководителя)
     const lines = [zkSupHead(L),
       L.obj ? "🏠 <b>" + esc(L.name || "—") + "</b>" + (L.batch ? " · " + L.batch + "-я поставка" : "") : L.manual && L.name ? "🏠 <b>" + esc(L.name) + "</b>" : "🏠 Объект: не определён",
-      ...zkMasterLine(L)]; // № / дата и сумма — на фото накладной, в подписи не нужны (просьба руководителя)
-    if (L.diff && L.diff.length) L.diff.slice(0, 8).forEach((d) => lines.push("⚠️ " + esc(d)));
+      ...zkMasterLine(L),
+      ...(zkNumDate(L) ? ["🧾 " + zkNumDate(L)] : []),
+      tot ? "Сумма: <b>" + (L.cur === "uzs" ? sum(tot) + "</b>" + (totU ? " ≈ " + usd(totU) : "") : usd(tot) + "</b>") + (it.length ? " · " + it.length + " поз." : "") : "Сумма: не прочитана"];
+    if (L.diff && L.diff.length) lines.push("⚠️ " + L.diff.slice(0, 5).map((d) => cut(d, 60)).join("; "));
     return cut(lines.join("\n"), 1000);
   }
   const tok = (s) => new Set(mkey(s).split(" ").filter((w) => w.length > 1));
@@ -754,8 +759,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (!invItems.length) return out;
     (ordItems || []).forEach((oi) => {
       const best = invItems.map((x) => ({ x, s: simil(oi.name, x.name) })).sort((a, b) => b.s - a.s)[0];
-      if (!best || best.s < 0.5) out.push(String(oi.name || "").trim() + " — нет в накладной");
-      else if (Math.abs((Number(best.x.qty) || 0) - (Number(oi.qty) || 0)) > 0.001) out.push(String(oi.name || "").trim() + ": в программе " + C.fmt(Number(oi.qty) || 0) + ", пришло " + C.fmt(best.x.qty));
+      if (!best || best.s < 0.5) out.push(cut(oi.name, 30) + " — нет в накладной");
+      else if (Math.abs((Number(best.x.qty) || 0) - (Number(oi.qty) || 0)) > 0.001) out.push(cut(oi.name, 30) + ": в программе " + C.fmt(Number(oi.qty) || 0) + ", пришло " + C.fmt(best.x.qty));
     });
     return out;
   }
