@@ -2114,7 +2114,7 @@ table.t th{text-transform:none!important;letter-spacing:0!important}
 .tbar .sec-tabs{margin:0!important}
 /* окно «Возврат товара» на компьютере (во весь экран) — справа от боковой панели, а не под ней: панель его не закрывает */
 .te.rail .modal-bg:has(.m-ret){left:var(--sb-w)!important}
-.te.rail:has(.m-ret) .srail{pointer-events:none;opacity:.45}
+.te.rail:has(.modal-bg:not(.thru) .m-ret) .srail{pointer-events:none;opacity:.45}
 /* «Расчёт отопления» на компьютере — справа от боковой панели (раньше панель закрывала его левую часть) */
 .te.rail .nwin.heatwin{left:var(--sb-w)!important;top:0!important}
 /* «Заметки», «Чат»: плавающее окно — поверх боковой панели и верхней панели вкладок, но под окнами-формами */
@@ -9655,6 +9655,9 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
     return ev.sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.o - b.o || a.i - b.i);
   })();
   const canReturn = isLive(obj) && (fin || MANAGER_OP_TYPES.includes("return"));
+  const retN = useRetDraft(obj.id);
+  // ушли из объекта, не закрыв возврат, и вернулись (в тот же день) — окно открывается само, с тем же введённым
+  useEffect(() => { const d = canReturn && retDraftLoad(obj.id); if (d && d.open && Date.now() - (d.at || 0) < 12 * 3600e3) setOpForm({ type: "return" }); }, [obj.id]);
   // клавиатура: Alt+буква — сразу; остальное — через Ctrl+K
   useHotActions(() => [
     { label: "Новая поставка", keys: "Alt+N", code: "KeyN", run: () => setAddItems("newbatch") },
@@ -9746,6 +9749,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
           </button>); })}
         {fin && !costMode && (() => { const its = (obj.items || []).filter((i) => costIssue(i) || noSup(i)); return its.length ? <button className="btn xs ci-ackall" title="Все метки просмотрены — убрать их (вернутся, если поменяется себестоимость, цена или поставщик)" onClick={() => setAckItems(its)}>✓ Все проверены</button> : null; })()}
         {costMode ? <span className="sm" style={{ fontWeight: 700, color: "var(--acc)" }}><Ic n="pencil" /> Себестоимость подряд</span> : <>
+          {canReturn && retN > 0 && <button className="btn" title="Возврат начат, но не оформлен" onClick={() => setOpForm({ type: "return" })}><Ic n="undo" /> Продолжить возврат ({retN})</button>}
           {isLive(obj) && unshippedCnt > 0 && <button className="btn ship-pend" onClick={() => setShipForm(true)}><Ic n="truck" /> Отгрузить товар ({unshippedCnt})</button>}
           <button className="btn pri" onClick={() => setAddItems("newbatch")}><Ic n="package" /> Новая поставка{draftCnt.nb ? " · черновик " + draftCnt.nb : ""}</button>
           {/* редкие действия — в меню «⋯», как в приложениях Apple */}
@@ -9977,6 +9981,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         const rows = list.map(({ _toWh, _supplier, ...op }) => cleanUuids(op));
         const r = await db.from("finance_ops").insert(rows);
         if (r.error) return; // ошибка уже показана на экране, окно остаётся открытым
+        retDraftPut(obj.id, null); // записано — черновик сразу стираем, чтобы не оформить второй раз
         const toWh = list.filter((x) => x._toWh).map(({ _toWh, _supplier, ...op }) => ({ ...op, supplier_id: _supplier }));
         const toSup = list.length - toWh.length;
         const whFail = toWh.length ? await warehouseIn(toWh, obj.name) : 0;
@@ -10875,6 +10880,17 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
 }
 // возврат товара, которого нет в объекте (выбран в возврате из базы товаров) — пометка в операции
 const RET_EXTRA_NOTE = "Товар не из объекта (из базы товаров)";
+/* Черновик возврата (на этом устройстве, у этого сотрудника): закрыли окно, ушли в другой раздел, страница обновилась — введённое остаётся.
+   open — окно не закрывали, а просто ушли: при возвращении в объект оно откроется само. Стирается только «Очистить» и после оформления */
+const retDraftKey = (id) => "te:retdraft:" + ((CURRENT_USER && CURRENT_USER.id) || "") + ":" + id;
+const retDraftLoad = (id) => { try { const d = JSON.parse(localStorage.getItem(retDraftKey(id)) || "null"); return d && d.ret ? d : null; } catch (e) { return null; } };
+const retDraftPut = (id, d) => { try { if (d) localStorage.setItem(retDraftKey(id), JSON.stringify(d)); else localStorage.removeItem(retDraftKey(id)); } catch (e) { /* нет хранилища */ } window.dispatchEvent(new Event("te:retdraft")); };
+function useRetDraft(id) {
+  const rd = () => { const d = retDraftLoad(id); return d ? Object.keys(d.ret).length + (d.extras || []).filter((e) => Number(e.qty) > 0).length : 0; };
+  const [n, setN] = useState(rd);
+  useEffect(() => { const h = () => setN(rd()); h(); window.addEventListener("te:retdraft", h); return () => window.removeEventListener("te:retdraft", h); }, [id]);
+  return n;
+}
 function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClose, onSave }) {
   const items = obj.items || [];
   // под названием — как в поиске товаров: код · бренд · поставщик (у сложенной строки — все поставщики её позиций)
@@ -10891,8 +10907,7 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
   // один и тот же товар (из разных поставок, со склада и у поставщика) — одной строкой с общим количеством,
   // чтобы при возврате не путаться; при оформлении количество раскладывается по позициям (сначала последние поставки)
   // черновик возврата — на этом устройстве у этого сотрудника: планшет уснул / страница перезагрузилась — введённое не теряется
-  const dKey = "te:retdraft:" + ((CURRENT_USER && CURRENT_USER.id) || "") + ":" + obj.id;
-  const [draft] = useState(() => { try { const d = JSON.parse(localStorage.getItem(dKey) || "null"); return d && d.ret ? d : null; } catch (e) { return null; } });
+  const [draft] = useState(() => retDraftLoad(obj.id));
   const [rows, setRows] = useState(() => {
     const groups = [], at = new Map();
     // «один товар»: та же позиция базы или то же название (+ та же единица) — в какой бы поставке ни был;
@@ -10940,26 +10955,37 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
     const qn = Number(e.qty) > 0 ? round2(Number(e.qty)) : 0, pr = Number(e.price) > 0 ? round2(Number(e.price)) : xPrice(p);
     return { k: uuid(), p, qty: qn, txt: qn ? String(qn) : "", price: pr, ptxt: String(pr) };
   }).filter(Boolean));
+  // база товаров ещё не загрузилась — товары черновика «из базы» не теряем: ждут и добавляются, когда она придёт
+  const [waitEx, setWaitEx] = useState(() => (draft && Array.isArray(draft.extras) ? draft.extras : []).filter((e) => !pById.has(e.pid)));
+  useEffect(() => {
+    const got = waitEx.filter((e) => pById.has(e.pid));
+    if (!got.length) return;
+    setWaitEx((w) => w.filter((e) => !pById.has(e.pid)));
+    setExtras((ex) => [...ex, ...got.filter((e) => !objPids.has(e.pid) && !ex.some((x) => x.p.id === e.pid)).map((e) => {
+      const p = pById.get(e.pid), qn = Number(e.qty) > 0 ? round2(Number(e.qty)) : 0, pr = Number(e.price) > 0 ? round2(Number(e.price)) : xPrice(p);
+      return { k: uuid(), p, qty: qn, txt: qn ? String(qn) : "", price: pr, ptxt: String(pr) };
+    })]);
+  }, [pById]);
   // выбор — как у позиций объекта: ввели количество в «Вернуть» — товар в возврате; цена продажи правится в той же строке
   const newExtra = (p) => { const pr = xPrice(p); return { k: uuid(), p, qty: 0, txt: "", price: pr, ptxt: String(pr) }; };
   const setExtra = (p, patch) => setExtras((ex) => (ex.some((e) => e.p.id === p.id) ? ex.map((e) => (e.p.id === p.id ? { ...e, ...patch } : e)) : [...ex, { ...newExtra(p), ...patch }]));
   const setExtraQty = (p, val) => { const t = String(val ?? "").replace(",", "."), n = parseNum(t); setExtra(p, { txt: t, qty: t.trim() !== "" && n > 0 ? round2(n) : 0 }); };
   const setExtraPrice = (p, val) => { const t = String(val ?? "").replace(",", "."), n = parseNum(t); setExtra(p, { ptxt: t, price: n >= 0 ? round2(n) : 0 }); };
   const dropExtra = (p) => setExtras((ex) => ex.filter((e) => e.p.id !== p.id));
-  const restored = !!draft && (rows.some((r) => r.ret > 0) || extras.length > 0);
+  const restored = !!draft && (rows.some((r) => r.ret > 0) || extras.length > 0 || waitEx.length > 0);
   const [reason, setReason] = useState(() => (restored && draft.reason) || "");
   const [opDate, setOpDate] = useState(() => (restored && draft.opDate) || today());
   const [user] = useState(curUserName()); // возврат оформляет тот, кто вошёл в систему
   // куда уходит товар: на Склад Thermo (долг поставщику не меняется) или сразу поставщику (долг уменьшается)
   const [dest, setDest] = useState(() => (restored && draft.dest === "sup" ? "sup" : "wh"));
   const [showRestored, setShowRestored] = useState(restored);
-  const dropDraft = () => { try { localStorage.removeItem(dKey); } catch (e) {} };
+  const dropDraft = () => retDraftPut(obj.id, null);
   useEffect(() => {
     const ret = {}; rows.forEach((r) => { if (r.ret > 0) ret[r.key] = r.ret; });
-    const ex = extras.map((e) => ({ pid: e.p.id, qty: e.qty, price: e.price }));
-    try { if (Object.keys(ret).length || ex.length) localStorage.setItem(dKey, JSON.stringify({ ret, extras: ex, reason, opDate, dest, at: Date.now() })); else dropDraft(); } catch (e) {}
-  }, [rows, extras, reason, opDate, dest]);
-  const clearAll = () => { setRows((rs) => rs.map((r) => ({ ...r, ret: 0, txt: "" }))); setExtras([]); setReason(""); setOpDate(today()); setDest("wh"); setShowRestored(false); dropDraft(); };
+    const ex = [...extras.map((e) => ({ pid: e.p.id, qty: e.qty, price: e.price })), ...waitEx];
+    if (Object.keys(ret).length || ex.length) retDraftPut(obj.id, { ret, extras: ex, reason, opDate, dest, at: Date.now(), open: true }); else dropDraft();
+  }, [rows, extras, waitEx, reason, opDate, dest]);
+  const clearAll = () => { setRows((rs) => rs.map((r) => ({ ...r, ret: 0, txt: "" }))); setExtras([]); setWaitEx([]); setReason(""); setOpDate(today()); setDest("wh"); setShowRestored(false); dropDraft(); };
   // поле «Вернуть» пустое (не «0»): удобно вводить с телефона; больше доступного — не даёт
   const setRet = (idx, val) => setRows((rs) => rs.map((r, j) => {
     if (j !== idx) return r;
@@ -11081,22 +11107,15 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
   const [inList, setInList] = useState(false);
   // ✕, щелчок по фону или Esc: если что-то уже введено — сначала спросить, чтобы не потерять набранный возврат
   const asking = useRef(false);
-  const tryClose = async () => {
-    if (busy || asking.current) return;
-    const dirty = totalCnt > 0 || extras.length > 0 || reason.trim() !== "" || opDate !== today() || dest !== "wh";
-    if (dirty) {
-      asking.current = true;
-      // телефон/планшет: сначала убрать экранную клавиатуру — иначе она закрывает вопрос и снова выскакивает после «Нет»
-      try { if (window.matchMedia("(pointer: coarse)").matches && document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
-      const ok = await askConfirm({ title: "Закрыть без сохранения?", text: "Введённый возврат" + (totalCnt ? " (" + totalCnt + " поз.)" : "") + " не сохранится.", cancel: "Нет, вернуться", ok: "Да, закрыть" });
-      asking.current = false;
-      if (!ok) return;
-    }
-    dropDraft(); // закрыли сами («Да, закрыть» / «Отмена») — черновик больше не нужен
+  // закрыли окно — без вопросов: введённое остаётся черновиком, в карточке объекта — кнопка «Продолжить возврат»
+  const tryClose = () => {
+    if (busy) return;
+    const d = retDraftLoad(obj.id);
+    if (d) retDraftPut(obj.id, { ...d, open: false });
     onClose();
   };
   return (
-    <Modal title="Возврат товара" onClose={tryClose} w={780} cls={"m-ret" + (kb ? " kb" : "") + (kb && inList ? " kb-list" : "")}>
+    <Modal thru title="Возврат товара" onClose={tryClose} w={780} cls={"m-ret" + (kb ? " kb" : "") + (kb && inList ? " kb-list" : "")}>
       {showRestored && <div className="row sm ret-restored"><span style={{ marginRight: "auto" }}>↺ Восстановлен незаконченный возврат{draft && draft.at ? " от " + new Date(draft.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : ""} — проверьте количества и оформите</span>
         <button type="button" className="btn xs" onClick={clearAll}>Очистить</button></div>}
       <div className="ret-find">
@@ -11189,7 +11208,8 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
         <div className="mono" style={{ fontWeight: 700 }}>Позиций: {totalCnt} · Итого возврат: <span style={{ color: "var(--bad)" }}>{money(totalSum)}</span>
           <div className="xs mut ret-dk2" style={{ fontWeight: 400 }}>по цене, по которой товар выдан клиенту{extrasOn.length ? " (товар не из объекта — по указанной цене)" : ""} · себестоимость и цена товара в базе и на складе не меняются</div></div>
         <div className="row">
-          <button className="btn" onClick={tryClose}>Отмена</button>
+          {totalCnt > 0 && <button className="btn" disabled={busy} title="Стереть всё введённое" onClick={async () => { if (await askConfirm({ title: "Очистить возврат?", text: "Введённые количества сотрутся.", ok: "Очистить" })) clearAll(); }}>Очистить</button>}
+          <button className="btn" title="Введённое сохранится — можно вернуться позже" onClick={tryClose}>Закрыть</button>
           <button className="btn pri" disabled={!totalCnt || busy} onClick={submit}>{busy ? "Оформляю…" : "Оформить возврат"}</button>
         </div>
       </div>
