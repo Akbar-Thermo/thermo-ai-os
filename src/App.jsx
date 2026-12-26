@@ -2459,6 +2459,8 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
 .te .body .payc:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *),.te .body .wh-mvhead:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *),.te .body .bot-tile:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *){background:transparent!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;padding-left:0!important;padding-right:0!important}
 .te .body .payc:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *){padding-top:12px}
 .te .body .card:not(.note,.abwarn):not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *) > table.t{border-bottom:1px solid var(--line)}
+.te:not(.phone) .body:has(.vt-box){padding-bottom:0!important}
+table.vt td:last-child{text-overflow:clip}
 /* «Убегающая» кнопка «Войти» на экране входа (LoginScreen): пока не введены логин и пароль (и пока печатают пароль) — узкая, прыгает от мыши, поймать нельзя */
 .lg-run{position:relative;margin-top:14px;height:34px;transition:height .45s var(--spring)}
 .lg-run.on{height:120px}
@@ -5360,8 +5362,20 @@ function ProductsTab({ data, reload, toast, pmode = false, setPmode = null, allP
   const [scrollTop, setScrollTop] = useState(0);
   const [viewH, setViewH] = useState(700);
   useEffect(() => {
-    const upd = () => { if (boxRef.current) setViewH(boxRef.current.clientHeight || 700); };
-    upd(); window.addEventListener("resize", upd); return () => window.removeEventListener("resize", upd);
+    // список — до самого низа окна: высота = экран минус всё, что над списком (шапка, фильтры могут перенестись на вторую строку)
+    const upd = () => {
+      const el = boxRef.current; if (!el) return;
+      if (el.closest(".te.phone") || window.innerWidth <= 700) el.style.maxHeight = "";
+      else {
+        let y = 0; for (let n = el; n; n = n.offsetParent) y += n.offsetTop; // не getBoundingClientRect: он врёт во время анимации появления
+        el.style.maxHeight = Math.max(320, window.innerHeight - y) + "px";
+      }
+      setViewH(el.clientHeight || 700);
+    };
+    upd(); window.addEventListener("resize", upd);
+    const ro = window.ResizeObserver ? new ResizeObserver(upd) : null;
+    if (ro) for (let n = boxRef.current && boxRef.current.previousElementSibling; n; n = n.previousElementSibling) ro.observe(n);
+    return () => { window.removeEventListener("resize", upd); if (ro) ro.disconnect(); };
   }, []);
   useEffect(() => { if (boxRef.current) boxRef.current.scrollTop = 0; setScrollTop(0); }, [dq, sfs, sbr, brandF]);
   const brands = useMemo(() => [...new Set(products.map((p) => p.brand).filter(Boolean))].sort(), [products]);
