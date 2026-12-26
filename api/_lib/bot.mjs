@@ -740,11 +740,10 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   const zkNumDate = (L) => [L.number ? "№" + esc(L.number) : "", /^\d{4}-\d{2}-\d{2}$/.test(L.date || "") ? dt(L.date) : ""].filter(Boolean).join(" · ");
   function zkCaption(L) {
     if (L.kind === "ret") return zkRetCaption(L);
-    // поставщик, объект, мастер, № накладной. Дату, сумму, номер поставки и расхождения в группу не пишем (решение руководителя 26.12.2026)
+    // поставщик, объект, мастер. № накладной, дату, сумму, номер поставки и расхождения в группу не пишем (решение руководителя 26.12.2026)
     const lines = [zkSupHead(L),
       L.obj ? "🏠 <b>" + esc(L.name || "—") + "</b>" : L.manual && L.name ? "🏠 <b>" + esc(L.name) + "</b>" : "🏠 Объект: не определён",
-      ...zkMasterLine(L),
-      ...(L.number ? ["🧾 №" + esc(L.number)] : [])];
+      ...zkMasterLine(L)];
     // расхождения с программой (⚠️ … — нет в накладной) в группу расходов НЕ пишем (решение руководителя 26.12.2026)
     return cut(lines.join("\n"), 1000);
   }
