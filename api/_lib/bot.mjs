@@ -1245,7 +1245,13 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (dup.length) { lines.push("", "<b>Дубли в группе:</b>"); dup.forEach((a) => { const last = a[a.length - 1]; lines.push("• " + esc(zkLbl(last.lines)) + " — " + a.length + " раза"); kb.push([{ text: cut("🧹 Оставить последнюю: " + zkLbl(last.lines), 60), callback_data: "zv:" + last.id }]); }); }
     if (!gone.length && !wait.length && !dup.length) lines.push("", "Всё в порядке ✅");
     const text = cut(lines.join("\n"), 4000), mk = kb.length ? { reply_markup: { inline_keyboard: kb.slice(0, 40) } } : {};
-    for (const m of zkPickers(await people(), z)) { try { await send(m.tg, text, mk); } catch (e) {} }
+    const st = await zkPinState(), repm = { ...((st && st.lines && st.lines.rep) || {}) };
+    for (const m of zkPickers(await people(), z)) {
+      const t = String(m.tg);
+      if (repm[t]) { try { await tg("deleteMessage", { chat_id: t, message_id: repm[t] }); } catch (e) {} } // вчерашний отчёт — долой
+      try { const r = await send(t, text, mk); if (r && r.message_id) repm[t] = r.message_id; } catch (e) {}
+    }
+    if (st) await db.update("requests", "id=eq." + st.id, { lines: { ...st.lines, rep: repm } });
     return { n: rows.length, ok: ok.length, gone: gone.length, wait: wait.length, dup: dup.length };
   }
   // «🔁 Отправить снова» (из сверки): только с объектом — подтверждение = это нажатие
@@ -1296,6 +1302,14 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
         const L = { ...row.lines, noobj: false, auto: false, expMsg: null, fwd: { by: f.by || "сотрудник", at: now().toISOString(), manual: true } };
         await db.update("requests", "id=eq." + row.id, { lines: L });
         if (f.text) await zkFwdApply({ id: row.id, lines: L }, f.text); else await zkPmDone(L, zkFwdDoneText(L));
+      }
+      if (F.cleanpm) {
+        const since = new Date(now().getTime() - 47 * 3600e3).toISOString();
+        const rows = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&select=id,lines")).filter((r) => r.lines && Array.isArray(r.lines.pm) && r.lines.pm.length && !zkWaiting(r.lines));
+        let n = 0;
+        for (const r of rows) for (const p of r.lines.pm) { if (!p.msg) continue; try { await tg("deleteMessage", { chat_id: p.tg, message_id: p.msg }); n++; } catch (e) {} }
+        console.log("zkfix cleanpm:", n);
+        try { await zkPinUpdate(); } catch (e) { console.error("zk pin:", e && e.message); }
       }
       if (F.check) { try { console.log("zkfix check:", JSON.stringify(await zkCheckDay(true))); } catch (e) { console.error("zkfix check:", e && e.message); } }
       if (F.recap) {
@@ -1391,6 +1405,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     }
     if (!pm.length) { await db.update("requests", "id=eq." + id, { lines: L }); return; } // некому выбрать — ждёт (без объекта в группу не шлём)
     await db.update("requests", "id=eq." + id, { lines: { ...L, pm } });
+    try { await zkPinUpdate(); } catch (e) { console.error("zk pin:", e && e.message); }
   }
   function zkAskView(id, L) {
     const it = L.items || [];
@@ -1438,11 +1453,48 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     } finally { await spend(m, null); }
     return res;
   }
+  // карточка разобрана → убрать её из лички (чтобы чат не захламлялся; всё остаётся в базе). Старше 48 ч Telegram удалить не даёт — тогда правим текст.
   async function zkPmDone(L, text) {
     for (const p of L.pm || []) {
+      if (!p.msg) continue;
+      try { await tg("deleteMessage", { chat_id: p.tg, message_id: p.msg }); continue; } catch (e) {}
       const q = { chat_id: p.tg, message_id: p.msg, parse_mode: "HTML", reply_markup: { inline_keyboard: [] } };
       try { if (p.cap) await tg("editMessageCaption", { ...q, caption: text }); else await tg("editMessageText", { ...q, text }); } catch (e) {}
     }
+    try { await zkPinUpdate(); } catch (e) { console.error("zk pin:", e && e.message); }
+  }
+  // одно закреплённое сообщение в личке у выбирающих: «⏳ Ждут объекта: N» — бот правит его, а не шлёт новые
+  async function zkPinState() {
+    const r = (await db.select("requests", "mode=eq.te_zkpin&select=id,lines"))[0];
+    if (r) return r;
+    return (await db.insert("requests", { mode: "te_zkpin", source: "config", lines: { pins: {}, rep: {} } }))[0];
+  }
+  async function zkPinUpdate() {
+    const z = await zkCfg();
+    const since = new Date(now().getTime() - 14 * 864e5).toISOString();
+    const rows = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&order=created_at.asc&limit=300&select=id,created_at,lines"))
+      .filter((r) => r.lines && zkWaiting(r.lines) && !(r.lines.noobj && !r.lines.auto) && Array.isArray(r.lines.pm) && r.lines.pm.length);
+    const when = (r) => { const d = tzDate(new Date(r.created_at)); return (d === tzDate(now()) ? "" : dt(d).slice(0, 5) + " ") + tzTime(new Date(r.created_at)); };
+    const text = rows.length
+      ? "⏳ <b>Ждут объекта: " + rows.length + "</b>\n" + rows.slice(0, 15).map((r, k) => (k + 1) + ". " + when(r) + " · " + esc(zkLbl(r.lines))).join("\n") + (rows.length > 15 ? "\n… ещё " + (rows.length - 15) : "") + "\n\nКарточки — ниже в чате (нет карточки — нажмите кнопку)."
+      : "✅ <b>Все накладные разобраны</b> — объекта никто не ждёт.";
+    const kb = { inline_keyboard: rows.slice(0, 8).map((r, k) => [{ text: cut((k + 1) + ". " + zkLbl(r.lines), 60), callback_data: "zq:" + r.id }]) };
+    const st = await zkPinState();
+    if (!st) return;
+    const pins = { ...((st.lines && st.lines.pins) || {}) };
+    let changed = false;
+    for (const m of zkPickers(await people(), z)) {
+      const t = String(m.tg), id = pins[t];
+      if (id) {
+        try { await tg("editMessageText", { chat_id: t, message_id: id, text, parse_mode: "HTML", reply_markup: kb }); continue; }
+        catch (e) { if (/not modified/i.test(String(e && e.message))) continue; }
+      }
+      try {
+        const r = await send(t, text, { reply_markup: kb, disable_notification: true });
+        if (r && r.message_id) { pins[t] = r.message_id; changed = true; try { await tg("pinChatMessage", { chat_id: t, message_id: r.message_id, disable_notification: true }); } catch (e) {} }
+      } catch (e) {}
+    }
+    if (changed) await db.update("requests", "id=eq." + st.id, { lines: { ...st.lines, pins } });
   }
 
   // ---------- прайсы: бот запоминает; «prayslar» в личном чате → себестоимость товаров поставщика ----------
@@ -3708,7 +3760,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     try { await reminders(sent); } catch (e) { console.error("tg reminders:", e && e.message); }
     if (unified) { try { await attTick(); } catch (e) { console.error("att tick:", e && e.message); } }
     if (unified) { try { await zkFixQueue(); } catch (e) { console.error("zk fix:", e && e.message); } }
-    if (unified) { try { await zkAutoPost(); } catch (e) { console.error("zk auto:", e && e.message); } try { await zkCheckDay(); } catch (e) { console.error("zk check:", e && e.message); } try { await ordQueue(); } catch (e) { console.error("ordq:", e && e.message); } }
+    if (unified) { try { await zkAutoPost(); } catch (e) { console.error("zk auto:", e && e.message); } try { await zkCheckDay(); } catch (e) { console.error("zk check:", e && e.message); } if (Number(tzTime(now()).slice(3, 5)) < 6) { try { await zkPinUpdate(); } catch (e) { console.error("zk pin:", e && e.message); } } try { await ordQueue(); } catch (e) { console.error("ordq:", e && e.message); } }
     const cf = await cfg();
     const rp = repCfg(cf.c && cf.c.lines);
     const day = tzDate(now()), hm = tzTime(now());
