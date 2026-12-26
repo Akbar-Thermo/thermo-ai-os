@@ -3315,6 +3315,24 @@ const fullyPaid = (obj, ops) => { const f = calcObject(obj, ops); return f.saleN
    Старые возвраты на склад хранили supplier_id в операции; их узнаём по записи прихода на склад (wh_moves)
    с тем же объектом, товаром, количеством и датой. */
 let _retCache = { ops: null, wh: null, ids: null };
+/* Возврат одного товара хранится по позициям объекта (разные поставки, склад / поставщик — так считаются долги и «уже возвращено»),
+   а показывается одной строкой: тот же товар, единица и цена. strict (карточка объекта) — ещё те же куда, причина, комментарий и кто.
+   Возвращает строки-«операции» с общими qty / amount / cost_amount; сами операции — в _ops, id — первой из них */
+function mergeReturns(ops, items, strict = false) {
+  const by = new Map((items || []).map((i) => [i.id, i])), at = new Map();
+  (ops || []).forEach((o) => {
+    const it = by.get(o.item_id), q = Number(o.qty) || 0;
+    const price = it ? Number(it.price) || 0 : q ? (Number(o.amount) || 0) / q : 0;
+    let key = [normPName(o.product_name), o.unit || "", round2(price)].join("|");
+    if (!q || (strict && !it)) key = "id:" + o.id;
+    else if (strict) key += "|" + [o.supplier_id || "", o.reason || "", o.note || "", o.user || "", o.voided ? 1 : 0].join("|");
+    const g = at.get(key);
+    if (!g) { at.set(key, { ...o, _ops: [o] }); return; }
+    g._ops.push(o); g.edited = g.edited || o.edited;
+    ["qty", "amount", "cost_amount"].forEach((k) => { g[k] = round2((Number(g[k]) || 0) + (Number(o[k]) || 0)); });
+  });
+  return [...at.values()];
+}
 function supplierReturnIds(ops, whMoves) {
   if (_retCache.ops === ops && _retCache.wh === whMoves && _retCache.ids) return _retCache.ids;
   const key = (o) => o.object_id + "|" + (o.product_id || "") + "|" + Number(o.qty || 0) + "|" + String(o.op_date || o.created_at || "").slice(0, 10);
@@ -3887,7 +3905,7 @@ function clientSheetRows(obj, ops, products, f, cur = null, rate = 0) {
       rows.push({ k: "section", v: ["ВОЗВРАТЫ"], red: true });
       rows.push({ k: "head", v: HEAD });
       let sub = 0;
-      e.ops.forEach((o, k) => {
+      mergeReturns(e.ops, obj.items).forEach((o, k) => {
         const amt = mS(o.amount || 0), q = Number(o.qty) || 0; sub += amt;
         rows.push({ k: "row", v: [k + 1, o.product_name || "", q || "", o.unit || "", q ? (uz ? Math.round(amt / q) : round2(amt / q)) : "", amt], red: true });
       });
@@ -9226,7 +9244,8 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
      · Нет в объекте — становится «товаром не из объекта» (цена — какую ввели).
      · Возврат лежал на Складе Thermo — старый товар списывается со склада, новый приходуется.
      · Возврат ушёл поставщику — уменьшение долга переходит на поставщика нового товара (или выбранного). */
-  const replaceRet = async (op, v) => {
+  const replaceRet = async (op0, v) => {
+    const [op, ...rest] = op0._ops || [op0];
     const toWh = !supplierReturnIds(finance_ops, data.wh_moves).has(op.id);
     const q = round2(Number(v.qty) || 0);
     const patch = {
@@ -9253,6 +9272,8 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
     await logAction("Заменён товар в возврате", "object:" + obj.name,
       (op.product_name || "") + " × " + fmt(op.qty) + " = " + fmt2(op.amount) + " → " + v.name + " × " + fmt(q) + " = " + fmt2(patch.amount)
       + " (возврат от " + dt(op.op_date || op.created_at) + ")" + (!toWh && patch.supplier_id !== op.supplier_id ? " · поставщик: " + supNm(op.supplier_id) + " → " + supNm(patch.supplier_id) : "") + whNote);
+    // строка была собрана из нескольких операций — остальные убираем: новый товар уже записан на всё количество
+    if (rest.length && !(await deleteOp({ ...rest[0], _ops: rest }, true))) whNote += " · ⚠ старый товар убран не весь — проверьте возврат";
     await perechAfter("замена товара в возврате");
     await reload();
     toast("Товар в возврате заменён: " + v.name + whNote);
@@ -9469,28 +9490,120 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
     return ok;
   };
   // удаление операции (вместо сторно). След остаётся в «Журнале».
-  const deleteOp = async (op) => {
-    // возврат, оприходованный на склад, — убираем со склада (если он не был сторнирован раньше)
-    const wentToWh = op.type === "return" && !op.voided && !supplierReturnIds(finance_ops, data.wh_moves).has(op.id);
-    const r = await db.from("finance_ops").delete().eq("id", op.id);
-    if (r.error) return;
-    let whNote = "", whBack = [];
-    if (wentToWh && (op.product_id || op.product_name)) {
-      const w = await whFind(op.product_id, op.product_name, op.size);
-      if (w.row) {
-        const u = await db.from("warehouse").update({ qty: Math.max(0, round2((Number(w.row.qty) || 0) - (Number(op.qty) || 0))) }).eq("id", w.row.id);
-        if (!u.error) {
-          await db.from("wh_moves").insert(cleanUuids({ product_id: op.product_id || null, name: op.product_name, qty: op.qty, dir: "out", object_id: obj.id, object_name: obj.name, op_date: today(), user: curUserName(), note: "удалён возврат" }));
-          whNote = " · со склада списано " + fmt(op.qty);
-          whBack = [{ t: "whqty", id: w.row.id, by: op.qty }, { t: "move", row: { product_id: op.product_id || null, name: op.product_name, qty: op.qty, dir: "in", object_id: obj.id, object_name: obj.name, note: "восстановлен удалённый возврат" } }];
+  // op — операция или строка возврата, собранная из нескольких (_ops); quiet — часть другого действия: без перезагрузки и сообщения
+  const deleteOp = async (op, quiet) => {
+    const list = op._ops || [op], done = [];
+    let whNote = "", whBack = [], whQ = 0;
+    for (const o of list) {
+      // возврат, оприходованный на склад, — убираем со склада (если он не был сторнирован раньше)
+      const wentToWh = o.type === "return" && !o.voided && !supplierReturnIds(finance_ops, data.wh_moves).has(o.id);
+      const r = await db.from("finance_ops").delete().eq("id", o.id);
+      if (r.error) break;
+      done.push(o);
+      if (wentToWh && (o.product_id || o.product_name)) {
+        const w = await whFind(o.product_id, o.product_name, o.size);
+        if (w.row) {
+          const u = await db.from("warehouse").update({ qty: Math.max(0, round2((Number(w.row.qty) || 0) - (Number(o.qty) || 0))) }).eq("id", w.row.id);
+          if (!u.error) {
+            await db.from("wh_moves").insert(cleanUuids({ product_id: o.product_id || null, name: o.product_name, qty: o.qty, dir: "out", object_id: obj.id, object_name: obj.name, op_date: today(), user: curUserName(), note: "удалён возврат" }));
+            whQ = round2(whQ + (Number(o.qty) || 0));
+            whBack.push({ t: "whqty", id: w.row.id, by: o.qty }, { t: "move", row: { product_id: o.product_id || null, name: o.product_name, qty: o.qty, dir: "in", object_id: obj.id, object_name: obj.name, note: "восстановлен удалённый возврат" } });
+          }
         }
       }
     }
+    if (!done.length) return false;
+    if (whQ) whNote = " · со склада списано " + fmt(whQ);
+    const sum = done.reduce((a, o) => a + (Number(o.amount) || 0), 0);
     await logDeleted("Удалена операция: " + opLabel(op.type), "object:" + obj.name,
-      fmt(op.amount) + " от " + dt(op.op_date || op.created_at) + [op.product_name, op.reason, op.note].filter(Boolean).map((x) => " · " + x).join("") + whNote,
-      { label: opLabel(op.type) + " " + fmt(op.amount) + " (объект «" + obj.name + "»)", rows: { finance_ops: [op] }, after: whBack });
+      fmt(sum) + " от " + dt(op.op_date || op.created_at) + [op.product_name, op.reason, op.note].filter(Boolean).map((x) => " · " + x).join("") + whNote,
+      { label: opLabel(op.type) + " " + fmt(sum) + " (объект «" + obj.name + "»)", rows: { finance_ops: done }, after: whBack });
+    if (quiet) return done.length === list.length;
     await perechAfter("удалена операция");
-    setDelAsk(null); await reload(); toast("Операция удалена" + whNote);
+    setDelAsk(null); await reload(); toast(done.length < list.length ? "⚠ Удалено не всё — проверьте возврат" : "Операция удалена" + whNote);
+    return true;
+  };
+  // операции строки возврата: сколько в каждой и сколько ещё можно добавить (выдано по позиции − все её возвраты)
+  const retFree = (list) => {
+    const seen = new Set();
+    return list.map((o) => {
+      const it = (obj.items || []).find((i) => i.id === o.item_id), q = Number(o.qty) || 0;
+      if (!it || seen.has(it.id)) return { o, it, q, free: 0 };
+      seen.add(it.id);
+      const back = ops.filter((x) => x.type === "return" && !x.voided && x.item_id === it.id).reduce((a, x) => a + (Number(x.qty) || 0), 0);
+      return { o, it, q, free: Math.max(0, round2((Number(it.qty) || 0) - back)) };
+    });
+  };
+  const saveOneOp = async (op, patch0, usedMv) => {
+      const { _whSupplier, ...patch } = patch0;
+      const log = [...(op.edit_log || []), { at: new Date().toISOString(), before: { amount: op.amount, cost_amount: op.cost_amount, qty: op.qty, supplier_id: op.supplier_id, op_date: op.op_date, note: op.note, reason: op.reason } }];
+      const r = await db.from("finance_ops").update({ ...patch, edited: true, edit_log: log }).eq("id", op.id);
+      if (r.error) return null;
+      // возврат лежит на Складе Thermo: количество на складе — на разницу; приход этого возврата — новое количество;
+      // поставщик строки склада — только если в строке нет другого товара (иначе поменялся бы чужой остаток)
+      let whNote = "";
+      if (patch.qty != null && !supplierReturnIds(finance_ops, data.wh_moves).has(op.id)) {
+        const dq = round2(patch.qty - (Number(op.qty) || 0));
+        const w = await whFind(op.product_id, op.product_name, op.size);
+        if (w.error) whNote += " · ⚠ склад не изменён — проверьте Склад";
+        if (w.row) {
+          const upd = {};
+          if (dq < 0 && (Number(w.row.qty) || 0) + dq < -0.0001) whNote += " · ⚠ на складе было только " + fmt(w.row.qty) + " — остаток стал 0";
+          if (dq) upd.qty = Math.max(0, round2((Number(w.row.qty) || 0) + dq));
+          const sameOnly = (Number(w.row.qty) || 0) <= (Number(op.qty) || 0) + 0.0001;
+          if (_whSupplier !== undefined && (_whSupplier || null) !== (w.row.supplier_id || null)) {
+            if (sameOnly) upd.supplier_id = _whSupplier || null; else whNote += " · поставщик на складе не изменён: в строке склада есть и другой такой товар";
+          }
+          if (Object.keys(upd).length) { const u = await db.from("warehouse").update(upd).eq("id", w.row.id); if (u.error) whNote += " · ⚠ склад не изменён — проверьте Склад"; else if (dq && !whNote.includes("⚠")) whNote += " · на складе " + (dq > 0 ? "+" : "") + fmt(dq); }
+        }
+        if (dq > 0 && !w.row && !w.error) {
+          // строки на складе уже нет (товар разобрали и удалили) — добавку приходуем заново
+          const it = (obj.items || []).find((i) => i.id === op.item_id), k = dq / patch.qty;
+          const bad = await warehouseIn([{ ...op, qty: dq, amount: patch.amount * k, cost_amount: patch.cost_amount * k, supplier_id: (it && it.supplier_id) || _whSupplier || null, op_date: today(), user: curUserName() }], obj.name, "изменён возврат");
+          whNote += bad ? " · ⚠ на склад не записано — проверьте Склад" : " · на складе +" + fmt(dq);
+        } else if (dq && w.row) {
+          const mv = (data.wh_moves || []).find((m) => m.dir === "in" && !usedMv.has(m.id) && m.object_id === obj.id && (m.product_id || "") === (op.product_id || "") && Math.abs((Number(m.qty) || 0) - (Number(op.qty) || 0)) < 0.0001 && String(m.op_date || "").slice(0, 10) === String(op.op_date || op.created_at || "").slice(0, 10));
+          if (mv) usedMv.add(mv.id);
+          if (mv) await db.from("wh_moves").update({ qty: patch.qty }).eq("id", mv.id);
+          else await db.from("wh_moves").insert(cleanUuids({ product_id: op.product_id || null, name: op.product_name, qty: Math.abs(dq), dir: dq > 0 ? "in" : "out", object_id: obj.id, object_name: obj.name, op_date: today(), user: curUserName(), note: "изменён возврат" }));
+        }
+      }
+      const pt = (o) => (isPayType(op.type) ? " (" + payText(o) + ")" : "");
+      const supNm = (id) => (suppliers.find((x) => x.id === id) || {}).name || "—";
+      const xtra = patch.qty != null ? " · " + (op.product_name || "") + ": кол-во " + fmt(op.qty) + " → " + fmt(patch.qty) + (patch.supplier_id && patch.supplier_id !== op.supplier_id ? " · поставщик " + supNm(op.supplier_id) + " → " + supNm(patch.supplier_id) : "") : "";
+      await logAction("Изменена операция: " + opLabel(op.type), "object:" + obj.name, "было " + fmt(op.amount) + pt(op) + (patch.amount != null ? " → " + fmt(patch.amount) + pt({ ...op, ...patch }) : "") + xtra + whNote);
+      return whNote;
+  };
+  const saveEditOp = async (op, patch) => {
+    const list = op._ops || [op];
+    let notes = "", bad = false;
+    const usedMv = new Set();
+    if (list.length === 1) {
+      const n = await saveOneOp(list[0], patch, usedMv);
+      if (n === null) return; // ошибка уже на экране, окно остаётся открытым
+      notes = n;
+    } else {
+      // строка из нескольких операций: новое количество раскладываем по ним (убавляем с последней, прибавляем — где ещё можно), пустые удаляем
+      const { qty, amount, cost_amount, ...common } = patch;
+      const parts = retFree(list).map((x) => ({ ...x, nq: x.q }));
+      if (qty != null) {
+        let d = round2(qty - parts.reduce((a, x) => a + x.q, 0));
+        for (let i = parts.length - 1; i >= 0 && d < 0; i--) { const t = Math.min(parts[i].nq, -d); parts[i].nq = round2(parts[i].nq - t); d = round2(d + t); }
+        for (const x of parts) { if (d <= 0) break; const t = Math.min(x.free, d); x.nq = round2(x.nq + t); d = round2(d - t); }
+      }
+      const same = (o) => (common.op_date || "") === String(o.op_date || o.created_at || "").slice(0, 10) && (common.note || "") === (o.note || "") && (common.reason || "") === (o.reason || "");
+      for (const x of parts) {
+        if (!(x.nq > 0) || (x.nq === x.q && same(x.o))) continue;
+        const n = await saveOneOp(x.o, { ...common, ...(x.nq !== x.q ? { qty: x.nq, amount: round2(x.nq * (Number(x.it.price) || 0)), cost_amount: round2(x.nq * (Number(x.it.cost) || 0)) } : {}) }, usedMv);
+        if (n === null) { bad = true; break; }
+        notes += n;
+      }
+      const gone = parts.filter((x) => !(x.nq > 0)).map((x) => x.o);
+      if (!bad && gone.length) bad = !(await deleteOp({ ...gone[0], _ops: gone }, true));
+    }
+    await perechAfter("изменена операция");
+    setEditOp(null); await reload();
+    toast(bad ? "⚠ Возврат изменён не полностью — проверьте количество" : list.length > 1 ? "Возврат изменён (было и стало — в «Журнале»)" + (notes.includes("⚠") ? notes : "") : "Операция изменена (было и стало — в «Журнале»)" + notes);
   };
   const safe = (s) => String(s || "object").replace(/[^a-zа-яё0-9_-]+/gi, "_").slice(0, 40);
   /* Excel клиенту — утверждённый шаблон (руководитель, 03.10.2026), менять только по его просьбе:
@@ -9847,7 +9960,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
               : <ObjectItemRow key={i.id} i={i} late={lateAdded.get(i.id)} fin={fin} onAck={fin ? setAckItems : null} onUnack={fin ? unAck : null} supName={supName} setItemQty={setItemQty} setItemPrice={setItemPrice} setEditItem={setEditItem} setDelItemId={setDelItemId} setItemMark={setItemMark} onReplace={setReplItem} />
                 ))}
               </React.Fragment>
-            ); })() : (() => { const day = ev.day, k = "ret:" + day, live = ev.ops.filter((o) => !o.voided), rOps = iq.length ? ev.ops.filter((o) => iqHit(o.product_name)) : ev.ops; if (!rOps.length) return null; const rOpen = iq.length > 0 || openBatches[k]; return (
+            ); })() : (() => { const day = ev.day, k = "ret:" + day, all = mergeReturns(ev.ops, obj.items, true), live = all.filter((o) => !o.voided), rOps = iq.length ? all.filter((o) => iqHit(o.product_name)) : all; if (!rOps.length) return null; const rOpen = iq.length > 0 || openBatches[k]; return (
               <React.Fragment key={k}>
               <tr className="clk batch-head ret-head" onClick={() => toggleBatch(k)}>
                 <td colSpan={7} style={{ background: "color-mix(in srgb, var(--bad) 9%, transparent)", fontWeight: 800, fontSize: 12, letterSpacing: ".5px", userSelect: "none" }}>
@@ -10004,49 +10117,9 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         {...(() => {
           const it = canReturn && editOp.type === "return" && !editOp.voided && Number(editOp.qty) > 0 && (obj.items || []).find((i) => i.id === editOp.item_id);
           if (!it) return {};
-          const others = ops.filter((o) => o.type === "return" && !o.voided && o.id !== editOp.id && o.item_id === it.id).reduce((a, o) => a + (Number(o.qty) || 0), 0);
-          return { retItem: it, retMax: Math.max(Number(editOp.qty) || 0, round2((Number(it.qty) || 0) - others)), toWh: !supplierReturnIds(finance_ops, data.wh_moves).has(editOp.id) };
+          return { retItem: it, retMax: round2(retFree(editOp._ops || [editOp]).reduce((a, x) => a + x.q + x.free, 0)), toWh: !supplierReturnIds(finance_ops, data.wh_moves).has(editOp.id) };
         })()}
-        onClose={() => setEditOp(null)} onSave={async (patch0) => {
-        const { _whSupplier, ...patch } = patch0;
-        const log = [...(editOp.edit_log || []), { at: new Date().toISOString(), before: { amount: editOp.amount, cost_amount: editOp.cost_amount, qty: editOp.qty, supplier_id: editOp.supplier_id, op_date: editOp.op_date, note: editOp.note, reason: editOp.reason } }];
-        const r = await db.from("finance_ops").update({ ...patch, edited: true, edit_log: log }).eq("id", editOp.id);
-        if (r.error) return;
-        // возврат лежит на Складе Thermo: количество на складе — на разницу; приход этого возврата — новое количество;
-        // поставщик строки склада — только если в строке нет другого товара (иначе поменялся бы чужой остаток)
-        let whNote = "";
-        if (patch.qty != null && !supplierReturnIds(finance_ops, data.wh_moves).has(editOp.id)) {
-          const dq = round2(patch.qty - (Number(editOp.qty) || 0));
-          const w = await whFind(editOp.product_id, editOp.product_name, editOp.size);
-          if (w.error) whNote += " · ⚠ склад не изменён — проверьте Склад";
-          if (w.row) {
-            const upd = {};
-            if (dq < 0 && (Number(w.row.qty) || 0) + dq < -0.0001) whNote += " · ⚠ на складе было только " + fmt(w.row.qty) + " — остаток стал 0";
-            if (dq) upd.qty = Math.max(0, round2((Number(w.row.qty) || 0) + dq));
-            const sameOnly = (Number(w.row.qty) || 0) <= (Number(editOp.qty) || 0) + 0.0001;
-            if (_whSupplier !== undefined && (_whSupplier || null) !== (w.row.supplier_id || null)) {
-              if (sameOnly) upd.supplier_id = _whSupplier || null; else whNote += " · поставщик на складе не изменён: в строке склада есть и другой такой товар";
-            }
-            if (Object.keys(upd).length) { const u = await db.from("warehouse").update(upd).eq("id", w.row.id); if (u.error) whNote += " · ⚠ склад не изменён — проверьте Склад"; else if (dq && !whNote.includes("⚠")) whNote += " · на складе " + (dq > 0 ? "+" : "") + fmt(dq); }
-          }
-          if (dq > 0 && !w.row && !w.error) {
-            // строки на складе уже нет (товар разобрали и удалили) — добавку приходуем заново
-            const it = (obj.items || []).find((i) => i.id === editOp.item_id), k = dq / patch.qty;
-            const bad = await warehouseIn([{ ...editOp, qty: dq, amount: patch.amount * k, cost_amount: patch.cost_amount * k, supplier_id: (it && it.supplier_id) || _whSupplier || null, op_date: today(), user: curUserName() }], obj.name, "изменён возврат");
-            whNote += bad ? " · ⚠ на склад не записано — проверьте Склад" : " · на складе +" + fmt(dq);
-          } else if (dq && w.row) {
-            const mv = (data.wh_moves || []).find((m) => m.dir === "in" && m.object_id === obj.id && (m.product_id || "") === (editOp.product_id || "") && Math.abs((Number(m.qty) || 0) - (Number(editOp.qty) || 0)) < 0.0001 && String(m.op_date || "").slice(0, 10) === String(editOp.op_date || editOp.created_at || "").slice(0, 10));
-            if (mv) await db.from("wh_moves").update({ qty: patch.qty }).eq("id", mv.id);
-            else await db.from("wh_moves").insert(cleanUuids({ product_id: editOp.product_id || null, name: editOp.product_name, qty: Math.abs(dq), dir: dq > 0 ? "in" : "out", object_id: obj.id, object_name: obj.name, op_date: today(), user: curUserName(), note: "изменён возврат" }));
-          }
-        }
-        const pt = (o) => (isPayType(editOp.type) ? " (" + payText(o) + ")" : "");
-        const supNm = (id) => (suppliers.find((x) => x.id === id) || {}).name || "—";
-        const xtra = patch.qty != null ? " · " + (editOp.product_name || "") + ": кол-во " + fmt(editOp.qty) + " → " + fmt(patch.qty) + (patch.supplier_id && patch.supplier_id !== editOp.supplier_id ? " · поставщик " + supNm(editOp.supplier_id) + " → " + supNm(patch.supplier_id) : "") : "";
-        await logAction("Изменена операция: " + opLabel(editOp.type), "object:" + obj.name, "было " + fmt(editOp.amount) + pt(editOp) + (patch.amount != null ? " → " + fmt(patch.amount) + pt({ ...editOp, ...patch }) : "") + xtra + whNote);
-        await perechAfter("изменена операция");
-        setEditOp(null); await reload(); toast("Операция изменена (было и стало — в «Журнале»)" + whNote);
-      }} />}
+        onClose={() => setEditOp(null)} onSave={(patch0) => saveEditOp(editOp, patch0)} />}
       {opForm && opForm.type === "return" && <ReturnForm obj={obj} ops={ops} products={products} suppliers={suppliers} fin={fin} onClose={() => setOpForm(null)} onSave={async (list) => {
         const rows = list.map(({ _toWh, _supplier, ...op }) => cleanUuids(op));
         const r = await db.from("finance_ops").insert(rows);
@@ -10459,7 +10532,7 @@ function RetReplaceModal({ op, obj, ops, products, suppliers, fin, toSup, onClos
   // новый товар есть в объекте — возврат привязывается к его позиции (последняя поставка, где он выдан)
   const items = obj.items || [];
   const link = p ? [...items].reverse().find((i) => i.product_id === p.id && isShipped(i)) || [...items].reverse().find((i) => i.product_id === p.id) || null : null;
-  const linkAvail = link ? round2((Number(link.qty) || 0) - (ops || []).filter((o) => o.type === "return" && !o.voided && o.id !== op.id && o.item_id === link.id).reduce((a, o) => a + (Number(o.qty) || 0), 0)) : null;
+  const linkAvail = link ? round2((Number(link.qty) || 0) - (ops || []).filter((o) => o.type === "return" && !o.voided && !(op._ops || [op]).some((x) => x.id === o.id) && o.item_id === link.id).reduce((a, o) => a + (Number(o.qty) || 0), 0)) : null;
   const pick = (x) => {
     setP(x);
     const it = [...items].reverse().find((i) => i.product_id === x.id);
@@ -10902,7 +10975,7 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
         {qtyRet && <>
           <Fld label={"Количество, " + (op.unit || "шт")}><input type="number" inputMode="decimal" className="inp ret-q" autoFocus min={0} max={retMax} step="any" value={xq} onFocus={(e) => e.target.select()} onChange={(e) => setXq(e.target.value)} /></Fld>
           <div className="xs mut" style={{ alignSelf: "end", paddingBottom: 8 }}>Сумма возврата: <b style={{ color: "var(--txt)" }}>{fmt(round2(nq0 * (Number(retItem.price) || 0)))}</b> · было {fmt(q0)} на {fmt(op.amount)}</div>
-          {qtyOver && <p className="sm" style={{ color: "var(--bad)", gridColumn: "1/-1" }}>По этой позиции можно вернуть не больше {fmt(retMax)} {op.unit || ""}.</p>}
+          {qtyOver && <p className="sm" style={{ color: "var(--bad)", gridColumn: "1/-1" }}>Здесь можно вернуть не больше {fmt(retMax)} {op.unit || ""}. Если клиент вернул ещё — оформите второй возврат.</p>}
           {!(nq0 > 0) && <p className="sm" style={{ color: "var(--warn)", gridColumn: "1/-1" }}>Возврата не было совсем — удалите его в списке.</p>}
         </>}
         {bonusItem && products && <div style={{ gridColumn: "1/-1" }}><Fld label="Найти в товарах поставщиков (необязательно)">
