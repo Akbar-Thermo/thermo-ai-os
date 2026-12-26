@@ -2444,6 +2444,21 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
 .pick-qty .inp{width:96px;font-weight:600}
 .pick-added{flex:none;font-size:var(--fs-xs);font-weight:600;color:color-mix(in srgb,var(--ok) 82%,var(--txt))}
 @media(max-width:700px){.modal.m-full.bare{padding-top:calc(12px + env(safe-area-inset-top,0px))!important}.m-full .pick-host{height:calc(100dvh - 330px);min-height:280px}.add-bar{flex-wrap:wrap}.pick-qty .inp{width:70px}.pick-qty .btn{padding:0 10px}}
+/* ==== Без карточек (просьба руководителя 26.12.2026): блоки страниц — не «острова», а сразу на фоне страницы: без подложки, тени и углов,
+   разделяют тонкие линии. Окна, плавающие панели и меню — как были ==== */
+.te .body .card:not(.note,.abwarn):not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *),.te .body .kpi:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *),.te .body .lr-bar:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *),.te .body .row.sect:has(> h3:first-child):has(+ .card):not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *){background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;clip-path:none!important}
+.te .body .card:not(.note,.abwarn):not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *){padding-left:0!important;padding-right:0!important}
+.te .body :is(.grid,.split):has(> .card):not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *){column-gap:36px!important}
+.te .body .lr-bar:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *),.te .body .row.sect:has(> h3:first-child):has(+ .card):not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *){padding-left:0!important;padding-right:0!important}
+.te .body .card:not(.note,.abwarn):not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *):not(:has(> table,> .vt)){border-top:1px solid var(--line)!important}
+.te .body .lr-bar + .card:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *),.te .body .row.sect:has(> h3:first-child) + .card:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *){border-top:0!important}
+.te .body .kpi:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *){border-top:1px solid var(--line)!important;padding:12px 0 10px!important}
+.te .body .card:not(.note,.abwarn):not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *) table.t th{background:var(--bg)!important;border-radius:0!important}
+@media(min-width:701px){.te .body .dayrep-sides{column-gap:36px!important}}
+.te .body .tb-job,.te .body .tb-stats>div{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;padding-left:0!important}
+.te .body .payc:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *),.te .body .wh-mvhead:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *),.te .body .bot-tile:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *){background:transparent!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;padding-left:0!important;padding-right:0!important}
+.te .body .payc:not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *){padding-top:12px}
+.te .body .card:not(.note,.abwarn):not(.modal *,.npanel *,.nwin *,.chat-win *,.calc *,.dm-pop *) > table.t{border-bottom:1px solid var(--line)}
 /* «Убегающая» кнопка «Войти» на экране входа (LoginScreen): пока не введены логин и пароль (и пока печатают пароль) — узкая, прыгает от мыши, поймать нельзя */
 .lg-run{position:relative;margin-top:14px;height:34px;transition:height .45s var(--spring)}
 .lg-run.on{height:120px}
