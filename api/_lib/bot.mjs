@@ -1035,7 +1035,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const note = zkNoteText(L);
     await grpNote(L.chat, L.msg, note);
     await grpSelf(z.exp, L.expMsg, cap + "\n" + note, "document");
-    if (L.rep && L.expMsg) { try { await zkDropOld(L, z); } catch (e) { console.error("zk drop old:", e && e.message); } }
+    if (L.rep && L.expMsg) { try { await zkDropOld({ ...L, id }, z); } catch (e) { console.error("zk drop old:", e && e.message); } }
     await zkIdleWarn(L);
     return L;
   }
@@ -1047,11 +1047,29 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const P = prev.lines, where = P.expMsg ? { chat: P.exp, msg: P.expMsg } : P.fwd && P.fwd.msg ? { chat: P.fwd.chat || z.exp, msg: P.fwd.msg } : null;
     let gone = !where;
     if (where) { try { await tg("deleteMessage", { chat_id: where.chat, message_id: where.msg }); gone = true; } catch (e) { gone = /not found/i.test(String(e && e.message)); } }
-    await db.update("requests", "id=eq." + prev.id, { lines: { ...P, skip: "повтор: заменена новой (" + tzTime(now()) + ")", replacedBy: L.expMsg } });
+    const P2 = { ...P, skip: "повтор: заменена новой (" + tzTime(now()) + ")", replacedBy: L.expMsg, repNew: L.id || null };
+    await db.update("requests", "id=eq." + prev.id, { lines: P2 });
+    await zkPmDone(P2, "♻️ Заменена новой такой же накладной");
     if (!gone && where) {
       const t = "⚠️ " + esc(L.supName || "") + " №" + esc(L.number || "") + ": новая накладная отправлена в группу расходов, а старую бот убрать не смог — удалите её вручную" + (tgLink(where.chat, where.msg) ? ": " + tgLink(where.chat, where.msg) : ".");
       for (const m of zkPickers(await people(), z)) { try { await send(m.tg, t); } catch (e) {} }
     }
+  }
+  // кнопка на уже разобранной карточке: сказать понятно, что с накладной, и убрать карточку из лички
+  async function zkAlready(row, ans) {
+    const L = row.lines;
+    let t;
+    if (/^повтор: заменена/.test(String(L.skip || "")) && L.repNew) {
+      const n = (await db.select("requests", "id=eq." + L.repNew + "&select=lines"))[0];
+      const N = (n && n.lines) || {};
+      t = "Эта накладная пришла ещё раз — в группе расходов уже новая: " + (N.name ? "🏠 " + N.name : "") + (N.by ? " (" + N.by + ")" : "");
+    } else if (/^повтор/.test(String(L.skip || ""))) t = "Это повтор накладной — в группе уже есть такая";
+    else if (L.skip) t = "Отмечено «Не нужно»" + (typeof L.skip === "string" && !/^повтор/.test(L.skip) ? " (" + L.skip + ")" : "");
+    else if (L.fwd) t = "Уже в группе расходов — переслал " + (L.fwd.by || "сотрудник") + (L.name ? " · 🏠 " + L.name : "");
+    else if (L.obj || L.manual) t = "Уже отправлено в группу расходов: 🏠 " + (L.name || "—") + (L.by ? " (" + L.by + ")" : "");
+    else t = "Уже разобрано" + (L.by ? ": " + L.by : "");
+    await ans(cut(t, 190), true);
+    await zkPmDone(L, "✅ " + esc(t));
   }
   // уже отправлена в расходы без объекта (через 2 ч) — объект выбрали позже: исправить подпись того же сообщения, не слать второе
   async function zkPostOrFix(id, L, z) {
@@ -1376,7 +1394,8 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   async function zkResend(cq, ans, me, id) {
     if (!/^[0-9a-f-]{36}$/i.test(id || "")) return ans();
     const row = (await db.select("requests", "id=eq." + id + "&mode=eq." + ZK_INV + "&select=id,lines"))[0];
-    if (!row || !zkWaiting(row.lines) || (row.lines.noobj && !row.lines.auto)) return ans("Уже выбрано", true);
+    if (!row) return ans("Не найдено", true);
+    if (!zkWaiting(row.lines) || (row.lines.noobj && !row.lines.auto)) return zkAlready(row, ans);
     const L = row.lines, { cap, kb } = zkAskView(row.id, L);
     let r = null;
     try { r = await tg("copyMessage", { chat_id: me.tg, from_chat_id: L.chat, message_id: L.msg, caption: cap, parse_mode: "HTML", reply_markup: kb }); } catch (e) { try { r = await send(me.tg, cap, { reply_markup: kb }); } catch (e2) {} }
@@ -1616,7 +1635,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       return ans();
     }
     if (!zkCanPick(me, z) && !L.pm.some((p) => p.tg === String(me.tg))) return ans("Этот раздел вам не открыт", true);
-    if (L.obj || L.retKey || L.skip || (L.noobj && !L.auto) || L.manual) return ans("Уже выбрано" + (L.by ? ": " + L.by : ""), true);
+    if (L.obj || L.retKey || L.skip || (L.noobj && !L.auto) || L.manual) return zkAlready(row, ans);
     if (act === "zm") { // «Qo'lda kiritish»: что человек напишет — то и будет объектом в подписи (без поиска по программе)
       L = { ...L, wait: { tg: String(me.tg), at: now().toISOString() } };
       await db.update("requests", "id=eq." + row.id, { lines: L });
