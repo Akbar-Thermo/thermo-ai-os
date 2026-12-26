@@ -745,7 +745,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const totU = it.reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.cost) || 0), 0) || (L.cur === "uzs" && L.rate >= 1000 ? C.round2(tot / L.rate) : 0);
     // 1-qator — postavshik (qalin, katta harflar), 2-qator — obyekt, keyin № / sana va summa (вернули 24.12.2026 по просьбе руководителя)
     const lines = [zkSupHead(L),
-      L.obj ? "🏠 <b>" + esc(L.name || "—") + "</b>" + (L.batch ? " · " + L.batch + "-я поставка" : "") : L.manual && L.name ? "🏠 <b>" + esc(L.name) + "</b>" : "🏠 Объект: не определён",
+      L.obj ? "🏠 <b>" + esc(L.name || "—") + "</b>" : L.manual && L.name ? "🏠 <b>" + esc(L.name) + "</b>" : "🏠 Объект: не определён",
       ...zkMasterLine(L),
       ...(zkNumDate(L) ? ["🧾 " + zkNumDate(L)] : []),
       tot ? "Сумма: <b>" + (L.cur === "uzs" ? sum(tot) + "</b>" + (totU ? " ≈ " + usd(totU) : "") : usd(tot) + "</b>") + (it.length ? " · " + it.length + " поз." : "") : "Сумма: не прочитана"];
