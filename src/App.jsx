@@ -2165,7 +2165,17 @@ body.fw-busy,body.fw-busy *{cursor:default!important}
 /* нигде нет КАПСА — подписи обычным регистром, как у Apple */
 .te *,.te *::before{text-transform:none!important}
 .ph + .kpis .kpi .l,.ph .xl-group::before,.obj-grp,.wh-det-h,.tg-h,.roles-grp td,.ret-t tr.ret-xh td,.cmdk-grp{letter-spacing:0!important}
-.obj-iq{flex:1 1 200px!important;min-width:140px!important}
+/* поиск в «Материалах объекта»: не нажали — маленькая кнопка с названием, нажали — растёт на всё свободное место */
+.obj-iq{flex:0 1 164px!important;min-width:164px!important;transition:flex-grow .5s var(--spring),flex-basis .5s var(--spring)}
+.obj-iq.open{flex:1 1 260px!important}
+.obj-iq:not(.open) .inp{cursor:pointer;font-weight:600;background:var(--fill)!important;border-color:transparent!important}
+.obj-iq:not(.open) .ic{color:var(--txt)}
+.obj-iq:not(.open) .inp{padding-right:4px!important}
+.obj-iq:not(.open) .inp::-webkit-search-cancel-button{display:none}
+.obj-iq:not(.open) .inp::placeholder{color:var(--txt);opacity:1}
+.obj-list{flex:none}
+@media(max-width:700px){.obj-iq{margin:0!important;order:0!important}.obj-iq.open{flex-basis:100%!important}}
+@media(prefers-reduced-motion:reduce){.obj-iq{transition:none}}
 /* шапка раздела и полоса показателей — на общем сером фоне (без белой полосы во всю ширину), как в Apple */
 .ph + .kpis,.ph + .ph-flt{background:transparent!important;box-shadow:none!important;clip-path:none!important;padding-top:10px!important}
 .ph:has(+ .ph-flt){box-shadow:none!important;clip-path:none!important}
@@ -8976,6 +8986,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
   const ops = finance_ops.filter((o) => o.object_id === obj.id);
   const [opForm, setOpForm] = useState(null);
   const [openBatches, setOpenBatches] = useState({}); // поставки (накладные) по умолчанию свёрнуты
+  const [iqFocus, setIqFocus] = useState(false); // поиск раскрыт, пока в нём курсор или текст; иначе — маленькая кнопка «Поиск товара»
   const [itemQ, setItemQ] = useState(""); // поиск по товарам объекта (по названию; несколько слов — все должны быть)
   const [delBatch, setDelBatch] = useState(null);
   // «📤 Заказ поставщикам» — Thermo Engineering_bot сам разошлёт поставку по группам поставщиков (права проверяет бот)
@@ -9003,6 +9014,21 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
   const [replItem, setReplItem] = useState(null);
   const [replRet, setReplRet] = useState(null); // замена товара в строке возврата
   const [addItems, setAddItems] = useState(false);
+  // «Список вручную»: окно вырастает из самой кнопки (clip-path — буквы не растягиваются)
+  const growFrom = useRef(null);
+  useLayoutEffect(() => {
+    const b = growFrom.current; growFrom.current = null;
+    const m = addItems && b && !reducedMotion() ? document.querySelector(".modal.m-full.bare") : null;
+    if (!m || !m.animate) return;
+    m.style.setProperty("animation", "none", "important"); // своё появление вместо обычного (а место кнопки меряем без сдвига)
+    const r = m.getBoundingClientRect();
+    const px = (v) => Math.max(0, Math.round(v)) + "px";
+    m.animate([
+      { clipPath: `inset(${px(b.top - r.top)} ${px(r.right - b.right)} ${px(r.bottom - b.bottom)} ${px(b.left - r.left)} round 8px)`, opacity: .35 },
+      { opacity: 1, offset: .3 },
+      { clipPath: "inset(0px 0px 0px 0px round 0px)", opacity: 1 },
+    ], { duration: 560, easing: "cubic-bezier(.32,.72,0,1)" });
+  }, [addItems]);
   // сколько строк лежит в черновике «вручную» / «новая поставка» (пересчитывается при закрытии окна)
   const draftCnt = useMemo(() => { const n = (nb) => { const d = loadAddDraft(addDraftKey(obj.id, nb)); return d ? d.rows.length : 0; }; return { m: n(false), nb: n(true) }; }, [obj.id, addItems]);
   const [impItems, setImpItems] = useState(false);
@@ -9706,11 +9732,12 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
           {statusOptions(obj.status).map((s) => { const off = s.id === "paid" && obj.status !== "paid" && !fullyPaid(obj, finance_ops); return <option key={s.id} value={s.id} disabled={off} data-c={s.c}>{s.label}{off ? " — после оплаты 100%" : ""}</option>; })}
         </select>}
         {/* все выгрузки — в одном меню «Документы», всегда в этом порядке */}
-        <DropMenu label="Документы" icon="file" title="Excel клиенту, лист доставки, себестоимость, акт сверки" items={[
+        <DropMenu label="Документы" icon="file" title="Excel клиенту, лист доставки, себестоимость, акт сверки, импорт Excel" items={[
           { label: "Excel клиенту", icon: "download", run: openClient, title: isPerech(obj) ? "Перечисление: в сумах (с НДС, по курсам поставок) или в $ — выбор при скачивании" : "В $" },
           { label: "Лист доставки", icon: "truck", run: exportDelivery },
           { label: "Excel себестоимость", icon: "sheet", run: openCost, sep: true, title: "Внутренний: себестоимость, цена и прибыль по каждой позиции" },
           { label: "Акт сверки по объекту", icon: "sheet", run: exportObjAkt, hidden: !(fin && objSups.length > 0), title: "Акт сверки с поставщиком только по этому объекту: " + objSups.map((x) => x.name).join(", ") },
+          { label: "Импорт Excel", icon: "upload", run: () => setImpItems(true), hidden: costMode, sep: true, title: "Добавить товары в объект из файла Excel" },
         ]} />
       </div>
 
@@ -9734,13 +9761,16 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
       <LegacyBlock obj={obj} fin={fin} />
       <div className="row sect" style={{ marginBottom: 8 }}>
         <h3>Материалы объекта</h3>
-        {!costMode && (obj.items || []).length > 0 && <div className="obj-iq" style={{ marginRight: "auto" }}>
+        {!costMode && (obj.items || []).length > 0 && <div className={"obj-iq" + (iqFocus || itemQ ? " open" : "")}>
           <Ic n="search" />
-          <input className="inp" type="search" value={itemQ} placeholder="Поиск товара в объекте…" title="Найти товар среди материалов объекта по названию (несколько слов — все должны быть в названии). Esc — очистить"
-            onChange={(e) => setItemQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && itemQ) { e.stopPropagation(); setItemQ(""); } }} />
+          <input className="inp" type="search" value={itemQ} placeholder={iqFocus || itemQ ? "Поиск товара в объекте…" : "Поиск товара"} aria-label="Поиск товара в объекте" onFocus={() => setIqFocus(true)} onBlur={() => setIqFocus(false)} title="Найти товар среди материалов объекта по названию (несколько слов — все должны быть в названии). Esc — очистить"
+            onChange={(e) => setItemQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); if (itemQ) setItemQ(""); else e.currentTarget.blur(); } }} />
           {iq.length > 0 && <span className="xs mut" style={{ whiteSpace: "nowrap" }}>найдено: {iqCnt}</span>}
         </div>}
-        {(costMode || !(obj.items || []).length) && <span style={{ marginRight: "auto" }} />}
+        {/* mousedown: курсор остаётся в поиске, чтобы он не сжался и кнопка не уехала из-под пальца */}
+        {!costMode && <button className="btn obj-list" style={{ marginRight: "auto" }} title="Добавить товары списком вручную (Alt+L)" onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => { growFrom.current = e.currentTarget.getBoundingClientRect(); setAddItems(true); }}><Ic n="plusSq" /> Список вручную{draftCnt.m ? " · черновик " + draftCnt.m : ""}</button>}
+        {costMode && <span style={{ marginRight: "auto" }} />}
         {fin && !costMode && ["none", "over", "nosup"].map((t) => { const its = (obj.items || []).filter((i) => (t === "nosup" ? noSup(i) : costIssue(i) === t)); if (!its.length) return null; return (
           <button key={t} className={"btn xs ci-chip " + t} title={(t === "none" ? "Позиции без себестоимости" : t === "over" ? "Позиции, где себестоимость выше цены продажи" : "Позиции без поставщика") + " — нажмите, чтобы показать первую"}
             onClick={() => { const ids = new Set(its.map((i) => i.id)); const nos = {}; batches.forEach((b) => { if (b.items.some((i) => ids.has(i.id))) nos[b.no] = true; }); setOpenBatches((o) => ({ ...o, ...nos }));
@@ -9752,12 +9782,9 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
           {canReturn && retN > 0 && <button className="btn" title="Возврат начат, но не оформлен" onClick={() => setOpForm({ type: "return" })}><Ic n="undo" /> Продолжить возврат ({retN})</button>}
           {isLive(obj) && unshippedCnt > 0 && <button className="btn ship-pend" onClick={() => setShipForm(true)}><Ic n="truck" /> Отгрузить товар ({unshippedCnt})</button>}
           <button className="btn pri" onClick={() => setAddItems("newbatch")}><Ic n="package" /> Новая поставка{draftCnt.nb ? " · черновик " + draftCnt.nb : ""}</button>
-          {/* редкие действия — в меню «⋯», как в приложениях Apple */}
-          <DropMenu title="Ещё: список вручную, импорт Excel, возврат товара" items={[
-            { label: "Список вручную" + (draftCnt.m ? " · черновик " + draftCnt.m : ""), icon: "plusSq", run: () => setAddItems(true) },
-            { label: "Импорт Excel", icon: "sheet", run: () => setImpItems(true) },
+          {/* «⋯» — только «Отменить отгрузку»; нечего отменять — кнопки нет (DropMenu без пунктов не рисуется) */}
+          <DropMenu title="Ещё: отменить отгрузку" items={[
             { label: "Отменить отгрузку", icon: "truck", run: () => setShipForm(true), hidden: !canUnship },
-            { label: "Возврат товара", icon: "undo", run: () => setOpForm({ type: "return" }), hidden: !canReturn, sep: true },
           ]} />
         </>}
       </div>
@@ -9873,12 +9900,12 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
       )}
       <div className="row sect">
         <h3 style={{ marginRight: "auto" }}>Финансовые операции</h3>
-        {(obj.items || []).length > 0 && !costMode && <button className="btn xs cq-start" onClick={() => startCost()} title="Себестоимость всех позиций — в таблице одна за другой: ввели, Enter — следующая (Alt+S)"><Ic n="pencil" /> Себестоимость подряд</button>}
+        {canReturn && !costMode && <button className="btn xs" title="Оформить возврат товара по объекту" onClick={() => setOpForm({ type: "return" })}><Ic n="undo" /> Возврат товара</button>}
         {/* все виды операций — в одном меню «+ Операция» вместо ряда кнопок */}
         <DropMenu label="Операция" icon="plusSq" title="Добавить финансовую операцию по объекту" items={OP_TYPES.filter((t) => (fin ? OBJECT_OP_TYPES : MANAGER_OP_TYPES).includes(t.id) && t.id !== "client_payment" && t.id !== "return").flatMap((t) => [
           { label: t.id === "client_payment" && pObj ? "Банковский платёж" : t.label, run: () => (t.id === "client_payment" && pObj ? setPerechPay(true) : setOpForm({ type: t.id })) },
           ...(t.id === "discount" && (obj.items || []).length > 0 ? [{ label: "Прибыль от себестоимости", title: "Цена продажи = себестоимость ÷ (1 − %)", run: () => setPctForm(true) }] : []),
-        ])} />
+        ]).concat((obj.items || []).length > 0 && !costMode ? [{ label: "Себестоимость подряд", icon: "pencil", sep: true, run: () => startCost(), title: "Себестоимость всех позиций — в таблице одна за другой: ввели, Enter — следующая (Alt+S)" }] : [])} />
       </div>
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         <table className="t">
