@@ -749,8 +749,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       ...zkMasterLine(L),
       ...(zkNumDate(L) ? ["🧾 " + zkNumDate(L)] : []),
       tot ? "Сумма: <b>" + (L.cur === "uzs" ? sum(tot) + "</b>" + (totU ? " ≈ " + usd(totU) : "") : usd(tot) + "</b>") + (it.length ? " · " + it.length + " поз." : "") : "Сумма: не прочитана"];
-    // расхождения — названия товаров целиком, каждое с новой строки (просьба руководителя 24.12.2026)
-    if (L.diff && L.diff.length) L.diff.slice(0, 8).forEach((d) => lines.push("⚠️ " + esc(d)));
+    // расхождения с программой (⚠️ … — нет в накладной) в группу расходов НЕ пишем (решение руководителя 26.12.2026)
     return cut(lines.join("\n"), 1000);
   }
   const tok = (s) => new Set(mkey(s).split(" ").filter((w) => w.length > 1));
