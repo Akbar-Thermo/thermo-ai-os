@@ -9765,7 +9765,8 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         <table className={"t" + (costMode ? " cq-t" : "")} style={{ minWidth: costMode ? 0 : 760 }}>
           {costMode
             ? <thead><tr><th className="cq-hm" style={{ width: 28 }}>№</th><th>Товар</th><th style={{ textAlign: "right", width: 90 }}>Кол-во</th><th style={{ textAlign: "center", width: 140 }}><span className="cq-hm">Себестоимость</span><span className="cq-pm">Себест.</span></th><th className="cq-hm" style={{ textAlign: "right", width: 100 }}>Цена</th><th style={{ textAlign: "right", width: 120 }}>Прибыль</th></tr></thead>
-            : <thead><tr><th style={{ width: 28 }}></th><th>Товар</th><th style={{width:90}}>Кол-во</th><th>Ед.</th><th style={{textAlign:"center",width:120}}>Цена</th><th style={{textAlign:"right"}}>Сумма</th><th></th></tr></thead>}
+            // все поставки и возвраты свёрнуты — строк товаров нет, шапка колонок не нужна (и места не занимает)
+            : (!batchHead || iq.length > 0 || timeline.some((ev) => (ev.kind === "b" ? !closedBatches[ev.b.no] : openBatches["ret:" + ev.day]))) && <thead><tr><th style={{ width: 28 }}></th><th>Товар</th><th style={{width:90}}>Кол-во</th><th>Ед.</th><th style={{textAlign:"center",width:120}}>Цена</th><th style={{textAlign:"right"}}>Сумма</th><th></th></tr></thead>}
           <tbody>
             {/* поставки и возвраты — вперемешку по датам: каждый день возвратов — отдельной группой между поставками */}
             {timeline.map((ev) => ev.kind === "b" ? (() => { const b = ev.b; if (iq.length && !iqItems(b).length) return null; return (
@@ -17962,13 +17963,11 @@ function AppInner() {
   const [secureSeed, setSecureSeed] = useState(false);
   const [loginNote, setLoginNote] = useState("");
   const EMPTY_DATA = { products: [], suppliers: [], objects: [], finance_ops: [], requests: [], masters: [], warehouse: [], wh_moves: [], users: [], audit_log: [] };
-  // перед показом программы: шрифты (иначе текст сначала другим шрифтом и «прыгает») и сведения о бэкапе
-  // (иначе полоса «Бэкап…» появляется через секунду и сдвигает всю страницу вниз) — не дольше ~1,5 с
+  // перед показом программы: шрифты (иначе текст сначала другим шрифтом и «прыгает») — не дольше ~1,5 с
   const beforeShow = async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const fonts = (async () => { try { if (document.fonts && document.fonts.load) await Promise.all(["400 14px Inter", "500 14px Inter", "600 14px Inter", "700 14px Inter"].map((f) => document.fonts.load(f))); } catch (e) {} })();
-    const bak = CURRENT_USER ? lastBackupInfo().then((x) => setAbLast(x)).catch(() => {}) : Promise.resolve();
-    await Promise.race([Promise.all([fonts, bak]), wait(1500)]);
+    await Promise.race([fonts, wait(1500)]);
   };
   // база товаров — следом, в фоне (экран уже открыт)
   const bootRest = () => { lastFull.current = Date.now(); setTimeout(() => { reload(["products"]); }, 0); };
@@ -18385,7 +18384,6 @@ function AppInner() {
   // автобэкап (у руководителя): раз в день, пока система открыта на этом компьютере; напоминание, если бэкапа давно не было
   const [abTick, setAbTick] = useState(0);
   const [abNeed, setAbNeed] = useState(""); // perm — нужен клик «Разрешить», nodir — папка пропала, err — не удалось (повтор позже)
-  const [abLast, setAbLast] = useState(undefined);
   const [abHide, setAbHide] = useState(() => { try { return localStorage.getItem("te_ab_hide") === localIso(new Date()); } catch (e) { return false; } });
   const isBoss = !!currentUser && !!acc.perms.backup; // автобэкап — у тех, кому разрешён бэкап
   const abWho = currentUser ? currentUser.name || currentUser.username : "";
@@ -18401,7 +18399,7 @@ function AppInner() {
       try {
         const r = await runAutoBackup({ who: abWho });
         if (stop) return;
-        if (r.ok) { setAbNeed(""); lastBackupInfo().then(setAbLast); toast("Автобэкап сохранён: " + r.jName + (r.folder ? " → папка «" + r.folder + "»" : "")); }
+        if (r.ok) { setAbNeed(""); toast("Автобэкап сохранён: " + r.jName + (r.folder ? " → папка «" + r.folder + "»" : "")); }
         else setAbNeed(r.why === "perm" || r.why === "nodir" ? r.why : "");
       } catch (e) { errAt = Date.now(); console.warn("autobackup", e); setAbNeed("err"); }
       finally { busy = false; BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); }
@@ -18419,18 +18417,16 @@ function AppInner() {
     window.addEventListener("focus", tick);
     return () => { stop = true; clearTimeout(t0); clearTimeout(tMid); clearInterval(iv); window.removeEventListener("focus", tick); };
   }, [isBoss, abTick]);
-  useEffect(() => { if (isBoss) lastBackupInfo().then(setAbLast); }, [isBoss, abTick]);
   const abAllow = async () => {
     try {
       const r = await runAutoBackup({ ask: true, who: abWho });
-      if (r.ok) { setAbNeed(""); lastBackupInfo().then(setAbLast); toast("Автобэкап сохранён: " + r.jName); }
+      if (r.ok) { setAbNeed(""); toast("Автобэкап сохранён: " + r.jName); }
       else if (r.why === "perm") toast("Без разрешения записать в папку автобэкап не сохранится");
       else if (r.why === "nodir") { setAbNeed("nodir"); setBackupOpen(true); }
     } catch (e) { toast("Автобэкап не удался: " + e.message); }
   };
   const abCur = abCfg();
-  const abDays = abLast ? daysSince(abLast.ts || abLast.created_at) : null;
-  const abShow = isBoss && !abHide && !isPhone() && (abNeed !== "" || (abLast !== undefined && !abCur && (abLast === null || abDays >= 3)));
+  const abShow = isBoss && !abHide && !isPhone() && abNeed !== ""; // напоминание «Бэкап не сохранялся N дн.» убрано (просьба руководителя 26.12.2026); осталась только ошибка уже включённого автобэкапа
   const lastScrollY = useRef(0);
   useEffect(() => {
     const onScroll = () => {
@@ -18744,9 +18740,7 @@ function AppInner() {
         {abShow && <div className="card sect abwarn" role="status">
           <span className="sm"><Ic n="save" /> {abNeed === "perm" ? "Автобэкап ждёт разрешения на запись в папку «" + ((abCur && abCur.folder) || "") + "» — браузер спрашивает один раз после перезапуска."
             : abNeed === "nodir" ? "Автобэкап: папка не найдена — выберите её заново."
-            : abNeed === "err" ? "Автобэкап сегодня пока не сохранился (нет связи?) — система повторит сама."
-            : abLast ? <>Бэкап базы не сохранялся <b>{abDays} дн.</b> Включите автобэкап — система будет сохранять копию каждый день сама.</>
-            : <>Бэкап базы ещё ни разу не сохранялся. Включите автобэкап — система будет сохранять копию каждый день сама.</>}</span>
+            : "Автобэкап сегодня пока не сохранился (нет связи?) — система повторит сама."}</span>
           <span className="row" style={{ marginLeft: "auto", gap: 6 }}>
             {abNeed === "perm" ? <button className="btn xs pri" onClick={abAllow}>Разрешить и сохранить</button>
               : <button className="btn xs pri" onClick={() => setBackupOpen(true)}>{abCur ? "Открыть бэкап" : "Настроить автобэкап"}</button>}
