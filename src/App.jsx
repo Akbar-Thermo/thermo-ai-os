@@ -9864,7 +9864,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
                       ? <span className="it-repl" role="button" tabIndex={0} title="Заменить на другой товар" onClick={() => setReplRet(o)} onKeyDown={(e) => { if (e.key === "Enter") setReplRet(o); }}>{o.product_name || "—"}</span>
                       : o.product_name || "—"}</div>
                       <div className="xs mut">Возврат товара · {dt(o.op_date || o.created_at)} · {o.supplier_id ? "поставщику " + supName(o.supplier_id) : "на Склад Thermo"}{o.reason ? " · " + o.reason : ""}{o.user ? " · " + o.user : ""}{o.edited ? <span style={{ color: "var(--warn)" }}> · изменено</span> : null}</div></td>
-                    <td className="num">{q ? fmt(q) : ""}</td>
+                    <td className="num">{q ? (canReturn && !o.voided ? <span className="it-repl" role="button" tabIndex={0} title="Изменить количество" onClick={() => setEditOp(o)} onKeyDown={(e) => { if (e.key === "Enter") setEditOp(o); }}>{fmt(q)}</span> : fmt(q)) : ""}</td>
                     <td className="sm">{o.unit || ""}</td>
                     <td className="num" style={{ textAlign: "center" }}>{q ? fmt2(amt / q) : ""}</td>
                     <td className="num" style={{ fontWeight: 700, color: "var(--bad)" }}>−{fmt(amt)}</td>
@@ -10001,27 +10001,40 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         onPick={async (t) => { setImpBusy(true); const ok = await addManualItems(impPick, t); setImpBusy(false); setImpPick(null); if (ok) setImpItems(false); }} />}
       {editOp && <EditOpModal op={editOp} suppliers={suppliers} products={products} fin={fin} isReturn={editOp.type === "return"}
         extraRet={editOp.type === "return" && !editOp.voided && !!editOp.item_id && !(obj.items || []).some((i) => i.id === editOp.item_id)}
+        {...(() => {
+          const it = canReturn && editOp.type === "return" && !editOp.voided && Number(editOp.qty) > 0 && (obj.items || []).find((i) => i.id === editOp.item_id);
+          if (!it) return {};
+          const others = ops.filter((o) => o.type === "return" && !o.voided && o.id !== editOp.id && o.item_id === it.id).reduce((a, o) => a + (Number(o.qty) || 0), 0);
+          return { retItem: it, retMax: Math.max(Number(editOp.qty) || 0, round2((Number(it.qty) || 0) - others)), toWh: !supplierReturnIds(finance_ops, data.wh_moves).has(editOp.id) };
+        })()}
         onClose={() => setEditOp(null)} onSave={async (patch0) => {
         const { _whSupplier, ...patch } = patch0;
-        const log = [...(editOp.edit_log || []), { at: new Date().toISOString(), before: { amount: editOp.amount, qty: editOp.qty, supplier_id: editOp.supplier_id, op_date: editOp.op_date, note: editOp.note, reason: editOp.reason } }];
+        const log = [...(editOp.edit_log || []), { at: new Date().toISOString(), before: { amount: editOp.amount, cost_amount: editOp.cost_amount, qty: editOp.qty, supplier_id: editOp.supplier_id, op_date: editOp.op_date, note: editOp.note, reason: editOp.reason } }];
         const r = await db.from("finance_ops").update({ ...patch, edited: true, edit_log: log }).eq("id", editOp.id);
         if (r.error) return;
-        // товар не из объекта, лежит на Складе Thermo: количество на складе — на разницу; приход этого возврата — новое количество;
+        // возврат лежит на Складе Thermo: количество на складе — на разницу; приход этого возврата — новое количество;
         // поставщик строки склада — только если в строке нет другого товара (иначе поменялся бы чужой остаток)
         let whNote = "";
-        if (patch.qty != null && !editOp.supplier_id) {
+        if (patch.qty != null && !supplierReturnIds(finance_ops, data.wh_moves).has(editOp.id)) {
           const dq = round2(patch.qty - (Number(editOp.qty) || 0));
           const w = await whFind(editOp.product_id, editOp.product_name, editOp.size);
+          if (w.error) whNote += " · ⚠ склад не изменён — проверьте Склад";
           if (w.row) {
             const upd = {};
+            if (dq < 0 && (Number(w.row.qty) || 0) + dq < -0.0001) whNote += " · ⚠ на складе было только " + fmt(w.row.qty) + " — остаток стал 0";
             if (dq) upd.qty = Math.max(0, round2((Number(w.row.qty) || 0) + dq));
             const sameOnly = (Number(w.row.qty) || 0) <= (Number(editOp.qty) || 0) + 0.0001;
             if (_whSupplier !== undefined && (_whSupplier || null) !== (w.row.supplier_id || null)) {
               if (sameOnly) upd.supplier_id = _whSupplier || null; else whNote += " · поставщик на складе не изменён: в строке склада есть и другой такой товар";
             }
-            if (Object.keys(upd).length) { const u = await db.from("warehouse").update(upd).eq("id", w.row.id); if (!u.error && dq) whNote += " · на складе " + (dq > 0 ? "+" : "") + fmt(dq); }
+            if (Object.keys(upd).length) { const u = await db.from("warehouse").update(upd).eq("id", w.row.id); if (u.error) whNote += " · ⚠ склад не изменён — проверьте Склад"; else if (dq && !whNote.includes("⚠")) whNote += " · на складе " + (dq > 0 ? "+" : "") + fmt(dq); }
           }
-          if (dq) {
+          if (dq > 0 && !w.row && !w.error) {
+            // строки на складе уже нет (товар разобрали и удалили) — добавку приходуем заново
+            const it = (obj.items || []).find((i) => i.id === editOp.item_id), k = dq / patch.qty;
+            const bad = await warehouseIn([{ ...editOp, qty: dq, amount: patch.amount * k, cost_amount: patch.cost_amount * k, supplier_id: (it && it.supplier_id) || _whSupplier || null, op_date: today(), user: curUserName() }], obj.name, "изменён возврат");
+            whNote += bad ? " · ⚠ на склад не записано — проверьте Склад" : " · на складе +" + fmt(dq);
+          } else if (dq && w.row) {
             const mv = (data.wh_moves || []).find((m) => m.dir === "in" && m.object_id === obj.id && (m.product_id || "") === (editOp.product_id || "") && Math.abs((Number(m.qty) || 0) - (Number(editOp.qty) || 0)) < 0.0001 && String(m.op_date || "").slice(0, 10) === String(editOp.op_date || editOp.created_at || "").slice(0, 10));
             if (mv) await db.from("wh_moves").update({ qty: patch.qty }).eq("id", mv.id);
             else await db.from("wh_moves").insert(cleanUuids({ product_id: editOp.product_id || null, name: editOp.product_name, qty: Math.abs(dq), dir: dq > 0 ? "in" : "out", object_id: obj.id, object_name: obj.name, op_date: today(), user: curUserName(), note: "изменён возврат" }));
@@ -10851,12 +10864,14 @@ function AddItemsModal({ perechCat = false, draftKey = "", fin = true, products,
     </>
   );
 }
-function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null, objects = null, extraRet = false, fin = true }) {
+function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null, objects = null, extraRet = false, retItem = null, retMax = 0, toWh = false, fin = true }) {
   // возврат товара не из объекта (выбран в возврате из базы товаров): можно менять количество, цену продажи и поставщика;
   // склад и долг поставщику пересчитываются при сохранении (ObjectDetail → editOp)
   const q0 = Number(op.qty) || 0;
   const [xq, setXq] = useState(String(q0 || ""));
   const [xp, setXp] = useState(String(q0 ? round2((Number(op.amount) || 0) / q0) : 0));
+  // возврат позиции объекта: меняется количество (не больше выданного), цена — цена позиции; сумма, долг и склад пересчитываются
+  const nq0 = round2(parseNum(xq) || 0), qtyRet = !!retItem, qtyOver = qtyRet && nq0 > retMax + 0.0001;
   const xProd = extraRet && products ? products.find((p) => p.id === op.product_id) : null;
   const xCost = q0 && Number(op.cost_amount) > 0 ? (Number(op.cost_amount) || 0) / q0 : xProd ? Number(xProd.cost) || 0 : 0;
   const toSupRet = extraRet && !!op.supplier_id; // товар ушёл поставщику (уменьшил его долг); иначе — на Склад Thermo
@@ -10875,7 +10890,7 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
   const [toClient, setToClient] = useState(op.size === EXP_CLIENT);
   return (
     <Modal title={"Редактировать: " + opName(op)} onClose={onClose} w={520}>
-      {isReturn && !extraRet && <p className="sm" style={{ color: "var(--warn)", marginBottom: 10 }}>⚠ У возврата можно изменить только дату, причину и комментарий. Количество/сумму меняйте так: удалите возврат и оформите новый — иначе разойдётся склад.</p>}
+      {qtyRet && <p className="sm mut" style={{ marginBottom: 10 }}><b style={{ color: "var(--txt)" }}>{op.product_name}</b> — {toWh ? "лежит на Складе Thermo: количество на складе изменится вместе с возвратом." : "ушёл поставщику: его долг пересчитается."}</p>}
       {extraRet && <p className="sm mut" style={{ marginBottom: 10 }}><b style={{ color: "var(--txt)" }}>{op.product_name}</b> — товар не из объекта. {toSupRet ? "Ушёл поставщику: при смене поставщика уменьшится долг другого поставщика." : "Лежит на Складе Thermo: количество на складе изменится вместе с возвратом."}</p>}
       <div className="grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
         {extraRet && <>
@@ -10883,6 +10898,12 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
           <Fld label="Цена продажи за ед."><input type="number" inputMode="decimal" className="inp" min={0} step="any" value={xp} onFocus={(e) => e.target.select()} onChange={(e) => setXp(e.target.value)} /></Fld>
           <Fld label={toSupRet ? "Поставщик (кому вернули)" : "Поставщик товара на складе"}><select className="inp" value={xs} onChange={(e) => setXs(e.target.value)}>{!toSupRet && <option value="">— не указан —</option>}{activeSuppliers(suppliers, xs).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Fld>
           <div className="xs mut" style={{ alignSelf: "end", paddingBottom: 8 }}>Сумма возврата: <b style={{ color: "var(--txt)" }}>{fmt(round2((parseNum(xq) || 0) * (parseNum(xp) || 0)))}</b>{fin ? " · себестоимость: " + fmt(round2((parseNum(xq) || 0) * xCost)) : ""}</div>
+        </>}
+        {qtyRet && <>
+          <Fld label={"Количество, " + (op.unit || "шт")}><input type="number" inputMode="decimal" className="inp ret-q" autoFocus min={0} max={retMax} step="any" value={xq} onFocus={(e) => e.target.select()} onChange={(e) => setXq(e.target.value)} /></Fld>
+          <div className="xs mut" style={{ alignSelf: "end", paddingBottom: 8 }}>Сумма возврата: <b style={{ color: "var(--txt)" }}>{fmt(round2(nq0 * (Number(retItem.price) || 0)))}</b> · было {fmt(q0)} на {fmt(op.amount)}</div>
+          {qtyOver && <p className="sm" style={{ color: "var(--bad)", gridColumn: "1/-1" }}>По этой позиции можно вернуть не больше {fmt(retMax)} {op.unit || ""}.</p>}
+          {!(nq0 > 0) && <p className="sm" style={{ color: "var(--warn)", gridColumn: "1/-1" }}>Возврата не было совсем — удалите его в списке.</p>}
         </>}
         {bonusItem && products && <div style={{ gridColumn: "1/-1" }}><Fld label="Найти в товарах поставщиков (необязательно)">
           <ProductPicker closeOnPick products={products} suppliers={suppliers || []} placeholder="поиск товара: название, код, поставщик…"
@@ -10910,7 +10931,7 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
       </div>
       {op.edit_log && op.edit_log.length > 0 && (
         <div className="xs mut" style={{ marginTop: 10 }}>
-          История изменений: {op.edit_log.map((l, i) => <div key={i}>· {new Date(l.at).toLocaleString("ru-RU")} — было: {fmt(l.before.amount)} от {dt(l.before.op_date)}</div>)}
+          История изменений: {op.edit_log.map((l, i) => <div key={i}>· {new Date(l.at).toLocaleString("ru-RU")} — было: {l.before.qty ? fmt(l.before.qty) + " на " : ""}{fmt(l.before.amount)} от {dt(l.before.op_date)}</div>)}
         </div>
       )}
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 16 }}>
@@ -10929,8 +10950,9 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
             Object.assign(patch, { qty: nq, amount: round2(nq * np), cost_amount: round2(nq * xCost) });
             if (toSupRet) patch.supplier_id = xs || op.supplier_id; else patch._whSupplier = xs || null;
           }
+          if (qtyRet && Math.abs(nq0 - q0) > 0.00001) Object.assign(patch, { qty: nq0, amount: round2(nq0 * (Number(retItem.price) || 0)), cost_amount: round2(nq0 * (Number(retItem.cost) || 0)) });
           setBusy(true); await onSave(patch); setBusy(false);
-        }} disabled={busy || (extraRet && !(parseNum(xq) > 0)) || (toSupRet && !xs) || (usesPay ? !(payUsd(pay) > 0) : !isReturn && !(parseNum(v.amount) > 0)) || (bonusItem && !v.item_name.trim())}>{busy ? "Сохраняю…" : "Сохранить"}</button>
+        }} disabled={busy || (qtyRet && (!(nq0 > 0) || qtyOver)) || (extraRet && !(parseNum(xq) > 0)) || (toSupRet && !xs) || (usesPay ? !(payUsd(pay) > 0) : !isReturn && !(parseNum(v.amount) > 0)) || (bonusItem && !v.item_name.trim())}>{busy ? "Сохраняю…" : "Сохранить"}</button>
       </div>
     </Modal>
   );
