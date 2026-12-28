@@ -523,8 +523,6 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const sr = await setRate();
     if (sr && sr.lines && Number(sr.lines.rate) >= 1000) return Number(sr.lines.rate);
     let rows = [];
-    try { rows = await db.select("finance_ops", "select=pay_rate,reason,created_at&pay_rate=gte.1000&order=created_at.desc&limit=1"); } catch (e) { rows = []; }
-    if (rows[0] && Number(rows[0].pay_rate) >= 1000) return Number(rows[0].pay_rate);
     try { rows = await db.select("finance_ops", "select=reason,created_at&reason=ilike.*" + encodeURIComponent("курс") + "*&order=created_at.desc&limit=20"); } catch (e) { rows = []; }
     for (const r of rows) { const m = /курс\s*([\d\s  .,]+)/.exec(r.reason || ""); if (m) { const v = toNum(m[1].trim()); if (v >= 1000) return v; } }
     return 0;
@@ -2240,7 +2238,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const meC = await whoAmI(cq.from && cq.from.id);
     const actor = meC ? meC.name : author;
     const note = slashText(orig.text).replace(/\s+/g, " ").trim().slice(0, 200) + " (Telegram: " + author + ")";
-    const row = { type, object_id: null, category: pl.cat, ...(type === "company_expense" ? { size: pl.cat } : {}), ...C.payPatch(pl.pay, type, false), op_date: tgDate(orig.date), note, user: actor, user_name: actor };
+    const row = { type, object_id: null, category: pl.cat, size: pl.cat, ...C.payPatch(pl.pay, type, false), op_date: tgDate(orig.date), note, user: actor, user_name: actor };
     let op;
     try { op = (await db.insert("finance_ops", row))[0]; }
     catch (e) { await ans("Ошибка: не записано в программу", true); await send(chat.id, "⚠️ Не записано в программу: " + esc(e.message).slice(0, 300), { reply_to_message_id: orig.message_id }); return; }
@@ -3357,7 +3355,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
         : (await db.select("warehouse", "name=eq." + encodeURIComponent(i.name) + "&select=id,qty,product_id,size")).filter((w) => !w.product_id && !String(w.size || ""));
       if (ex[0]) await db.update("warehouse", "id=eq." + ex[0].id, { qty: C.round2((Number(ex[0].qty) || 0) + q), cost: c, price: Number(i.price) || 0, ...(i.supplier_id ? { supplier_id: i.supplier_id } : {}) });
       else await db.insert("warehouse", { product_id: i.product_id || null, name: i.name, qty: q, cost: c, price: Number(i.price) || 0, unit: i.unit || "шт", size: "", supplier_id: i.supplier_id || null });
-      await db.insert("wh_moves", { product_id: i.product_id || null, name: i.name, qty: q, dir: "in", object_id: null, object_name: null, op_date: day, user: me.name, note: "приход (Telegram, накладная" + (d.number ? " №" + d.number : "") + ")" });
+      await db.insert("wh_moves", { product_id: i.product_id || null, name: i.name, qty: q, dir: "in", object_id: null, object_name: null, op_date: day, user_name: me.name, note: "приход (Telegram, накладная" + (d.number ? " №" + d.number : "") + ")" });
       if (d.debt && i.supplier_id) await db.insert("finance_ops", { type: "wh_purchase", object_id: null, supplier_id: i.supplier_id, product_id: i.product_id || null, product_name: i.name, unit: i.unit || "шт", qty: q, cost_amount: C.round2(q * c), amount: C.round2(q * c), op_date: day, note: "Telegram: накладная" + (d.number ? " №" + d.number : ""), user: me.name });
       n++; cost += q * c;
     }
@@ -3498,7 +3496,11 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   }
   // курс на дату: последняя операция программы с курсом не позже этого дня
   async function rateAt(day) {
-    try { const r = (await db.select("finance_ops", "select=pay_rate,op_date&pay_rate=gte.1000&op_date=lte." + day + "&order=op_date.desc&limit=1"))[0]; if (r && Number(r.pay_rate) >= 1000) return Number(r.pay_rate); } catch (e) {}
+    // курс записан текстом: «… сум × курс 12 000» (отдельной колонки в базе нет)
+    try {
+      const rows = await db.select("finance_ops", "select=reason,op_date&reason=ilike.*" + encodeURIComponent("курс") + "*&op_date=lte." + day + "&order=op_date.desc,created_at.desc&limit=20");
+      for (const r of rows) { const m = /курс\s*([\d\s\u00a0\u202f.,]+)/.exec(r.reason || ""); const v = m ? toNum(m[1].trim()) : 0; if (v >= 1000) return v; }
+    } catch (e) {}
     return lastRate();
   }
   const BULK_MAX = 400;
@@ -3579,7 +3581,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       if (!(pl.usdAmt > 0)) { skip++; continue; }
       const type = x.dir === "i" ? "company_income" : "company_expense";
       const note = slashText(x.text).replace(/\s+/g, " ").trim().slice(0, 200) + " (Telegram: " + (x.from || "—") + ", " + dt(x.date) + ")";
-      const op = (await db.insert("finance_ops", { type, object_id: null, category: pl.cat, ...(type === "company_expense" ? { size: pl.cat } : {}), ...C.payPatch(pl.pay, type, false), op_date: x.date, note, user: me.name, user_name: me.name }))[0];
+      const op = (await db.insert("finance_ops", { type, object_id: null, category: pl.cat, size: pl.cat, ...C.payPatch(pl.pay, type, false), op_date: x.date, note, user: me.name, user_name: me.name }))[0];
       const ts = now().toISOString();
       try { await db.insert("audit_log", [{ action: x.dir === "i" ? "Telegram: приход" : "Telegram: расход", entity: "company:" + pl.cat, detail: (x.cur === "uzs" ? C.fmtDot(x.v) + " сум (" + C.fmt2(pl.usdAmt) + " $)" : C.fmt2(x.v) + " $") + " · " + note + " · сверка, внёс " + me.name, user_name: me.name, role: "telegram", ts }, { action: LOG_MODE, entity: key, detail: (op && op.id) || "", user_name: me.name, role: "telegram", ts }]); } catch (e) {}
       try { await db.del("requests", "mode=eq." + QUEUE_MODE + "&lines->>chat=eq." + encodeURIComponent(x.chat) + "&lines->>msg=eq." + x.msg); } catch (e) {}

@@ -57,6 +57,9 @@ if (typeof window !== "undefined" && window.fetch && !window.__teFetchPatched) {
   const f0 = window.fetch.bind(window);
   window.fetch = (...a) => { if (BUSY_SILENT) return f0(...a); busyInc(); return f0(...a).finally(busyDec); };
 }
+// «кто» в движениях склада: в базе колонка называется user_name, а программа пишет user — раньше имя терялось, «Кто» в истории был пустой
+const dbRow = (t, r) => { if (t !== "wh_moves" || !r || !("user" in r)) return { ...r }; const { user, ...o } = r; return { ...o, user_name: o.user_name || user }; };
+const normWhMove = (m) => (m && !m.user && m.user_name ? { ...m, user: m.user_name } : m);
 function dbWrap(real) {
   return {
     from(t) {
@@ -100,7 +103,7 @@ function dbWrap(real) {
           return (...args) => {
             // копия данных записи: при повторе без колонки не портим объект вызывающего кода
             if ((prop === "insert" || prop === "update") && args[0] && typeof args[0] === "object")
-              args = [Array.isArray(args[0]) ? args[0].map((r) => ({ ...r })) : { ...args[0] }, ...args.slice(1)];
+              args = [Array.isArray(args[0]) ? args[0].map((r) => dbRow(t, r)) : dbRow(t, args[0]), ...args.slice(1)];
             calls.push([prop, args]); return q;
           };
         },
@@ -316,6 +319,7 @@ const SAL_NOTE_RE = /^\[([^·\]]+?)\s*·\s*([^\]]+)\]\s*/;
 const EXP_CAT_RENAME = { "Обед / питание": "Обед" };
 function normFinOp(o) {
   if (o && o.type === "company_expense" && EXP_CAT_RENAME[o.category]) return { ...o, category: EXP_CAT_RENAME[o.category] };
+  if (o && o.type === "company_income" && !o.category && o.size) return { ...o, category: o.size }; // статья прихода — тоже в size
   if (!o || o.type !== "company_expense" || o.category) return o;
   let cat = "";
   if (o.size && (EXPENSE_CATEGORIES.includes(o.size) || EXP_CAT_RENAME[o.size])) cat = EXP_CAT_RENAME[o.size] || o.size;
@@ -14282,7 +14286,7 @@ function CompanyIncomeForm({ onClose, onSave, day = today() }) {
         <button className="btn" onClick={onClose}>Отмена</button>
         <button className="btn pri" disabled={busy || !(payUsd(pay) > 0)} onClick={async () => {
           setBusy(true);
-          await onSave({ type: "company_income", object_id: null, category: v.category, ...payPatch(pay, "company_income"), op_date: v.op_date || today(), note: v.note, user: curUserName() });
+          await onSave({ type: "company_income", object_id: null, category: v.category, size: v.category, ...payPatch(pay, "company_income"), op_date: v.op_date || today(), note: v.note, user: curUserName() });
           setBusy(false);
         }}>Сохранить</button>
       </div>
@@ -18001,7 +18005,7 @@ function AppInner() {
     res.forEach(({ t, rows, err }) => {
       if (err) { failed.push(t + " (" + String(err.message || err).replace(/^\w+: /, "") + ")"); return; }
       if ((appliedSeq.current[t] || 0) > seq) return;
-      appliedSeq.current[t] = seq; upd[t] = t === "finance_ops" ? rows.map(normFinOp) : rows;
+      appliedSeq.current[t] = seq; upd[t] = t === "finance_ops" ? rows.map(normFinOp) : t === "wh_moves" ? rows.map(normWhMove) : rows;
       const v = verOf(t);
       if (v) TABLE_VER[t] = { u: uid, v, at: Date.now() }; else delete TABLE_VER[t];
     });

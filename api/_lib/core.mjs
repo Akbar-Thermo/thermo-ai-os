@@ -7486,6 +7486,11 @@ if (typeof window !== "undefined" && window.fetch && !window.__teFetchPatched) {
     return f0(...a).finally(busyDec);
   };
 }
+var dbRow = (t, r) => {
+  if (t !== "wh_moves" || !r || !("user" in r)) return { ...r };
+  const { user, ...o } = r;
+  return { ...o, user_name: o.user_name || user };
+};
 function dbWrap(real) {
   return {
     from(t) {
@@ -7540,7 +7545,7 @@ function dbWrap(real) {
           if (typeof prop === "symbol") return void 0;
           return (...args) => {
             if ((prop === "insert" || prop === "update") && args[0] && typeof args[0] === "object")
-              args = [Array.isArray(args[0]) ? args[0].map((r) => ({ ...r })) : { ...args[0] }, ...args.slice(1)];
+              args = [Array.isArray(args[0]) ? args[0].map((r) => dbRow(t, r)) : dbRow(t, args[0]), ...args.slice(1)];
             calls.push([prop, args]);
             return q;
           };
@@ -7655,6 +7660,7 @@ var SAL_NOTE_RE = /^\[([^·\]]+?)\s*·\s*([^\]]+)\]\s*/;
 var EXP_CAT_RENAME = { "\u041E\u0431\u0435\u0434 / \u043F\u0438\u0442\u0430\u043D\u0438\u0435": "\u041E\u0431\u0435\u0434" };
 function normFinOp(o) {
   if (o && o.type === "company_expense" && EXP_CAT_RENAME[o.category]) return { ...o, category: EXP_CAT_RENAME[o.category] };
+  if (o && o.type === "company_income" && !o.category && o.size) return { ...o, category: o.size };
   if (!o || o.type !== "company_expense" || o.category) return o;
   let cat = "";
   if (o.size && (EXPENSE_CATEGORIES.includes(o.size) || EXP_CAT_RENAME[o.size])) cat = EXP_CAT_RENAME[o.size] || o.size;
@@ -7789,6 +7795,27 @@ function calcObject(obj, ops) {
   };
 }
 var _retCache = { ops: null, wh: null, ids: null };
+function mergeReturns(ops, items, strict = false) {
+  const by = new Map((items || []).map((i) => [i.id, i])), at = /* @__PURE__ */ new Map();
+  (ops || []).forEach((o) => {
+    const it = by.get(o.item_id), q = Number(o.qty) || 0;
+    const price = it ? Number(it.price) || 0 : q ? (Number(o.amount) || 0) / q : 0;
+    let key = [normPName(o.product_name), o.unit || "", round2(price)].join("|");
+    if (!q || strict && !it) key = "id:" + o.id;
+    else if (strict) key += "|" + [o.supplier_id || "", o.reason || "", o.note || "", o.user || "", o.voided ? 1 : 0].join("|");
+    const g = at.get(key);
+    if (!g) {
+      at.set(key, { ...o, _ops: [o] });
+      return;
+    }
+    g._ops.push(o);
+    g.edited = g.edited || o.edited;
+    ["qty", "amount", "cost_amount"].forEach((k) => {
+      g[k] = round2((Number(g[k]) || 0) + (Number(o[k]) || 0));
+    });
+  });
+  return [...at.values()];
+}
 function supplierReturnIds(ops, whMoves) {
   if (_retCache.ops === ops && _retCache.wh === whMoves && _retCache.ids) return _retCache.ids;
   const key = (o) => o.object_id + "|" + (o.product_id || "") + "|" + Number(o.qty || 0) + "|" + String(o.op_date || o.created_at || "").slice(0, 10);
@@ -8060,7 +8087,7 @@ function clientSheetRows(obj, ops, products, f, cur = null, rate = 0) {
       rows.push({ k: "section", v: ["\u0412\u041E\u0417\u0412\u0420\u0410\u0422\u042B"], red: true });
       rows.push({ k: "head", v: HEAD });
       let sub = 0;
-      e.ops.forEach((o, k) => {
+      mergeReturns(e.ops, obj.items).forEach((o, k) => {
         const amt = mS(o.amount || 0), q = Number(o.qty) || 0;
         sub += amt;
         rows.push({ k: "row", v: [k + 1, o.product_name || "", q || "", o.unit || "", q ? uz ? Math.round(amt / q) : round2(amt / q) : "", amt], red: true });
