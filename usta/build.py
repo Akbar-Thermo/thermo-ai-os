@@ -14,7 +14,7 @@ html = f'''<!DOCTYPE html>
 <html lang="uz"><head><meta charset="utf-8"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap" media="(min-width: 900px)">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f5f5f5"><meta name="robots" content="noindex, nofollow">
-<link rel="icon" href="/favicon.png?v=2"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
+<link rel="icon" href="/favicon.png?v=3"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3">
 <title>Material ro'yxati — Thermo</title><style>{r("style.css")}</style></head>
 <body><div id="app"></div>
 <script async crossorigin="anonymous" src="https://browser.sentry-cdn.com/11.27.0/bundle.min.js" onload="try{{Sentry.init({{dsn:'https://e86c797af974cdfa3f47a1bdd73a3cc4@o4512599039213568.ingest.us.sentry.io/4512599049109504',environment:'production',sendDefaultPii:false,initialScope:{{tags:{{page:'usta'}}}}}})}}catch(e){{}}"></script>

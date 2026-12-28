@@ -15224,7 +15224,7 @@ function useChatNotify(team, me, onOpen) {
     if (!hidden || typeof Notification === "undefined" || Notification.permission !== "granted") return;
     const m = show[show.length - 1], L = m.lines || {}, k = chatKey(L, me.id);
     try {
-      const n = new Notification((L.author || "Сообщение") + (k === "all" ? " · Общий чат" : ""), { body: chatPreview(L).slice(0, 160), tag: "te-chat-" + k, icon: "/icon-192.png?v=2", silent: true });
+      const n = new Notification((L.author || "Сообщение") + (k === "all" ? " · Общий чат" : ""), { body: chatPreview(L).slice(0, 160), tag: "te-chat-" + k, icon: "/icon-192.png?v=3", silent: true });
       n.onclick = () => { try { window.focus(); } catch (e) {} n.close(); openRef.current && openRef.current(k); };
     } catch (e) {}
   }, [team.msgs, team.ready]);
@@ -17682,7 +17682,7 @@ function IosInstallHint() {
   const close = () => { try { localStorage.setItem(IOS_HINT_KEY, "1"); } catch (e) {} setMode(null); };
   return (
     <div className="ioshint" role="note">
-      <img src="/apple-touch-icon.png?v=2" alt="" width="42" height="42" />
+      <img src="/apple-touch-icon.png?v=3" alt="" width="42" height="42" />
       <div className="ioshint-t">
         <b>Установите Thermo на iPhone</b> — значок TE на экране, вход в одно касание, без ссылки.
         {mode === "safari" && <div><b>«•••»</b> справа от адреса (на старых iOS — сразу <ShareIco />) → <ShareIco /> «Поделиться» → пролистайте список вниз (или «Ещё») → <b>«На экран „Домой“»</b> (англ. «Add to Home Screen») → «Добавить».</div>}
