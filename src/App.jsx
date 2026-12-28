@@ -647,6 +647,7 @@ table.t tr:hover td{background:var(--hover)}
 .ret-ph{display:none}.ret-more{display:block;margin:8px auto}
 /* возврат: название целиком (переносится), под ним — поставки мелким шрифтом; один товар с разными ценами — общая рамка */
 .ret-t td.ret-name{white-space:normal;overflow-wrap:anywhere;min-width:220px}
+.ret-over{color:var(--warn);font-weight:600;margin-top:3px}
 .ret-src{font-size:var(--fs-xs);color:var(--mut);font-weight:400;line-height:1.35;margin-top:3px}
 .ret-fam-tag{font-size:var(--fs-xs);color:var(--mut);font-weight:600;margin-bottom:3px}
 table.t.ret-t tr.ret-fam:not(.on)>td{background:var(--panel2)}
@@ -2577,6 +2578,7 @@ tr.akt-grp:hover{background:var(--hover)!important}
   table.it-t td .batch-date.inp{width:138px!important}
   table.it-t tr:has(>td[colspan]){display:block;padding:0}
   table.it-t td[colspan]{padding:10px 12px!important}
+  .m-ret .ret-foot .row .btn{flex:1 1 auto!important;width:auto!important;padding-left:8px!important;padding-right:8px!important;font-size:15px!important}
   .fo-h>h3{flex:1 1 100%}.te .row.sect>.btn,.te .row.sect>.dm>.btn{padding-left:10px;padding-right:10px}
   .body table.t:not(.ph-l,.vt,.wh-it) :is(td,th):not([colspan]){padding-left:6px;padding-right:6px}
   /* таблица → строки списка: имя и главное число, под ними остальное с подписями */
@@ -4631,6 +4633,13 @@ function askChoice(o) {
 function askConfirm(o) {
   return new Promise((res) => { if (!_confirmSet) return res(window.confirm(o.title + "\n\n" + (o.text || ""))); _confirmSet({ ...o, res }); });
 }
+/* Возврат больше выданного: принимаем только после подтверждения. list: [{ name, unit, qty, avail }] */
+const askOverReturn = (list) => askConfirm({
+  title: "Возврат больше выданного",
+  text: "Клиент возвращает больше, чем ему выдано (за вычетом прежних возвратов). Долг клиента уменьшится на всю сумму. Принять?",
+  items: list.map((x) => [x.name, fmt(x.qty) + " " + (x.unit || "шт") + " · можно " + fmt(Math.max(0, x.avail))]),
+  ok: "Да, принять", cancel: "Нет, исправить",
+});
 /* Единый вид выпадающих списков: вместо системного списка браузера у всех <select class="inp"> открывается
    наш список (как у подсказок клиента/мастера). Сам <select> остаётся настоящим — значение меняется через него
    и событие change, поэтому все обработчики onChange работают как раньше. На телефоне — системный список. */
@@ -9670,7 +9679,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
       if (!it || seen.has(it.id)) return { o, it, q, free: 0 };
       seen.add(it.id);
       const back = ops.filter((x) => x.type === "return" && !x.voided && x.item_id === it.id).reduce((a, x) => a + (Number(x.qty) || 0), 0);
-      return { o, it, q, free: Math.max(0, round2((Number(it.qty) || 0) - back)) };
+      return { o, it, q, free: Math.max(0, round2((Number(it.qty) || 0) - back)), over: Math.max(0, round2(back - (Number(it.qty) || 0))) }; // over — уже возвращено больше выданного
     });
   };
   const saveOneOp = async (op, patch0, usedMv) => {
@@ -9729,6 +9738,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         let d = round2(qty - parts.reduce((a, x) => a + x.q, 0));
         for (let i = parts.length - 1; i >= 0 && d < 0; i--) { const t = Math.min(parts[i].nq, -d); parts[i].nq = round2(parts[i].nq - t); d = round2(d + t); }
         for (const x of parts) { if (d <= 0) break; const t = Math.min(x.free, d); x.nq = round2(x.nq + t); d = round2(d - t); }
+        if (d > 0) parts[0].nq = round2(parts[0].nq + d); // больше выданного — подтверждено в окне
       }
       const same = (o) => (common.op_date || "") === String(o.op_date || o.created_at || "").slice(0, 10) && (common.note || "") === (o.note || "") && (common.reason || "") === (o.reason || "");
       for (const x of parts) {
@@ -10256,10 +10266,10 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         {...(() => {
           const it = canReturn && editOp.type === "return" && !editOp.voided && Number(editOp.qty) > 0 && (obj.items || []).find((i) => i.id === editOp.item_id);
           if (!it) return {};
-          return { retItem: it, retMax: round2(retFree(editOp._ops || [editOp]).reduce((a, x) => a + x.q + x.free, 0)), toWh: !supplierReturnIds(finance_ops, data.wh_moves).has(editOp.id) };
+          return { retItem: it, retMax: Math.max(0, round2(retFree(editOp._ops || [editOp]).reduce((a, x) => a + x.q + x.free - (x.over || 0), 0))), toWh: !supplierReturnIds(finance_ops, data.wh_moves).has(editOp.id) };
         })()}
         onClose={() => setEditOp(null)} onSave={(patch0) => saveEditOp(editOp, patch0)} />}
-      {opForm && opForm.type === "return" && <ReturnForm obj={obj} ops={ops} products={products} suppliers={suppliers} fin={fin} onClose={() => setOpForm(null)} onSave={async (list) => {
+      {opForm && opForm.type === "return" && <ReturnForm obj={obj} ops={ops} products={products} suppliers={suppliers} fin={fin} onClose={() => setOpForm(null)} onSave={async (list, over) => {
         const rows = list.map(({ _toWh, _supplier, ...op }) => cleanUuids(op));
         const r = await db.from("finance_ops").insert(rows);
         if (r.error) return; // ошибка уже показана на экране, окно остаётся открытым
@@ -10267,7 +10277,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         const toWh = list.filter((x) => x._toWh).map(({ _toWh, _supplier, ...op }) => ({ ...op, supplier_id: _supplier }));
         const toSup = list.length - toWh.length;
         const whFail = toWh.length ? await warehouseIn(toWh, obj.name) : 0;
-        await logAction("Возврат товара", "object:" + obj.name, "позиций: " + list.length + (toWh.length ? ", на склад: " + toWh.length : "") + (toSup ? ", поставщику: " + toSup : "") + ", сумма: " + fmt(list.reduce((a,x)=>a+(x.amount||0),0)) + (whFail ? ", НЕ оприходовано на склад: " + whFail : ""));
+        await logAction("Возврат товара", "object:" + obj.name, "позиций: " + list.length + (toWh.length ? ", на склад: " + toWh.length : "") + (toSup ? ", поставщику: " + toSup : "") + ", сумма: " + fmt(list.reduce((a,x)=>a+(x.amount||0),0)) + (over ? ", больше выданного (подтверждено): " + over : "") + (whFail ? ", НЕ оприходовано на склад: " + whFail : ""));
         await perechAfter("возврат товара");
         setOpForm(null); await reload();
         toast("Возврат оформлен: " + list.length + " поз." + (toWh.length ? " → Склад Thermo: " + (toWh.length - whFail) : "") + (toSup ? " → поставщику: " + toSup + " (долг уменьшен)" : "") + (whFail ? " · ⚠ на склад не записано: " + whFail + " — проверьте Склад" : ""));
@@ -10682,9 +10692,10 @@ function RetReplaceModal({ op, obj, ops, products, suppliers, fin, toSup, onClos
   const np = link ? Number(link.price) || 0 : Math.max(0, parseNum(price));
   const cost = link ? Number(link.cost) || 0 : Number(p && p.cost) || 0;
   const over = link && nq > linkAvail + 0.0001;
-  const ready = !!p && nq > 0 && !over && (!toSup || !!sup);
+  const ready = !!p && nq > 0 && (!toSup || !!sup);
   const save = async () => {
     if (!ready || busy) return;
+    if (over && !(await askOverReturn([{ name: p.name, unit: link.unit, qty: nq, avail: linkAvail }]))) return;
     setBusy(true);
     await onSave({ product_id: p.id, name: p.name, unit: p.unit || op.unit || "шт", size: p.size || null, qty: nq, price: np, cost,
       item_id: link ? link.id : null, supplier_id: toSup ? sup : (p.supplier_id || null) });
@@ -10710,7 +10721,7 @@ function RetReplaceModal({ op, obj, ops, products, suppliers, fin, toSup, onClos
           {" "}Сумма возврата: <b style={{ color: "var(--txt)" }}>{fmt(round2(nq * np))}</b> (было {fmt(op.amount)}){fin ? " · себестоимость: " + fmt(round2(nq * cost)) : ""}
           {!toSup ? " · На Складе Thermo: старый товар спишется, новый приходуется." : ""}
         </p>
-        {over && <p className="sm" style={{ color: "var(--bad)", marginTop: 6 }}>Больше, чем выдано по этой позиции: можно вернуть не больше {fmt(Math.max(0, linkAvail))} {link.unit || ""}.</p>}
+        {over && <p className="sm" style={{ color: "var(--warn)", marginTop: 6 }}>⚠ Больше, чем можно вернуть по этой позиции ({fmt(Math.max(0, linkAvail))} {link.unit || "шт"}) — при сохранении нужно подтвердить.</p>}
       </div>}
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 16 }}>
         <button className="btn" onClick={onClose}>Отмена</button>
@@ -11112,9 +11123,9 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
           <div className="xs mut" style={{ alignSelf: "end", paddingBottom: 8 }}>Сумма возврата: <b style={{ color: "var(--txt)" }}>{fmt(round2((parseNum(xq) || 0) * (parseNum(xp) || 0)))}</b>{fin ? " · себестоимость: " + fmt(round2((parseNum(xq) || 0) * xCost)) : ""}</div>
         </>}
         {qtyRet && <>
-          <Fld label={"Количество, " + (op.unit || "шт")}><input type="number" inputMode="decimal" className="inp ret-q" autoFocus min={0} max={retMax} step="any" value={xq} onFocus={(e) => e.target.select()} onChange={(e) => setXq(e.target.value)} /></Fld>
+          <Fld label={"Количество, " + (op.unit || "шт")}><input type="number" inputMode="decimal" className="inp ret-q" autoFocus min={0} step="any" value={xq} onFocus={(e) => e.target.select()} onChange={(e) => setXq(e.target.value)} /></Fld>
           <div className="xs mut" style={{ alignSelf: "end", paddingBottom: 8 }}>Сумма возврата: <b style={{ color: "var(--txt)" }}>{fmt(round2(nq0 * (Number(retItem.price) || 0)))}</b> · было {fmt(q0)} на {fmt(op.amount)}</div>
-          {qtyOver && <p className="sm" style={{ color: "var(--bad)", gridColumn: "1/-1" }}>Здесь можно вернуть не больше {fmt(retMax)} {op.unit || ""}. Если клиент вернул ещё — оформите второй возврат.</p>}
+          {qtyOver && <p className="sm" style={{ color: "var(--warn)", gridColumn: "1/-1" }}>⚠ Больше, чем можно вернуть ({fmt(retMax)} {op.unit || "шт"}), на {fmt(round2(nq0 - retMax))} — при сохранении нужно подтвердить.</p>}
           {!(nq0 > 0) && <p className="sm" style={{ color: "var(--warn)", gridColumn: "1/-1" }}>Возврата не было совсем — удалите его в списке.</p>}
         </>}
         {bonusItem && products && <div style={{ gridColumn: "1/-1" }}><Fld label="Найти в товарах поставщиков (необязательно)">
@@ -11149,6 +11160,7 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
       <div className="row" style={{ justifyContent: "flex-end", marginTop: 16 }}>
         <button className="btn" onClick={onClose}>Отмена</button>
         <button className="btn pri" onClick={async () => {
+          if (qtyOver && nq0 > q0 + 0.0001 && !(await askOverReturn([{ name: op.product_name, unit: op.unit, qty: nq0, avail: retMax }]))) return;
           const patch = { op_date: v.op_date, note: v.note, reason: v.reason, user: v.user };
           if (!isReturn) patch.amount = parseNum(v.amount);
           if (op.type === "supplier_payment") patch.supplier_id = v.supplier_id || null;
@@ -11164,7 +11176,7 @@ function EditOpModal({ op, suppliers, isReturn, onClose, onSave, products = null
           }
           if (qtyRet && Math.abs(nq0 - q0) > 0.00001) Object.assign(patch, { qty: nq0, amount: round2(nq0 * (Number(retItem.price) || 0)), cost_amount: round2(nq0 * (Number(retItem.cost) || 0)) });
           setBusy(true); await onSave(patch); setBusy(false);
-        }} disabled={busy || (qtyRet && (!(nq0 > 0) || qtyOver)) || (extraRet && !(parseNum(xq) > 0)) || (toSupRet && !xs) || (usesPay ? !(payUsd(pay) > 0) : !isReturn && !(parseNum(v.amount) > 0)) || (bonusItem && !v.item_name.trim())}>{busy ? "Сохраняю…" : "Сохранить"}</button>
+        }} disabled={busy || (qtyRet && !(nq0 > 0)) || (extraRet && !(parseNum(xq) > 0)) || (toSupRet && !xs) || (usesPay ? !(payUsd(pay) > 0) : !isReturn && !(parseNum(v.amount) > 0)) || (bonusItem && !v.item_name.trim())}>{busy ? "Сохраняю…" : "Сохранить"}</button>
       </div>
     </Modal>
   );
@@ -11231,7 +11243,7 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
       const avail = round2(g.parts.reduce((a, pt) => a + pt.avail, 0));
       const notShipped = g.parts.every((pt) => !pt.given);
       const partShipped = !notShipped && g.parts.some((pt) => !pt.given);
-      const dv = draft ? Math.min(avail, round2(parseNum(String(draft.ret[g.key] || "").replace(",", ".")) || 0)) : 0;
+      const dv = draft && !notShipped ? round2(parseNum(String(draft.ret[g.key] || "").replace(",", ".")) || 0) : 0;
       return { key: g.key, fam: g.fam, item: { ...g.item, qty }, parts: g.parts, done, avail, ret: dv > 0 ? dv : 0, txt: dv > 0 ? String(dv) : "", notShipped, partShipped };
     });
   });
@@ -11277,16 +11289,16 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
     if (Object.keys(ret).length || ex.length) retDraftPut(obj.id, { ret, extras: ex, reason, opDate, dest, at: Date.now(), open: true }); else dropDraft();
   }, [rows, extras, waitEx, reason, opDate, dest]);
   const clearAll = () => { setRows((rs) => rs.map((r) => ({ ...r, ret: 0, txt: "" }))); setExtras([]); setWaitEx([]); setReason(""); setOpDate(today()); setDest("wh"); setShowRestored(false); dropDraft(); };
-  // поле «Вернуть» пустое (не «0»): удобно вводить с телефона; больше доступного — не даёт
+  // поле «Вернуть» пустое (не «0»): удобно вводить с телефона; больше доступного — можно,
+  // но строка предупреждает, а «Оформить» спрашивает подтверждение (просьба руководителя 28.12.2026)
   const setRet = (idx, val) => setRows((rs) => rs.map((r, j) => {
     if (j !== idx) return r;
     const t = String(val ?? "").replace(",", ".");
     const n = parseNum(t);
     if (t.trim() === "" || !(n > 0)) return { ...r, ret: 0, txt: t.trim() === "" ? "" : t };
-    if (n > r.avail) return { ...r, ret: r.avail, txt: String(r.avail) };
     return { ...r, ret: round2(n), txt: t };
   }));
-  const step = (idx, d) => { const r = rows[idx]; setRet(idx, String(Math.max(0, Math.min(r.avail, round2((r.ret || 0) + d))))); };
+  const step = (idx, d) => { const r = rows[idx]; setRet(idx, String(Math.max(0, round2((r.ret || 0) + d)))); };
   // поиск по названию; отгруженное (можно вернуть) — сверху, неотгруженное — свёрнуто
   const [q, setQ0] = useState("");
   // фильтр «поставщики → бренды» — тот же, что в поиске товаров; действует и на позиции объекта, и на базу
@@ -11335,15 +11347,23 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
   const dbIds = new Set(dbHits.map((p) => p.id));
   const xRows = [...extras.filter((e) => (e.qty > 0 || (picked && picked.has(e.p.id))) && !dbIds.has(e.p.id)).map((e) => ({ p: e.p, e })), ...dbHits.map((p) => ({ p, e: extras.find((x) => x.p.id === p.id) }))];
   const batch = uuid();
-  const noSup = rows.filter((r) => r.ret > 0 && r.parts.some((pt) => pt.avail > 0 && !pt.item.supplier_id)).length + extrasOn.filter((e) => !e.p.supplier_id).length;
+  const noSup = rows.filter((r) => r.ret > 0 && r.parts.some((pt) => pt.given && !pt.item.supplier_id)).length + extrasOn.filter((e) => !e.p.supplier_id).length;
   const [busy, setBusy] = useState(false);
+  const overOf = (r) => round2(Math.max(0, r.ret - r.avail));
+  const overRows = rows.filter((r) => overOf(r) > 0);
   const submit = async () => {
+    if (overRows.length && !(await askOverReturn(overRows.map((r) => ({ name: r.item.name, unit: r.item.unit, qty: r.ret, avail: r.avail }))))) return;
     setBusy(true);
     // строка может объединять несколько позиций объекта — раскладываем количество: сначала последние поставки
     const pieces = [];
     rows.filter((r) => r.ret > 0).forEach((r) => {
       let left = r.ret;
       [...r.parts].reverse().forEach((pt) => { if (left <= 0 || pt.avail <= 0) return; const q = round2(Math.min(left, pt.avail)); left = round2(left - q); pieces.push({ item: pt.item, q }); });
+      // больше выданного (подтверждено) — к последней отгруженной поставке этого товара
+      if (left > 0) {
+        const last = [...r.parts].reverse().find((pt) => pt.given), pc = last && pieces.find((x) => x.item.id === last.item.id);
+        if (pc) pc.q = round2(pc.q + left); else if (last) pieces.push({ item: last.item, q: left });
+      }
     });
     const list = pieces.map(({ item: it, q }) => {
       const toSup = dest === "sup" && !!it.supplier_id;
@@ -11368,7 +11388,7 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
         _toWh: !toSup, _supplier: p.supplier_id || null,
       });
     });
-    const ok = await onSave(list);
+    const ok = await onSave(list, overRows.map((r) => r.item.name + " +" + fmt(overOf(r)) + " " + (r.item.unit || "шт")).join(", "));
     if (ok) dropDraft();
     setBusy(false);
   };
@@ -11428,22 +11448,23 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
               const famN = shown.filter((x) => x.r.fam === r.fam).length;
               const famCls = famN > 1 ? " ret-fam" + (famTop ? " fam-top" : "") + (famBot ? " fam-bot" : "") : "";
               return (
-              <tr key={r.key} className={(r.ret > 0 ? "on" : "") + famCls} style={{ background: r.ret > 0 ? "var(--acc-tint)" : "none", opacity: r.avail === 0 ? 0.45 : 1 }}>
+              <tr key={r.key} className={(r.ret > 0 ? "on" : "") + famCls} style={{ background: r.ret > 0 ? "var(--acc-tint)" : "none", opacity: r.avail === 0 && !(r.ret > 0) ? 0.45 : 1 }}>
                 <td className="sm ret-name" style={{ fontWeight: 600 }}>{famN > 1 && famTop && <div className="ret-fam-tag">Один товар — {famN} цены</div>}{r.item.name}<div className="xs mut">{metaOf(r) && <span className="mono">{metaOf(r)} · </span>}{fmt(r.item.price)} / {r.item.unit}{r.notShipped && <span style={{ color: "var(--warn)" }}> · не отгружено</span>}{r.partShipped && <span style={{ color: "var(--warn)" }}> · часть не отгружена</span>}<span className="ret-ph"> · в объекте {fmt(r.item.qty)}{r.done ? ", уже возвр. " + fmt(r.done) : ""} · можно вернуть <b>{fmt(r.avail)}</b></span></div>
                   {/* один товар — одна строка: без разбивки количества по поставкам (просьба руководителя); подробно — в подсказке */}
                   <div className="ret-src" title={r.parts.map((pt) => "Поставка №" + (pt.item.batch_no || 1) + ": " + fmt(pt.item.qty) + " " + (pt.item.unit || "шт") + (pt.done ? ", возвр. " + fmt(pt.done) : "") + (!pt.given ? ", не отгружено" : "")).join("\n")}>{(() => {
                     const sups = [...new Set(r.parts.map((pt) => supOf(pt.item)).filter(Boolean))], nos = [...new Set(r.parts.map((pt) => pt.item.batch_no || 1))].sort((a, b) => a - b);
                     return [sups.join(", "), (nos.length > 1 ? "поставки " : "поставка ") + nos.map((n) => "№" + n).join(", ")].filter(Boolean).join(" · ");
-                  })()}</div></td>
+                  })()}</div>
+                  {overOf(r) > 0 && <div className="xs ret-over">⚠ Больше, чем можно вернуть ({fmt(r.avail)} {r.item.unit || "шт"}), на {fmt(overOf(r))}</div>}</td>
                 <td className="num ret-dk">{r.item.qty}</td>
                 <td className="num mut ret-dk">{r.done}</td>
                 <td className="num ret-dk">{r.avail}</td>
                 <td className="ret-q"><div className="ret-step">
-                  <button type="button" className="btn xs" tabIndex={-1} disabled={r.avail === 0 || !r.ret} onClick={() => step(i, -1)}>−</button>
-                  <input type="number" inputMode="decimal" className="inp no-spin" min={0} max={r.avail} step="any" value={r.txt} aria-label="Вернуть, количество" disabled={r.avail === 0}
+                  <button type="button" className="btn xs" tabIndex={-1} disabled={r.notShipped || !r.ret} onClick={() => step(i, -1)}>−</button>
+                  <input type="number" inputMode="decimal" className="inp no-spin" min={0} step="any" value={r.txt} aria-label="Вернуть, количество" disabled={r.notShipped}
                     onFocus={(e) => e.target.select()} onChange={(e) => setRet(i, e.target.value)} />
-                  <button type="button" className="btn xs" tabIndex={-1} disabled={r.avail === 0 || r.ret >= r.avail} onClick={() => step(i, 1)}>+</button>
-                  {r.avail > 0 && <button type="button" className="btn xs ret-all" tabIndex={-1} disabled={r.ret >= r.avail} onClick={() => setRet(i, String(r.avail))}>все</button>}
+                  <button type="button" className="btn xs" tabIndex={-1} disabled={r.notShipped} onClick={() => step(i, 1)}>+</button>
+                  {r.avail > 0 && <button type="button" className="btn xs ret-all" tabIndex={-1} disabled={r.ret === r.avail} onClick={() => setRet(i, String(r.avail))}>все</button>}
                 </div></td>
                 <td className="num ret-sum" style={{ fontWeight: 700 }}>{r.ret > 0 ? fmt(r.ret * (r.item.price || 0)) : ""}</td>
               </tr>
@@ -11478,7 +11499,7 @@ function ReturnForm({ obj, ops, products = [], suppliers = [], fin = true, onClo
             {dbFound.length > xLim && <tr><td colSpan={6} className="mut xs" style={{ textAlign: "center", padding: 10 }}>В базе найдено {dbFound.length} — показаны первые {xLim} <button type="button" className="btn xs" style={{ marginLeft: 8 }} onClick={() => setXLim((n) => n + 100)}>Показать ещё</button></td></tr>}
           </tbody>
         </table>
-        {hiddenCnt > 0 && <button type="button" className="btn xs ret-more" onClick={() => setShowAll(true)}>показать не отгруженные ({hiddenCnt})</button>}
+        {hiddenCnt > 0 && <button type="button" className="btn xs ret-more" onClick={() => setShowAll(true)}>показать остальные — не отгружены или уже возвращены ({hiddenCnt})</button>}
         {offSearch > 0 && <button type="button" className="btn xs ret-more ret-off" onClick={() => showPicked(true)}>Ещё выбрано вне поиска: {offSearch} поз. — показать выбранные</button>}
       </div>
       {/* куда вернуть: два больших варианта в одну строку (под пальцем на планшете), пояснение — к выбранному */}
