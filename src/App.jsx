@@ -745,18 +745,18 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 @keyframes busybar{0%{left:-35%;width:35%}60%{left:100%;width:35%}100%{left:100%;width:35%}}
 .busybar{position:fixed;top:0;left:0;right:0;height:3px;z-index:5000;overflow:hidden;pointer-events:none;background:color-mix(in srgb,var(--acc) 15%,transparent)}
 .busybar>i{position:absolute;top:0;height:3px;background:var(--acc);border-radius:2px;animation:busybar 1.1s ease-in-out infinite}
-/* «Подождите…» — как заставка при F5 (декабрь 2026): тёмный экран, белый знак TE, под ним белая полоса загрузки;
-   запрос закончился — полоса добегает до конца, экран гаснет (как .intro.out) */
+/* «Подождите…» — как заставка при F5 (декабрь 2026): тёмный экран, бледный знак TE заливается белым (вместо полосы загрузки);
+   запрос закончился — знак заливается до конца, экран гаснет (как .intro.out) */
 .busywrap{position:fixed;inset:0;z-index:5000;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;background:rgba(0,0,0,.86);backdrop-filter:blur(14px) saturate(120%);-webkit-backdrop-filter:blur(14px) saturate(120%);animation:busyfade .3s ease-out both}
 .busywrap.out{animation:busyLift .45s cubic-bezier(.32,.72,0,1) both}
 .busy-mark{width:96px;height:96px}
-.tl-d,.tl-s{stroke-dasharray:1 2;stroke-dashoffset:1.01;animation:tlDraw .8s cubic-bezier(.6,.05,.2,1) .05s forwards}
-.tl-s{animation-duration:.3s;animation-delay:.3s}
-@keyframes tlDraw{to{stroke-dashoffset:0}}
+.tl-ghost{opacity:.2}
+.tl-d,.tl-s{stroke-dasharray:1 2;stroke-dashoffset:1.01;animation:tlLoad 7s cubic-bezier(.15,.7,.25,1) .1s both}
+.tl-s{animation:tlDraw .5s cubic-bezier(.3,.6,.2,1) .35s both}
+.busywrap.out .tl-d,.busywrap.out .tl-s{animation:none;stroke-dashoffset:0;transition:stroke-dashoffset .22s ease-out}
+@keyframes tlLoad{from{stroke-dashoffset:1.01}to{stroke-dashoffset:.08}}
+@keyframes tlDraw{from{stroke-dashoffset:1.01}to{stroke-dashoffset:0}}
 .tl{display:block}.lg-tl{width:270px;max-width:80%;margin:2px auto 12px}.tl-div{fill:var(--brand,#ff453a)}
-.busy-bar{width:150px;height:4px;margin-top:56px;border-radius:2px;background:rgba(255,255,255,.22);overflow:hidden;animation:busyfade .4s ease .2s both}
-.busy-bar i{display:block;height:100%;width:100%;border-radius:2px;background:#fff;transform-origin:left;transform:scaleX(.06);animation:busyLoad 7s cubic-bezier(.15,.7,.25,1) .25s both}
-.busywrap.out .busy-bar i{animation:none;transform:scaleX(1);transition:transform .22s ease-out}
 @keyframes busyfade{from{opacity:0}to{opacity:1}}
 @keyframes busypop{from{opacity:0;transform:scale(.92) translateY(8px)}to{opacity:1;transform:none}}
 @keyframes busyspin{to{transform:rotate(360deg)}}
@@ -764,8 +764,7 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 @keyframes busypulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.9);opacity:.75}}
 @keyframes busydot{0%,80%,100%{opacity:.2;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 @keyframes busyLift{0%{opacity:1}100%{opacity:0;transform:scale(1.03)}}
-@keyframes busyLoad{0%{transform:scaleX(.06)}100%{transform:scaleX(.92)}}
-@media(prefers-reduced-motion:reduce){.busywrap,.busywrap.out,.tl-d,.tl-s,.busy-bar,.busy-bar i{animation-duration:.01s;animation-delay:0s}}
+@media(prefers-reduced-motion:reduce){.busywrap,.busywrap.out,.tl-d,.tl-s{animation-duration:.01s;animation-delay:0s}}
 .busycard{display:flex;flex-direction:column;align-items:center;gap:16px;padding:28px 38px 24px;border-radius:var(--r-xl);background:var(--panel);border:1px solid var(--line);box-shadow:0 28px 80px rgba(0,0,0,.4),0 0 0 1px color-mix(in srgb,var(--acc) 8%,transparent);animation:busypop .28s cubic-bezier(.2,.9,.3,1.2)}
 .busyring{position:relative;width:84px;height:84px}
 .busyring .r1{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,color-mix(in srgb,var(--acc) 15%,transparent) 90deg,var(--acc) 330deg,transparent 360deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));animation:busyspin .9s linear infinite}
@@ -4530,13 +4529,17 @@ function TESignPaths({ draw, id }) {
     <path d={TE_A} mask={"url(#" + id + "a)"} /><path d={TE_B} mask={"url(#" + id + "b)"} />
   </>;
 }
-const TELockup = ({ cls = "", draw = false, id = "tl" }) => (
-  <svg className={"tl " + cls} viewBox="0 0 1964 356" fill="currentColor" role="img" aria-label="Thermo Engineering">
-    <g className="tl-sign"><g transform="scale(.2863)"><TESignPaths draw={draw} id={id} /></g></g>
-    <path className="tl-div" d="M416 1h30v353h-30z" />
-    <g className="tl-w w1"><path d={TE_W1} /></g><g className="tl-w w2"><path d={TE_W2} /></g>
-  </svg>
-);
+// draw — логотип-полоса загрузки: под ним бледная копия, знак заливается по лентам, черта и слова — слева направо (.tl-fill)
+const TELockup = ({ cls = "", draw = false, id = "tl" }) => {
+  const div = <path className="tl-div" d="M416 1h30v353h-30z" />, words = <><path d={TE_W1} /><path d={TE_W2} /></>;
+  return (
+    <svg className={"tl " + cls} viewBox="0 0 1964 356" fill="currentColor" role="img" aria-label="Thermo Engineering">
+      {draw && <g className="tl-ghost"><g transform="scale(.2863)"><TESignPaths /></g>{div}{words}</g>}
+      <g transform="scale(.2863)"><TESignPaths draw={draw} id={id} /></g>
+      <g className="tl-fill">{div}{words}</g>
+    </svg>
+  );
+};
 // полоска сверху + плашка «Подождите…», пока идут запросы (появляется через 0,3 с, чтобы не мигать)
 function BusyIndicator() {
   const [n, setN] = useState(BUSY_N);
@@ -4560,9 +4563,8 @@ function BusyIndicator() {
   if (!show) return null;
   return (
     <div className={"busywrap" + (out ? " out" : "")} role="status" aria-live="polite" aria-label={slow ? "Связь медленная — данные ещё загружаются" : "Подождите, система работает"}>
-      {/* как заставка при F5: белый знак TE (прорисовывается) и полоса загрузки под ним */}
-      <svg className="busy-mark" viewBox="0 0 1247 1240" fill="#fff" aria-hidden="true"><TESignPaths draw id="tb" /></svg>
-      <div className="busy-bar"><i /></div>
+      {/* как заставка при F5: белый знак TE сам служит полосой загрузки: бледный заливается белым по лентам */}
+      <svg className="busy-mark" viewBox="0 0 1247 1240" fill="#fff" aria-hidden="true"><g className="tl-ghost"><TESignPaths /></g><TESignPaths draw id="tb" /></svg>
     </div>
   );
 }
@@ -17606,43 +17608,34 @@ function Calculator({ onClose }) {
 
 
 /* ============ ЗАСТАВКА ПРИ ЗАГРУЗКЕ ============
-   Логотип компании (28.12.2026): в центре прорисовывается знак TE, отъезжает влево, из-за красной черты выезжает
-   THERMO ENGINEERING; под ним тонкая полоса загрузки */
-// чёрный экран, полоса
-// (серая дорожка, белая заливка). Уход — заставка растворяется, а программа под ней «наплывает» из лёгкой
+   Логотип компании (28.12.2026) сам служит полосой загрузки: бледный → заливается белым (знак — по лентам от букв, слова — слева направо).
+   Отдельной полосы под ним нет (просьба руководителя). */
+// Уход — заставка растворяется, а программа под ней «наплывает» из лёгкой
 // размытости и масштаба (как переход с экрана входа на рабочий стол macOS / запуск приложения в iOS)
 const INTRO_CSS = `
 .intro{position:fixed;inset:0;z-index:10000;background:#000;display:flex;align-items:center;justify-content:center;flex-direction:column}
-.intro.out{animation:introLift .6s cubic-bezier(.32,.72,0,1) both;pointer-events:none}
+.intro.out{animation:introLift .6s cubic-bezier(.32,.72,0,1) .2s both;pointer-events:none}
 .intro-mark{width:min(460px,72vw);color:#fff}
-.intro .tl-d,.intro .tl-s{stroke-dasharray:1 2;stroke-dashoffset:1.01;animation:tlDraw .7s cubic-bezier(.6,.05,.2,1) .05s forwards}
-.intro .tl-s{animation-duration:.28s;animation-delay:.28s}
-@keyframes tlDraw{to{stroke-dashoffset:0}}
-.intro .tl-div{fill:#ff453a;transform-box:fill-box;transform-origin:center;animation:tlDiv .4s cubic-bezier(.22,1,.36,1) .86s both}
-.intro .tl-sign{animation:tlSign .5s cubic-bezier(.32,.72,0,1) .56s both}
-.intro .tl-w{animation:tlWord .55s cubic-bezier(.22,1,.36,1) .88s both}
-.intro .w2{animation-delay:.94s}
-@keyframes tlSign{from{transform:translateX(803px)}to{transform:none}}
-@keyframes tlDiv{from{transform:scaleY(0)}to{transform:none}}
-@keyframes tlWord{from{opacity:0;transform:translateX(-90px);clip-path:inset(-5% 100% -5% 0)}to{opacity:1;transform:none;clip-path:inset(-5% -1% -5% -1%)}}
-.intro-bar{width:150px;height:4px;margin-top:56px;border-radius:2px;background:rgba(255,255,255,.22);overflow:hidden;animation:introFade .5s ease .35s both}
-.intro-bar i{display:block;height:100%;width:100%;border-radius:2px;background:#fff;transform-origin:left;transform:scaleX(.08);animation:introLoad 2.4s cubic-bezier(.2,.6,.3,1) .45s both}
-.intro.out .intro-bar i{animation:none;transform:scaleX(1);transition:transform .25s ease-out}
-.intro.still .tl-div,.intro.still .tl-sign,.intro.still .tl-w,.intro.still .intro-bar,.intro.still .intro-bar i{animation:none}
+.intro .tl-d,.intro .tl-s{animation:tlDraw .8s cubic-bezier(.5,.1,.3,1) .1s both}
+.intro .tl-s{animation-duration:.35s;animation-delay:.35s}
+.intro .tl-div{fill:#ff453a}.intro .tl-ghost{opacity:.2}
+.intro .tl-d,.intro .tl-s{stroke-dasharray:1 2}
+.intro .tl-fill{animation:tlFill 2.6s cubic-bezier(.2,.6,.3,1) .7s both}
+.intro.out .tl-fill{animation:none;clip-path:inset(-5% -1% -5% -1%);transition:clip-path .22s ease-out}
+@keyframes tlDraw{from{stroke-dashoffset:1.01}to{stroke-dashoffset:0}}
+@keyframes tlFill{from{clip-path:inset(-5% 100% -5% -1%)}to{clip-path:inset(-5% 12% -5% -1%)}}
 @keyframes introLift{0%{opacity:1}100%{opacity:0;transform:scale(1.04)}}
-@keyframes introFade{from{opacity:0}to{opacity:1}}
-@keyframes introLoad{from{transform:scaleX(.08)}to{transform:scaleX(.82)}}
 @keyframes appEnter{from{transform:scale(1.035);filter:blur(8px)}to{transform:none;filter:none}}
 html.app-enter .te{animation:appEnter .75s cubic-bezier(.32,.72,0,1) both;transform-origin:50% 40%}
-@media(prefers-reduced-motion:reduce){.intro,.intro.out,.intro .tl-d,.intro .tl-s,.intro .tl-div,.intro .tl-sign,.intro .tl-w,.intro-bar,.intro-bar i{animation-duration:.01s;animation-delay:0s}html.app-enter .te{animation:none}}
+@media(prefers-reduced-motion:reduce){.intro,.intro.out,.intro .tl-d,.intro .tl-s,.intro .tl-fill{animation-duration:.01s;animation-delay:0s}html.app-enter .te{animation:none}}
 `;
 function Intro({ out = false, onDone }) {
-  // телефон: знак уже нарисован в index.html — без повторной анимации (не мигает)
+  // телефон: заставку рисует index.html (#boot), она и остаётся до конца загрузки — убирает AppInner
   const [still] = useState(() => document.documentElement.classList.contains("phone-boot"));
   // пока идёт заставка, у страницы нет полосы прокрутки (иначе справа видна полоса от страницы под занавесом)
   useEffect(() => {
     // чёрная заставка из index.html (видна, пока грузится программа) — убираем, её место заняла эта
-    const boot = document.getElementById("boot"); if (boot) boot.remove();
+    const boot = document.getElementById("boot"); if (boot && !still) boot.remove();
     document.documentElement.classList.remove("booting");
     const h = document.documentElement, b = document.body;
     const prev = [h.style.overflow, b.style.overflow];
@@ -17652,15 +17645,16 @@ function Intro({ out = false, onDone }) {
   // заставка уходит — программа под ней «наплывает» (класс на <html> снимается после анимации)
   useEffect(() => {
     if (!out || still) return undefined;
-    const h = document.documentElement; h.classList.add("app-enter");
-    setTimeout(() => h.classList.remove("app-enter"), 900); // не отменяем при закрытии заставки: «наплыв» доигрывает до конца
+    const h = document.documentElement;
+    setTimeout(() => h.classList.add("app-enter"), 180);
+    setTimeout(() => h.classList.remove("app-enter"), 1080); // не отменяем при закрытии заставки: «наплыв» доигрывает до конца
     return undefined;
   }, [out]);
+  if (still) return null;
   return (
-    <div className={"intro" + (out ? " out" : "") + (still ? " still" : "")} aria-hidden="true" onAnimationEnd={(e) => { if (out && e.target === e.currentTarget && e.animationName === "introLift" && onDone) onDone(); }}>
+    <div className={"intro" + (out ? " out" : "")} aria-hidden="true" onAnimationEnd={(e) => { if (out && e.target === e.currentTarget && e.animationName === "introLift" && onDone) onDone(); }}>
       <style>{INTRO_CSS}</style>
-      <TELockup cls="intro-mark" draw={!still} id="ti" />
-      <div className="intro-bar"><i /></div>
+      <TELockup cls="intro-mark" draw id="ti" />
     </div>
   );
 }
@@ -17710,7 +17704,7 @@ function IosInstallHint() {
 class ErrBoundary extends React.Component {
   constructor(p) { super(p); this.state = { err: null }; }
   static getDerivedStateFromError(err) { return { err }; }
-  componentDidCatch(err, info) { console.error(err, info); }
+  componentDidCatch(err, info) { console.error(err, info); const b = document.getElementById("boot"); if (b) b.remove(); }
   render() {
     if (this.state.err) {
       return (
@@ -17919,7 +17913,13 @@ function AppInner() {
     const t = setTimeout(() => setIntroOut(true), Math.max(0, 1500 - (Date.now() - introStart.current)));
     return () => clearTimeout(t);
   }, [ready]);
-  useEffect(() => { if (introOut && !introGone) { const t = setTimeout(() => setIntroGone(true), 800); return () => clearTimeout(t); } }, [introOut]);
+  useEffect(() => { if (introOut && !introGone) { const t = setTimeout(() => setIntroGone(true), 1000); return () => clearTimeout(t); } }, [introOut]);
+  // телефон / планшет: заставка из index.html — погасить и убрать, когда программа готова
+  useEffect(() => {
+    const b = introOut && document.getElementById("boot"); if (!b) return;
+    if (introGone) { b.remove(); return; }
+    b.style.transition = "opacity .4s"; b.style.opacity = "0"; b.style.pointerEvents = "none";
+  }, [introOut, introGone]);
   const [data, setData] = useState({ products: [], suppliers: [], objects: [], finance_ops: [], requests: [], masters: [], warehouse: [], wh_moves: [], users: [], audit_log: [] });
   // перечисление: галочка в «Объекты», «Товары», «Поставщики», «Новая заявка» — одна на все, запоминается на устройстве
   const [pmode, setPmode0] = useState(() => { try { return localStorage.getItem(PERECH_KEY) === "1"; } catch (e) { return false; } });
