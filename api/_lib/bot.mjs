@@ -3496,6 +3496,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   }
   // курс на дату: последняя операция программы с курсом не позже этого дня
   async function rateAt(day) {
+    if (day >= tzDate(now())) return lastRate(); // сегодня — действующий курс (/kurs)
     // курс записан текстом: «… сум × курс 12 000» (отдельной колонки в базе нет)
     try {
       const rows = await db.select("finance_ops", "select=reason,op_date&reason=ilike.*" + encodeURIComponent("курс") + "*&op_date=lte." + day + "&order=op_date.desc,created_at.desc&limit=20");
