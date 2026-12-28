@@ -2482,6 +2482,117 @@ table.vt td:last-child{text-overflow:clip}
 .lg-run-tip{text-align:center;margin:10px 0 0;opacity:0;transform:translateY(-4px);transition:opacity .25s,transform .35s var(--spring)}
 .lg-run-tip.show{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){.lg-run-btn{translate:none!important;transition:none!important}.lg-run.on .lg-run-btn{width:100%}.lg-run.on{height:34px}}
+/* ==== Ровные ряды (28.12.2026, «ошибки в видах»): проверено на 1920/1440/1100, планшете и телефоне ==== */
+/* показатели под заголовком — ровная сетка на всю ширину, а не кучкой слева */
+.ph + .kpis,.te .kpis.sect:not(.dash *){display:grid!important;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px 24px!important}
+.ph-br{flex-basis:100%;height:0}
+.acc-can{min-width:220px}
+.te .ph .dm{align-self:center}
+.objt-ms{white-space:nowrap}
+@media(min-width:821px){.ph-obj>div:not([class]){flex:1 1 280px;min-width:0}}
+.ph + .kpis .kpi{min-width:0;border-left:0!important;padding-left:0!important}
+.te .kpi .v{white-space:nowrap}
+/* заголовок → содержимое: один отступ во всех разделах */
+.ph{padding-bottom:8px!important;margin-bottom:12px!important}
+.ph + .lr-bar{padding-top:0!important}
+.ph:has(+ .ph-flt){margin-bottom:0!important}
+.ph + .ph-flt{padding:2px 0 12px!important;margin-bottom:12px!important}
+/* период: слева кнопки, справа даты — одна строка; не помещается — даты ниже, тоже слева */
+.flt-row{gap:10px 16px!important;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.flt-chips{display:flex;gap:4px;min-width:0}
+.flt-chips .btn{flex:none;white-space:nowrap;padding-left:9px!important;padding-right:9px!important}
+.flt-dates{display:flex;align-items:center;gap:6px;min-width:0}
+.flt-dates .inp{width:138px;padding:4px 8px;min-width:0}
+.flt-dates select.inp{width:160px}
+/* верхняя полоса — одной высоты с «Архивом» и без него */
+.te:not(.touch) .tbar{min-height:55px;box-sizing:border-box}
+/* боковая панель: «?» — как остальные значки; на низком экране строки плотнее, чтобы «Выйти» была видна */
+.srail-q{color:var(--acc);font-weight:600;font-size:17px}
+@media(max-height:800px){.te.rail .srail{padding-top:8px!important;padding-bottom:6px!important}.te.rail .srail-it{height:27px!important}.srail-top{padding-bottom:2px}.srail-grp{padding:0 0 3px!important}.srail-h{padding:3px 10px 1px}.srail-acc{margin-top:2px;padding-top:6px;gap:5px}}
+.te.dark .sec-tabs button.on .ic{color:#fff}
+@media(min-width:701px){.modal .fld>.seg{width:max-content;max-width:100%}}
+/* числа под своими заголовками */
+.te table.t.wh-it th.num,.te table.t th.num{text-align:right}
+/* накладные в карточке поставщика — без голубой заливки, как поставки в объекте */
+tr.akt-grp{background:transparent!important}
+tr.akt-grp:hover{background:var(--hover)!important}
+.cloud-gate .fld{margin-top:12px}
+@media(min-width:821px) and (max-width:1250px){table.objt th,table.objt td{padding-left:7px!important;padding-right:7px!important}table.objt .objt-name{max-width:0;width:40%}.objt-sub{max-width:100%}
+  /* кнопки строки — поверх даты при наведении: своей колонки на узком окне нет */
+  table.objt th:last-child,table.objt .objt-act{width:0;padding:0!important;position:relative}table.objt .objt-act>div{position:absolute;right:0;top:50%;transform:translateY(-50%)}.te.fine table.objt tr:hover .objt-upd{color:transparent}}
+@media(max-width:820px){
+  /* список объектов: слева имя, справа сумма и долг — всё в ширину экрана */
+  table.objt tr{grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"name sum" "name debt" "st act"!important;gap:2px 12px!important;padding:12px 0!important}
+  table.objt td{padding:0!important;min-width:0;border:0!important}
+  table.objt .objt-st{padding-left:28px!important}
+  table.objt .objt-act{align-self:center}
+}
+/* планшет и телефон: вкладки не прижаты к краю экрана, без пустоты вокруг заголовка */
+.te.touch .tbar{padding-top:calc(10px + env(safe-area-inset-top,0px))!important;margin-bottom:4px!important}
+.te.touch .ph{padding:8px 0!important;margin-bottom:8px!important;gap:8px}
+.te.touch .body>.tbar ~ * .ph,.te.touch .body>.tbar ~ .ph{padding-top:0!important}
+.te.touch .ph::before{min-height:28px!important}
+.te.touch .ph-obj::before{display:none!important}
+@media(max-width:820px){.dash .kpi[style*="span 2"] .v{font-size:23px!important}.bh-in{position:sticky;left:12px;max-width:calc(100vw - 54px);white-space:normal;line-height:1.75}}
+@media(max-width:700px){
+  /* переключатели — одной строкой, листаются вбок */
+  .body .seg:not(.modal *),.body .st-filter:not(.modal *){flex-wrap:nowrap!important;max-width:100%;overflow-x:auto;scrollbar-width:none}
+  .body .seg:not(.modal *)::-webkit-scrollbar,.flt-chips::-webkit-scrollbar{display:none}
+  .body .seg:not(.modal *)>*,.body .st-filter:not(.modal *)>*{flex:1 0 auto;white-space:nowrap;justify-content:center}
+  .ph-obj .ph-back{padding-left:0!important}
+  .ph h2{flex:1 1 auto}
+  .ph + .kpis,.te .kpis.sect:not(.dash *){grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px!important}
+  .flt-row{flex-direction:column;align-items:stretch;flex-wrap:nowrap!important}
+  .dash .ph h2{flex:1 1 0;min-width:0}.dash .ph h2 .sm{display:block;margin-top:2px}
+  .flt-chips{overflow-x:auto;scrollbar-width:none}
+  .flt-dates{flex-wrap:wrap}
+  .flt-dates input.inp{flex:1 1 0;width:auto}
+  .flt-dates select.inp{flex:1 1 100%;width:100%}
+  .dayrep-nav{flex:1 1 100%!important}
+  .dayrep-nav>.seg{flex:1 1 100%}
+  .dayrep-nav>input.inp{flex:1 1 130px;min-width:0}
+  .dayrep-nav>.sm{flex:1 1 0;min-width:200px;order:3}.dayrep-nav>.btn.pri{order:4}.dayrep-nav>span[style]{display:none}
+  .lr-bar>select.inp,.lr-bar>div:has(>.sup-filter){flex:1 1 40%!important;min-width:0;max-width:none!important}
+  .lr-bar .sup-filter{width:100%!important}
+  .body details:has(table){overflow-x:auto;max-width:100%}
+  .bh-in .batch-del{float:none;margin:4px 0 0}
+  table:has(tr.batch-head):not(:has(thead)){min-width:0!important;width:100%}
+  .osb .osb-sp{display:none}.osb .osb-m{margin-left:auto}
+  .ph h2 .st-txt{margin-left:0!important}
+  table.acc-l .acc-can{grid-column:1/-1;min-width:0}
+  table.acc-l .acc-act{grid-column:1/-1}
+  .bh-in>.xs.mut:not(.batch-del){display:none}.bh-in .batch-del{display:flex;width:max-content}
+  .modal .seg>button{padding-left:4px!important;padding-right:4px!important}
+  .modal .fld:has(>.seg){grid-column:1/-1}
+  /* позиции объекта: название, под ним «кол-во · ед. · цена · сумма», справа кнопки */
+  table.it-t{display:block;min-width:0!important;width:100%}
+  table.it-t tbody{display:block}table.it-t thead{display:none}
+  table.it-t tr{display:grid;grid-template-columns:28px 66px auto 88px minmax(0,1fr);gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  table.it-t tr>td{display:block;border:0!important;padding:0!important;min-width:0;width:auto!important;text-align:left!important}
+  table.it-t tr>td:nth-child(2){grid-column:2/-1}
+  table.it-t tr>td:nth-child(3){grid-column:2}
+  table.it-t tr>td:nth-child(6){text-align:right!important}
+  table.it-t tr>td:nth-child(7){grid-column:2/-1}
+  table.it-t td .inp{width:100%!important}
+  table.it-t td .batch-date.inp{width:138px!important}
+  table.it-t tr:has(>td[colspan]){display:block;padding:0}
+  table.it-t td[colspan]{padding:10px 12px!important}
+  .fo-h>h3{flex:1 1 100%}.te .row.sect>.btn,.te .row.sect>.dm>.btn{padding-left:10px;padding-right:10px}
+  .body table.t:not(.ph-l,.vt,.wh-it) :is(td,th):not([colspan]){padding-left:6px;padding-right:6px}
+  /* таблица → строки списка: имя и главное число, под ними остальное с подписями */
+  table.ph-l,table.ph-l tbody{display:block;width:100%;min-width:0!important}
+  table.ph-l thead{display:none}
+  table.ph-l tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  table.ph-l td{display:block;border:0!important;padding:0!important;min-width:0;text-align:left!important}
+  table.ph-l td:first-child{grid-column:1/3;grid-row:1}
+  table.ph-l td.pl-v{grid-column:3;grid-row:1;text-align:right!important;font-size:15px}
+  table.ph-l tr:hover>td{background:transparent!important}
+  table.ph-l td[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:500;color:var(--mut)}
+  table.ph-l td:empty{display:none}
+  table.ph-l td[colspan]{grid-column:1/-1}
+  table.ph-l td.sup-age{align-self:end;text-align:right!important}
+  .vt th:first-child,.vt td:first-child{padding-left:0!important;padding-right:0!important;text-overflow:clip!important}
+}
 `;
 
 /* ============ DATA LAYER = Supabase (db из ./db.js) ============ */
@@ -6468,7 +6579,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
         </div>
       )}
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
-        <table className="t">
+        <table className="t ph-l sup-l">
           <thead><tr><th>Поставщик</th><th style={{textAlign:"right"}}>Закупки</th><th style={{textAlign:"right"}}>Оплачено</th><th style={{textAlign:"right"}}>Долг</th><th style={{textAlign:"right"}} title="Сколько дней не оплачена самая старая неоплаченная поставка">Срок долга</th></tr></thead>
           <tbody>
             {shown.map(({ s, st, di }) => (
@@ -6477,9 +6588,9 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
                   <span onClick={(e) => e.stopPropagation()} style={{ paddingTop: 2 }} title="Пометка для себя — видна только вам на этом устройстве"><MarkDot value={supMarks[s.id] || ""} onClick={() => toggleSupMark(s.id)} /></span>
                   <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600 }}>{s.name}{s.status === "inactive" && <> <Badge c="#9a9a9a">неактивен</Badge></>}</div>{(s.contact || s.phone || prodCnt[s.id]) && <div className="xs mut">{[s.contact, s.phone, prodCnt[s.id] ? "товаров: " + prodCnt[s.id] : ""].filter(Boolean).join(" · ")}</div>}</div>
                 </div></td>
-                <td className="num">{fmt(st.purchases)}</td>
-                <td className="num" style={{ color: "var(--ok)" }}>{fmt(st.paid)}</td>
-                <td className="num" style={{ color: balColor(st.balance), fontWeight: 700 }} title={st.balance < 0 ? "переплата (аванс поставщику)" : ""}>{signedMoney(st.balance)}</td>
+                <td className="num" data-l="Закупки">{fmt(st.purchases)}</td>
+                <td className="num" data-l="Оплачено" style={{ color: "var(--ok)" }}>{fmt(st.paid)}</td>
+                <td className="num pl-v" style={{ color: balColor(st.balance), fontWeight: 700 }} title={st.balance < 0 ? "переплата (аванс поставщику)" : ""}>{signedMoney(st.balance)}</td>
                 <td className="num sup-age" title={di.since ? "не оплачено с " + dt(di.since) + " — " + di.days + " дн." : ""} style={di.days != null && di.days > SUP_DEBT_DAYS ? { color: "var(--bad)", fontWeight: 800 } : { color: "var(--mut)" }}>{di.days == null ? "" : di.days > SUP_DEBT_DAYS ? "⚠ " + SUP_DEBT_DAYS + "+ дн." : di.days + " дн."}</td>
                 
               </tr>
@@ -6488,9 +6599,9 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
             {shown.length > 1 && (
               <tr style={{ background: "var(--panel2)" }}>
                 <td style={{ fontWeight: 800 }}>Итого{q || bF ? " (по найденным)" : ""}</td>
-                <td className="num" style={{ fontWeight: 800 }}>{fmt(tot.purchases)}</td>
-                <td className="num" style={{ fontWeight: 800, color: "var(--ok)" }}>{fmt(tot.paid)}</td>
-                <td className="num" style={{ fontWeight: 800, color: tot.debt > 0 ? "var(--bad)" : "var(--mut)" }} title="сумма долгов (переплаты не вычитаются)">{fmt(tot.debt)}</td>
+                <td className="num" data-l="Закупки" style={{ fontWeight: 800 }}>{fmt(tot.purchases)}</td>
+                <td className="num" data-l="Оплачено" style={{ fontWeight: 800, color: "var(--ok)" }}>{fmt(tot.paid)}</td>
+                <td className="num pl-v" style={{ fontWeight: 800, color: tot.debt > 0 ? "var(--bad)" : "var(--mut)" }} title="сумма долгов (переплаты не вычитаются)">{fmt(tot.debt)}</td>
                 <td></td>
               </tr>
             )}
@@ -9959,7 +10070,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         </>}
       </div>
       <div className="card sect" style={{ padding: 0, overflow: "auto" }}>
-        <table className={"t" + (costMode ? " cq-t" : "")} style={{ minWidth: costMode ? 0 : 760 }}>
+        <table className={"t" + (costMode ? " cq-t" : " it-t")} style={{ minWidth: costMode ? 0 : 760 }}>
           {costMode
             ? <thead><tr><th className="cq-hm" style={{ width: 28 }}>№</th><th>Товар</th><th style={{ textAlign: "right", width: 90 }}>Кол-во</th><th style={{ textAlign: "center", width: 140 }}><span className="cq-hm">Себестоимость</span><span className="cq-pm">Себест.</span></th><th className="cq-hm" style={{ textAlign: "right", width: 100 }}>Цена</th><th style={{ textAlign: "right", width: 120 }}>Прибыль</th></tr></thead>
             // все поставки и возвраты свёрнуты — строк товаров нет, шапка колонок не нужна (и места не занимает)
@@ -9970,7 +10081,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
               <React.Fragment key={b.no}>
                 {batchHead ? (
                   <tr className="clk batch-head" onClick={() => toggleBatch(b.no)}>
-                    <td colSpan={costMode ? 6 : 7} style={{ background: "var(--acc-tint)", fontWeight: 800, fontSize: 12, letterSpacing: ".5px", userSelect: "none" }}>
+                    <td colSpan={costMode ? 6 : 7} style={{ background: "var(--acc-tint)", fontWeight: 800, fontSize: 12, letterSpacing: ".5px", userSelect: "none" }}><div className="bh-in">
                       {closedBatches[b.no] ? "▸" : "▾"} <Ic n="truck" /> Поставка №{b.no} · <input type="date" className="inp batch-date" title="Дата накладной — нажмите, чтобы изменить" value={String(b.date || "").slice(0, 10)}
                         onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setBatchDate(b.no, e.target.value)} /> · позиций: {b.items.length} · на сумму {fmt(b.items.reduce((a, i) => a + i.qty * i.price, 0))}
                       {b.items.some((i) => lateAdded.has(i.id)) && <span className="late-sum" style={{ color: "var(--warn)" }}> · добавлено позже: {b.items.filter((i) => lateAdded.has(i.id)).length} поз. на {fmt2(b.items.filter((i) => lateAdded.has(i.id)).reduce((a, i) => a + (Number(i.qty) || 0) * (Number(i.price) || 0), 0))}</span>}
@@ -9980,7 +10091,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
                       {/* всё отгружено — заказывать нечего, кнопки нет; то же условие, что у бота (ordItems) */}
                       {!costMode && fin && zkOn && b.items.some((i) => !i.from_warehouse && !isShipped(i)) && <button className="btn xs batch-ord" title="Thermo Engineering_bot отправит заказ этой поставки каждому поставщику в его группу" disabled={!!ordBusy} onClick={(e) => { e.stopPropagation(); sendOrder(b); }}>{ordBusy === b.no ? "…" : "📤"} Заказ поставщикам</button>}
                       {!costMode && fin && <button className="btn xs dng batch-del" title="Удалить всю поставку (все её позиции)" onClick={(e) => { e.stopPropagation(); setDelBatch(b); }}><Ic n="trash" /> Удалить поставку</button>}
-                    </td>
+                    </div></td>
                   </tr>
                 ) : null}
                 {!closedBatches[b.no] && iqItems(b).map((i) => (costMode
@@ -9991,10 +10102,10 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
             ); })() : (() => { const day = ev.day, k = "ret:" + day, all = mergeReturns(ev.ops, obj.items, true), live = all.filter((o) => !o.voided), rOps = iq.length ? all.filter((o) => iqHit(o.product_name)) : all; if (!rOps.length) return null; const rOpen = iq.length > 0 || openBatches[k]; return (
               <React.Fragment key={k}>
               <tr className="clk batch-head ret-head" onClick={() => toggleBatch(k)}>
-                <td colSpan={7} style={{ background: "color-mix(in srgb, var(--bad) 9%, transparent)", fontWeight: 800, fontSize: 12, letterSpacing: ".5px", userSelect: "none" }}>
+                <td colSpan={7} style={{ background: "color-mix(in srgb, var(--bad) 9%, transparent)", fontWeight: 800, fontSize: 12, letterSpacing: ".5px", userSelect: "none" }}><div className="bh-in">
                   {rOpen ? "▾" : "▸"} <Ic n="undo" /> ВОЗВРАТ · {dt(day)} · позиций: {live.length} · на сумму <span style={{ color: "var(--bad)" }}>−{fmt(live.reduce((a, o) => a + (Number(o.amount) || 0), 0))}</span>
                   <span className="xs mut" style={{ fontWeight: 500 }}>  — нажмите чтобы {openBatches[k] ? "свернуть" : "раскрыть"}</span>
-                </td>
+                </div></td>
               </tr>
               {rOpen && rOps.map((o) => {
                 const q = Number(o.qty) || 0, amt = Number(o.amount) || 0;
@@ -10068,9 +10179,9 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
           <button className="btn pri" onClick={async () => { const n = await syncReturns(); await reload(); toast(n ? "Возвраты пересчитаны по цене продажи: " + n : "Не удалось пересчитать"); }}>Пересчитать по цене продажи</button>
         </div>
       )}
-      <div className="row sect">
+      <div className="row sect fo-h">
         <h3 style={{ marginRight: "auto" }}>Финансовые операции</h3>
-        {canReturn && !costMode && <button className="btn xs" title="Оформить возврат товара по объекту" onClick={() => setOpForm({ type: "return" })}><Ic n="undo" /> Возврат товара</button>}
+        {canReturn && !costMode && <button className="btn" title="Оформить возврат товара по объекту" onClick={() => setOpForm({ type: "return" })}><Ic n="undo" /> Возврат товара</button>}
         {/* все виды операций — в одном меню «+ Операция» вместо ряда кнопок */}
         <DropMenu label="Операция" icon="plusSq" title="Добавить финансовую операцию по объекту" items={OP_TYPES.filter((t) => (fin ? OBJECT_OP_TYPES : MANAGER_OP_TYPES).includes(t.id) && t.id !== "client_payment" && t.id !== "return").flatMap((t) => [
           { label: t.id === "client_payment" && pObj ? "Банковский платёж" : t.label, run: () => (t.id === "client_payment" && pObj ? setPerechPay(true) : setOpForm({ type: t.id })) },
@@ -11489,7 +11600,7 @@ function MastersTab({ data, reload, toast, openObject, fin = true, canDel = fals
         {fin && <button className="btn pri" onClick={() => setEdit({ status: "active", bonus_percent: 10 })}>+ Мастер</button>}
       </div>
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
-        <table className="t">
+        <table className="t ph-l mas-l">
           <thead><tr><th>Мастер</th><th style={{textAlign:"right"}}>Объектов</th><th style={{textAlign:"right"}}>Сумма товаров</th>{fin && <th style={{textAlign:"right"}}>Бонус начислен</th>}{fin && <th style={{textAlign:"right"}}>Долг мастеру</th>}</tr></thead>
           <tbody>
             {masters.map((x) => {
@@ -11497,10 +11608,10 @@ function MastersTab({ data, reload, toast, openObject, fin = true, canDel = fals
               return (
                 <tr key={x.id} className="clk" style={{ opacity: x.status === "active" ? 1 : 0.45 }} onClick={() => setOpenId(x.id)}>
                   <td><div style={{ fontWeight: 600 }}>{x.name}</div><div className="xs mut">{[x.specialty, x.phone, fin ? "бонус " + (x.bonus_percent || 0) + "%" : ""].filter(Boolean).join(" · ")}</div></td>
-                  <td className="num">{st.count}</td>
-                  <td className="num">{fmt(st.sale)}</td>
-                  {fin && <td className="num">{fmt(st.accrued)}</td>}
-                  {fin && <td className="num" style={{ color: st.debtToMaster > 0 ? "var(--warn)" : "var(--mut)", fontWeight: 700 }}>{fmt(st.debtToMaster)}</td>}
+                  <td className="num" data-l="Объектов">{st.count}</td>
+                  <td className={"num" + (fin ? "" : " pl-v")} data-l={fin ? "Сумма" : undefined}>{fmt(st.sale)}</td>
+                  {fin && <td className="num" data-l="Бонус">{fmt(st.accrued)}</td>}
+                  {fin && <td className="num pl-v" style={{ color: st.debtToMaster > 0 ? "var(--warn)" : "var(--mut)", fontWeight: 700 }}>{fmt(st.debtToMaster)}</td>}
                 </tr>
               );
             })}
@@ -11630,7 +11741,7 @@ function MasterDetail({ m, data, reload, toast, back, openObject, edit, setEdit,
         <button className="btn ph-back" onClick={back}>← Мастера</button>
         <div style={{ marginRight: "auto" }}>
           <h2>{m.name} {m.status !== "active" && <Badge c="#9a9a9a">неактивен</Badge>}</h2>
-          <div className="sm mut">{m.specialty} · {m.phone}{fin ? " · бонус по умолчанию: " + (m.bonus_percent || 0) + "% от прибыли (продажа − себестоимость − расходы)" : ""}{m.note ? " · " + m.note : ""}</div>
+          <div className="sm mut">{[m.specialty, m.phone, fin ? "бонус по умолчанию: " + (m.bonus_percent || 0) + "% от прибыли (продажа − себестоимость − расходы)" : "", m.note].filter(Boolean).join(" · ")}</div>
         </div>
         {fin && <button className="btn" onClick={() => setEdit(m)}><Ic n="pencil" /> Редактировать</button>}
         {fin && <button className="btn" onClick={() => setAccForm(true)}>+ Начислить бонус</button>}
@@ -14167,13 +14278,13 @@ function DashboardMain({ data }) {
 
       {/* фильтры — одна строка над всеми показателями */}
       <div className="card sect ph-flt" style={{ padding: "10px 12px" }}>
-        <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
-          {DASH_PRESETS.map((p) => <button key={p.id} className={"btn xs " + (preset === p.id ? "pri" : "")} onClick={() => pick(p.id)}>{preset === p.id ? "✓ " : ""}{p.label}</button>)}
-          <span className="row" style={{ gap: 4, marginLeft: "auto" }}>
-            <input type="date" className="inp" style={{ width: 140, padding: "4px 8px" }} value={from} onChange={(e) => setCustom(e.target.value, to || e.target.value)} aria-label="С даты" />
+        <div className="row flt-row">
+          <span className="flt-chips">{DASH_PRESETS.map((p) => <button key={p.id} className={"btn xs " + (preset === p.id ? "pri" : "")} onClick={() => pick(p.id)}>{preset === p.id ? "✓ " : ""}{p.label}</button>)}</span>
+          <span className="flt-dates">
+            <input type="date" className="inp" value={from} onChange={(e) => setCustom(e.target.value, to || e.target.value)} aria-label="С даты" />
             <span className="mut">—</span>
-            <input type="date" className="inp" style={{ width: 140, padding: "4px 8px" }} value={to} onChange={(e) => setCustom(from || e.target.value, e.target.value)} aria-label="По дату" />
-            <select className="inp" style={{ width: 170, padding: "4px 8px" }} value={mgr} onChange={(e) => setMgr(e.target.value)}>
+            <input type="date" className="inp" value={to} onChange={(e) => setCustom(from || e.target.value, e.target.value)} aria-label="По дату" />
+            <select className="inp" value={mgr} onChange={(e) => setMgr(e.target.value)}>
               <option value="">Все менеджеры</option>{managers.map((m) => <option key={m}>{m}</option>)}
             </select>
           </span>
@@ -14305,7 +14416,7 @@ function CompanyExpenseForm({ onClose, onSave, boss = false, employees = [], onE
       <div className="grid" style={{ gridTemplateColumns: "1fr 1fr" }}>
         <div style={{ gridColumn: "1/-1" }}><Fld label="Категория"><select className="inp" value={v.category} onChange={(e) => setV({ ...v, category: e.target.value })}>{cats.map((c) => <option key={c}>{c}</option>)}</select></Fld></div>
         {sal && <Fld label="Вид выплаты">
-          <div className="row" style={{ gap: 4 }}>{SALARY_KINDS.map((k) => <button key={k} type="button" className={"btn xs " + (v.kind === k ? "pri" : "")} onClick={() => setV({ ...v, kind: k })}>{k}</button>)}</div>
+          <div className="seg">{SALARY_KINDS.map((k) => <button key={k} type="button" className={v.kind === k ? "on" : ""} onClick={() => setV({ ...v, kind: k })}>{k}</button>)}</div>
         </Fld>}
         {sal && <Fld label="Сотрудник"><EmployeeSelect value={v.emp} onChange={(emp) => setV({ ...v, emp })} employees={employees} onAdded={onEmployeeAdded} data={data} /></Fld>}
         <PayFields p={pay} setP={setPay} methods={OUT_METHODS} usdLabel={payUsdLabel("company_expense")} />
@@ -14399,16 +14510,18 @@ function FinanceTab({ data, reload, toast, boss = false }) {
   return (
     <div>
       <div className="row sect ph"><h2 style={{ marginRight: "auto" }}>Финансы и долги</h2></div>
-      <div className="row sect ph-flt" style={{ gap: 8, padding: "8px 10px", background: "var(--panel2)", borderRadius: 8 }}>
-        <span className="sm" style={{ fontWeight: 700 }}>Период:</span>
-        <Fld label="С даты"><input type="date" className="inp" style={{ width: 150 }} value={from} onChange={(e) => setFrom(e.target.value)} /></Fld>
-        <Fld label="По дату"><input type="date" className="inp" style={{ width: 150 }} value={to} onChange={(e) => setTo(e.target.value)} /></Fld>
-        <div style={{ display: "flex", gap: 4, alignSelf: "flex-end", flexWrap: "wrap" }}>
+      <div className="sect ph-flt"><div className="row flt-row">
+        <span className="flt-chips">
           {[["Сегодня", today(), today()], ["Вчера", daysAgo(1), daysAgo(1)], ["7 дней", daysAgo(6), today()], ["Этот месяц", monthStart(), today()], ["30 дней", daysAgo(29), today()], ["Весь период", "", ""]].map(([l, f, t]) => (
             <button key={l} className={"btn xs" + (from === f && to === t ? " pri" : "")} onClick={() => { setFrom(f); setTo(t); }}>{from === f && to === t ? "✓ " : ""}{l}</button>
           ))}
-        </div>
-      </div>
+        </span>
+        <span className="flt-dates">
+          <input type="date" className="inp" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="С даты" />
+          <span className="mut">—</span>
+          <input type="date" className="inp" value={to} onChange={(e) => setTo(e.target.value)} aria-label="По дату" />
+        </span>
+      </div></div>
       <PayMethodsCard objects={objects} ops={finance_ops} from={from} to={to} />
       <div className="row sect">
         <span className="seg fin-seg" style={{ marginRight: "auto" }}>
@@ -14444,7 +14557,7 @@ function FinanceTab({ data, reload, toast, boss = false }) {
                   </>) : <button className="btn xs dng" onClick={() => setDelExp(o.id)}>удалить</button>}</div></td>
                 </tr>
               ))}
-              {!genIncomes.length && <tr><td colSpan={7} className="mut" style={{ textAlign: "center", padding: 22 }}>Приходов нет — «+ Добавить приход»</td></tr>}
+              {!genIncomes.length && <tr><td colSpan={7} className="mut" style={{ textAlign: "center", padding: 22 }}>Приходов нет — добавьте кнопкой «+ Приход»</td></tr>}
             </tbody>
           </table>
         </div>
@@ -14476,7 +14589,7 @@ function FinanceTab({ data, reload, toast, boss = false }) {
                 </>) : <button className="btn xs dng" onClick={() => setDelExp(o.id)}>удалить</button>}</div></td>
               </tr>
             ))}
-            {!genExpenses.length && <tr><td colSpan={7} className="mut" style={{ textAlign: "center", padding: 22 }}>Расходов нет — добавьте через «+ Добавить расход»</td></tr>}
+            {!genExpenses.length && <tr><td colSpan={7} className="mut" style={{ textAlign: "center", padding: 22 }}>Расходов нет — добавьте кнопкой «+ Расход»</td></tr>}
           </tbody>
         </table>
       </div>
@@ -16101,6 +16214,7 @@ function LogTab({ data, reload, toast, onBackup, onReport }) {
         {onReport && <button className="btn log-report" title="Раздел «Отчёт»: что было за день, неделю, месяц — деньги, объекты, поставки, доставка, мастера, кто что сделал" onClick={onReport}><Ic n="clipboard" /> Отчёт</button>}
         {onBackup && <button className="btn" title="Бэкап и восстановление базы" onClick={onBackup}><Ic n="save" /> Бэкап</button>}
         <button className={"btn log-onlydel" + (onlyDel ? " pri" : "")} title="Показать только удалённое, что можно восстановить" onClick={() => setOnlyDel(!onlyDel)}>↩ Удалённое{nDel ? " (" + nDel + ")" : ""}</button>
+        <span className="ph-br" />
         <input className="inp" style={{ maxWidth: 220 }} placeholder="Поиск по журналу…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="inp" style={{ maxWidth: 180 }} value={usr} onChange={(e) => setUsr(e.target.value)}>
           <option value="">Все сотрудники</option>{users.map((u) => <option key={u}>{u}</option>)}
@@ -16175,18 +16289,18 @@ function AdminTab({ data, reload, toast, currentUser, isBoss = true, seen = {}, 
         <button className="btn pri" onClick={() => setEdit({ role: "manager", status: "active" })}>+ Аккаунт</button>
       </div>
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
-        <table className="t">
+        <table className="t ph-l acc-l">
           <thead><tr><th>Логин</th><th>Имя</th><th>Роль</th><th>Что может</th><th>Статус</th><th>В сети</th><th></th></tr></thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id} style={{ opacity: u.status === "active" ? 1 : 0.45 }}>
                 <td className="mono" style={{ fontWeight: 700 }}>{u.username}{u.id === currentUser.id && <span className="xs mut"> (вы)</span>}</td>
                 <td className="sm">{u.name}</td>
-                <td><Badge c={u.role === "boss" ? "#ff707b" : "#fff"}>{accessOf(u, roles, uperms).label}</Badge></td>
-                <td style={{ minWidth: 220 }}><RoleCan r={accessOf(u, roles, uperms)} /></td>
+                <td className="pl-v"><Badge c={u.role === "boss" ? "#ff707b" : "#fff"}>{accessOf(u, roles, uperms).label}</Badge></td>
+                <td className="acc-can"><RoleCan r={accessOf(u, roles, uperms)} /></td>
                 <td className="sm">{u.status === "active" ? "активен" : "отключён"}</td>
                 <td className="sm" style={{ whiteSpace: "nowrap" }}>{u.status === "active" && <OnlineMark at={seen[u.id] && seen[u.id].at} self={u.id === currentUser.id} />}</td>
-                <td><div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
+                <td className="acc-act"><div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                   {onChat && u.id !== currentUser.id && u.status === "active" && <button className="btn xs" onClick={() => onChat(u.id)} title="Написать в чат"><Ic n="chat" s={13} /> Написать</button>}
                   {/* не руководитель с правом «Аккаунты»: аккаунты руководителей не меняет и не удаляет */}
                   {(isBoss || u.role !== "boss") && <button className="btn xs" onClick={() => setEdit(u)}>ред.</button>}
@@ -16322,7 +16436,7 @@ function BotsCard({ toast, onOpen = null }) {
       <div className="row" style={{ marginBottom: 10, gap: 10 }}>
         <div className="sm" style={{ marginRight: "auto" }}>
           {list ? <>Работают: <b style={{ color: "var(--ok)" }}>{nOk}</b> из {live.length}{nBad > 0 && <> · <b style={{ color: "var(--bad)" }}>требуют внимания: {nBad}</b></>}</> : !err ? "Проверяю ботов…" : null}
-          <span className="xs mut"> · обновляется само раз в минуту</span>
+          <span className="xs mut">{list || !err ? " · " : ""}обновляется само раз в минуту</span>
         </div>
         <button className="btn xs" disabled={!!busy} onClick={load}>{busy === "*" ? "Проверяю…" : "Проверить сейчас"}</button>
       </div>
@@ -16826,7 +16940,7 @@ function ThermoBotCard({ data, reload, toast, users = [], roles = [], uperms = {
           <div><b style={open ? { color: "var(--acc)" } : null}>{open}</b><span className="xs mut">доставок в пути</span></div>
         </div>
         <div className="tg-h" style={{ marginTop: 6 }}>Последние заказы</div>
-        {!rows.length && <div className="sm mut" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>Заказов пока нет. В личном чате бота после поставки — «📤 Postavshiklarga zakaz».</div>}
+        {!rows.length && <div className="sm mut" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>Заказов пока нет. В личном чате бота после поставки — «📤 Заказ поставщикам».</div>}
         {rows.slice(0, 8).map((g) => {
           const t = taskOf(g);
           const st = !g.obj ? ["объект не выбран", "var(--warn)"] : t ? (t.lines.done ? ["доставлено", "var(--ok)"] : ["у доставщика", "var(--acc)"]) : g.manual ? ["записан вручную", "var(--mut)"] : ["отправлен", "var(--acc)"];
@@ -16936,7 +17050,7 @@ function ZakazCard({ data, reload, toast, users = [], embedded = false }) {
         {!pick.length && pickers.length > 0 && <div className="xs mut" style={{ marginTop: 4 }}>Никто не выбран — карточки получат руководители.</div>}
       </div>
       <div className="zk-ord" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
-        <div className="sm" style={{ marginBottom: 6 }}><b>Заказ поставщикам отправляет</b> <span className="xs mut">— кнопка «📤 Postavshiklarga zakaz» в личном чате бота работает только у них</span></div>
+        <div className="sm" style={{ marginBottom: 6 }}><b>Заказ поставщикам отправляет</b> <span className="xs mut">— кнопка «📤 Заказ поставщикам» в личном чате бота работает только у них</span></div>
         {orderers.length ? <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>{orderers.map((u) => (
           <label key={u.id} className="row sm zk-ord-u" style={{ gap: 6, cursor: "pointer" }}><input type="checkbox" checked={ord.includes(String(u.id))} disabled={busy} onChange={() => toggleOrd(String(u.id))} />{u.name || u.username}{!linked.has(u.id) && <span className="xs" style={{ color: "var(--warn)" }}>· Telegram не подключён</span>}</label>
         ))}</div> : <div className="xs mut">Нет сотрудников, подключённых к Telegram-боту.</div>}
@@ -18914,7 +19028,7 @@ function AppInner() {
         <button className="btn xs hdr-pin" title="Закрепить панель (всегда видна)" onClick={() => setHdrOffSave(false)}><Ic n="pin" /><span className="hdr-pin-l"> Закрепить панель</span></button>
         <input ref={restoreRef} type="file" accept=".json,.gz,application/json,application/gzip" style={{ display: "none" }} onChange={onRestore} />
       </div>
-      <div className="body" key={tab + ":" + tabNonce} style={{ "--crumb": JSON.stringify((() => { const g = menuGroups.find((x) => x.tabs.some((t) => t.id === curSec.id)); return (g && g.title ? g.title : lang === "uz" ? "Bosh sahifa" : "Главная") + "  ›  " + secLabel(curSec) + (curSub.length > 1 ? "  ›  " + (SUB_LABELS[tab] || TAB_LABELS[tab] || "") : ""); })()) }}>
+      <div className="body" key={tab + ":" + tabNonce} style={{ "--crumb": JSON.stringify((() => { const g = menuGroups.find((x) => x.tabs.some((t) => t.id === curSec.id)); return (g && g.title ? g.title : lang === "uz" ? "Bosh sahifa" : "Главная") + "  ›  " + secLabel(curSec) + (curSub.length > 1 && (SUB_LABELS[tab] || TAB_LABELS[tab] || "") !== secLabel(curSec) ? "  ›  " + (SUB_LABELS[tab] || TAB_LABELS[tab] || "") : ""); })()) }}>
         {bootErr && <div className="card sect" style={{ borderColor: "var(--warn)", color: "var(--warn)" }}>Ошибка подключения к Supabase: {bootErr}</div>}
         {abShow && <div className="card sect abwarn" role="status">
           <span className="sm"><Ic n="save" /> {abNeed === "perm" ? "Автобэкап ждёт разрешения на запись в папку «" + ((abCur && abCur.folder) || "") + "» — браузер спрашивает один раз после перезапуска."
