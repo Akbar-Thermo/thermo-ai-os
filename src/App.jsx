@@ -753,7 +753,16 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 .tl-d,.tl-s{stroke-dasharray:1 2;stroke-dashoffset:1.01;animation:tlDraw .8s cubic-bezier(.6,.05,.2,1) .05s forwards}
 .tl-s{animation-duration:.3s;animation-delay:.3s}
 @keyframes tlDraw{to{stroke-dashoffset:0}}
-.tl{display:block}.lg-tl{width:270px;max-width:80%;margin:2px auto 12px}.tl-div{fill:var(--brand,#ff453a)}
+.tl{display:block}
+/* вход: значок программы + название шрифтом программы (большой логотип сюда не подходит — руководитель, 28.12.2026) */
+.lg-top{text-align:center;margin:4px 0 22px}
+.lg-ic{display:inline-flex;align-items:center;justify-content:center;width:68px;height:68px;border-radius:15px;background:#000;margin-bottom:14px}
+.lg-ic svg{width:41px;height:41px}
+.lg-top h1{margin:0;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:-.02em;color:var(--txt)}
+.lg-top p{margin:4px 0 0;font-size:14px;color:var(--mut)}
+/* у поля есть своя кнопка «глаз» — встроенный глаз Edge прячем */
+.inp:has(+button)::-ms-reveal,.inp:has(+button)::-ms-clear{display:none}
+.tl-div{fill:var(--brand,#ff453a)}
 @keyframes busyfade{from{opacity:0}to{opacity:1}}
 @keyframes busypop{from{opacity:0;transform:scale(.92) translateY(8px)}to{opacity:1;transform:none}}
 @keyframes busyspin{to{transform:rotate(360deg)}}
@@ -17414,8 +17423,11 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
     <div className="te" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
       <style>{CSS}</style>
       <div className="card lg-card" style={{ width: 440, maxWidth: "calc(100vw - 24px)", padding: "30px 34px", boxShadow: "0 24px 60px rgba(18,24,27,.16)" }}>
-        <div className="logo" style={{ textAlign: "center", marginBottom: 4, color: "var(--txt)" }}><TELockup cls="lg-tl" /><small style={{ color: "var(--mut)" }}>procurement & finance OS</small></div>
-        <h3 style={{ textAlign: "center", margin: "16px 0 14px" }}>Вход в систему</h3>
+        <div className="lg-top">
+          <span className="lg-ic"><svg viewBox="0 0 1247 1240" fill="#fff" aria-hidden="true"><TESignPaths /></svg></span>
+          <h1>Thermo Engineering</h1>
+          <p>Вход в систему</p>
+        </div>
         {bootErr && (
           <div className="sm" style={{ color: "var(--bad)", textAlign: "center", marginBottom: 10 }}>
             Нет связи с базой данных: {bootErr}
