@@ -1020,10 +1020,10 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
   // копия накладной: файл-картинка / PDF → фото JPG (L.jpg — готовое фото, второй раз не загружаем); фото, Excel, длинный PDF — копией, как есть
   async function zkCopy(L, p) {
     if (L.jpg && L.jpg.id) { try { return await tg("sendPhoto", { ...p, photo: L.jpg.id }); } catch (e) { console.error("zk jpg:", e && e.message); } }
-    else if (L.img && L.img.id && !L.img.no && upload && file) {
+    else if (L.img && L.img.id && !L.img.noJpg && upload && file) {
       try {
         let f = await file(L.img.id), mime = L.img.mime;
-        if (L.img.pdf) { const b = pdfPng ? await pdfPng(f.bytes) : null; if (!b) { L.img = { ...L.img, no: true }; throw new Error("PDF остаётся файлом"); } f = { bytes: b }; mime = "image/png"; }
+        if (L.img.pdf) { const b = pdfPng ? await pdfPng(f.bytes) : null; if (!b) { L.img = { ...L.img, noJpg: true }; throw new Error("PDF остаётся файлом"); } f = { bytes: b }; mime = "image/png"; }
         const r = await upload("sendPhoto", { ...p, ...(p.reply_markup ? { reply_markup: JSON.stringify(p.reply_markup) } : {}) },
           { field: "photo", name: "nakladnaya." + ({ "image/png": "png", "image/webp": "webp", "image/gif": "gif" }[mime] || "jpg"), bytes: f.bytes, mime });
         const ph = r && r.photo && r.photo[r.photo.length - 1];

@@ -1,16 +1,41 @@
 // Накладная в PDF → картинка для Telegram-бота (просьба руководителя 28.12.2026: накладные — всегда JPG, прайсы — как есть).
 // Рисует PDFium (wasm): index.ts кладёт загрузчик модуля в globalThis.TE_PDFIUM; Telegram из картинки сам делает JPG.
-// null — картинкой нельзя (много страниц — будет мелко; кириллица без встроенного шрифта): тогда уходит PDF, как раньше.
+// null — картинкой нельзя (много страниц — будет мелко; шрифта нет внутри и неизвестно, где какая буква): тогда уходит PDF, как раньше.
 import { deflateSync } from "node:zlib";
 const WASM_URL = "https://cdn.jsdelivr.net/npm/@embedpdf/pdfium@2.15.1/dist/pdfium.wasm";
 const MAX = 2560, BEST = 2.4, MIN = 1.7, GAP = 10, PAD = 12, PAGES = 4; // точки PDF → пиксели: мельче MIN — не прочитать
+const FONT_BASE = globalThis.TE_FONT_BASE || "https://cdn.jsdelivr.net/gh/Akbar-Thermo/thermo-ai-os@14368c0c822857c2b4bee025818d94870c8f1190/supabase/functions/_shared/fonts/";
 let ready = null;
+// шрифты, которых нет внутри PDF (Arial, Times из 1С): вместо них — Liberation Sans (те же ширины, что у Arial, есть кириллица)
+function sysFonts(P, fonts) {
+  const X = P.pdfium, u8 = () => X.HEAPU8, set32 = (p, v) => { const h = u8(); for (let i = 0; i < 4; i++) h[p + i] = (v >>> (8 * i)) & 255; };
+  const table = (f, tag) => { // tag 0 — весь файл, иначе таблица TrueType
+    if (!tag) return f;
+    const v = new DataView(f.buffer, f.byteOffset, f.byteLength), n = v.getUint16(4);
+    for (let i = 0; i < n; i++) { const o = 12 + i * 16; if (v.getUint32(o) === tag >>> 0) return f.subarray(v.getUint32(o + 8), v.getUint32(o + 8) + v.getUint32(o + 12)); }
+    return null;
+  };
+  const cb = [
+    [() => {}, "vi"], // Release
+    [() => {}, "vii"], // EnumFonts
+    [(self, weight, italic, charset, pitch, face) => (weight >= 600 || /bold/i.test(X.UTF8ToString(face)) ? 2 : 1), "iiiiiiii"], // MapFont
+    [(self, face) => (/bold/i.test(X.UTF8ToString(face)) ? 2 : 1), "iii"], // GetFont
+    [(self, h, tag, buf, size) => { const d = table(fonts[h - 1], tag); if (!d) return 0; if (buf && size >= d.length) u8().set(d, buf); return d.length; }, "iiiiii"], // GetFontData
+    [(self, h, buf, size) => { const n = h === 2 ? "Liberation Sans Bold" : "Liberation Sans"; if (buf && size > n.length) { for (let i = 0; i < n.length; i++) u8()[buf + i] = n.charCodeAt(i); u8()[buf + n.length] = 0; } return n.length + 1; }, "iiiii"], // GetFaceName
+    [() => 204, "iii"], // GetFontCharset — кириллица
+    [() => {}, "vii"], // DeleteFont
+  ];
+  const info = X.wasmExports.malloc(4 + cb.length * 4);
+  set32(info, 1); cb.forEach(([f, sig], i) => set32(info + 4 + i * 4, X.addFunction(f, sig)));
+  P.FPDF_SetSystemFontInfo(info);
+}
 async function load() {
   const M = await globalThis.TE_PDFIUM();
-  const r = await fetch(WASM_URL);
-  if (!r.ok) throw new Error("pdfium wasm " + r.status);
-  const P = await M.init({ wasmBinary: await r.arrayBuffer() });
+  const get = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error("загрузка " + u.split("/").pop() + ": " + r.status); return r.arrayBuffer(); };
+  const [wasm, ...fonts] = await Promise.all([get(WASM_URL), get(FONT_BASE + "LiberationSans-Regular.ttf"), get(FONT_BASE + "LiberationSans-Bold.ttf")]);
+  const P = await M.init({ wasmBinary: wasm });
   P.PDFiumExt_Init();
+  sysFonts(P, fonts.map((f) => new Uint8Array(f)));
   return P;
 }
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -26,7 +51,7 @@ function png(w, h, rgb) { // rgb: строки с нулевым байтом ф
   const out = new Uint8Array(parts.reduce((a, p) => a + p.length, 0)); let k = 0; for (const p of parts) { out.set(p, k); k += p.length; }
   return out;
 }
-// кириллица без встроенного шрифта: PDFium нарисует пустоту
+// шрифта внутри нет и не записано, какой знак какая буква — вместо текста вышла бы каша (обычные Arial/Times из 1С рисуются: sysFonts)
 function badFont(P, page) {
   let ext = false;
   const walk = (n, get, deep) => { for (let i = 0; i < n && !ext; i++) { const o = get(i), t = P.FPDFPageObj_GetType(o);
@@ -34,8 +59,8 @@ function badFont(P, page) {
     else if (t === 5 && deep < 5) walk(P.FPDFFormObj_CountObjects(o), (k) => P.FPDFFormObj_GetObject(o, k), deep + 1); } };
   walk(P.FPDFPage_CountObjects(page), (k) => P.FPDFPage_GetObject(page, k), 0);
   if (!ext) return false;
-  const tp = P.FPDFText_LoadPage(page), n = P.FPDFText_CountChars(tp); let bad = false;
-  for (let i = 0; i < n && !bad; i++) { const c = P.FPDFText_GetUnicode(tp, i); bad = (c >= 0x370 && c < 0x2000) || c === 0xfffd; }
+  const tp = P.FPDFText_LoadPage(page), n = P.FPDFText_CountChars(tp); let bad = n === 0;
+  for (let i = 0; i < n && !bad; i++) { const c = P.FPDFText_GetUnicode(tp, i); bad = (c < 32 && c !== 9 && c !== 10 && c !== 13) || (c >= 0x7f && c < 0xa0) || (c >= 0xe000 && c < 0xf900) || c >= 0xfffd; }
   P.FPDFText_ClosePage(tp); return bad;
 }
 // кусок страницы (в точках) → BGRA
@@ -61,7 +86,7 @@ export async function pdfPng(bytes) {
     for (let i = 0; i < n; i++) {
       const page = P.FPDF_LoadPage(doc, i); if (!page) return null;
       const g = { page, W: P.FPDF_GetPageWidthF(page), H: P.FPDF_GetPageHeightF(page) }; pages.push(g);
-      if (badFont(P, page)) { console.log("pdf jpg: шрифт не встроен"); return null; }
+      if (badFont(P, page)) { console.log("pdf jpg: текст без шрифта и без таблицы букв"); return null; }
       if (Math.max(g.W, g.H) > 5000) return null;
       const w = Math.ceil(g.W), h = Math.ceil(g.H); // белые поля — долой
       g.box = draw(P, page, g.W, g.H, 1, 0, 0, w, h, (px, st) => {

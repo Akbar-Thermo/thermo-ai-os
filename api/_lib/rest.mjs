@@ -14,7 +14,10 @@ export function makeRest({ url, anon, login, password, fetchImpl = globalThis.fe
   const missing = {}; // колонки, которых нет в базе (как в программе: запись повторяется без них)
   const headers = (extra) => ({ apikey: anon, Authorization: "Bearer " + anon, "Content-Type": "application/json", ...(token ? { "x-te-session": token } : {}), ...(extra || {}) });
   async function raw(method, path, body, extra) {
-    const r = await fetchImpl(base + path, { method, headers: headers(extra), body: body == null ? undefined : JSON.stringify(body) });
+    const go = () => fetchImpl(base + path, { method, headers: headers(extra), body: body == null ? undefined : JSON.stringify(body) });
+    let r;
+    // связь оборвалась — чтение повторяем один раз (запись не повторяем: могла уже сохраниться)
+    try { r = await go(); } catch (e) { if (method !== "GET") throw e; await new Promise((z) => setTimeout(z, 300)); r = await go(); }
     const text = await r.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
