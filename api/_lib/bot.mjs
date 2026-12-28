@@ -395,7 +395,7 @@ export async function setupMenu(tg) {
 // smeta: true — отдельный бот смет (@…smeta_bot): только личный чат, любой текст / фото / PDF / голос → смета
 // zakaz: true — бот поставщиков (@…: заказы в группы поставщиков, их накладные → группа расходов)
 // unified: true — один бот на всё: личный чат как у кассы + смета + заказы поставщикам; группы поставщиков — как zakaz, остальные — как касса
-export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = null, file = null, voice = null, memKey = "", reader = null, sheet = null, smeta = false, zakaz = false, unified = false }) {
+export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = null, file = null, voice = null, memKey = "", reader = null, sheet = null, pdfPng = null, smeta = false, zakaz = false, unified = false }) {
   // unified: yagona Thermo bot — kassa (tg) + postavshiklar (zakaz) + smeta bitta botda (guruh turi bo'yicha ajratiladi)
   const SM = smeta || unified, ZKON = zakaz || unified;
   const nameOf = (u) => (u ? [u.first_name, u.last_name].filter(Boolean).join(" ") || (u.username ? "@" + u.username : "") : "") || "—";
@@ -1015,16 +1015,17 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       L.master ? "мастер: " + L.master : "", it.length ? "товары: " + it.map((x) => [x.name, x.qty, x.unit, x.price ? "× " + x.price : ""].filter((v) => v !== "" && v != null).join(" ")).join("; ") : ""]
       .filter(Boolean).join(" · ");
   }
-  // картинка, присланная ФАЙЛОМ (PNG, JPG…): всегда отправляем как фото — Telegram сам делает из неё JPG (просьба руководителя 28.12.2026)
-  const zkImg = (m) => { const s = m && m.document ? mediaSource(m) : null; return s && !s.pdf ? { id: s.id, mime: s.mime } : null; };
-  // копия накладной: файл-картинка → фото JPG (L.jpg — готовое фото, второй раз не загружаем); фото, PDF, Excel — копией, как есть
+  // накладная, присланная ФАЙЛОМ (PNG, JPG, PDF): всегда отправляем как фото — Telegram сам делает из неё JPG (просьба руководителя 28.12.2026)
+  const zkImg = (m) => { const s = m && m.document ? mediaSource(m) : null; return s ? (s.pdf ? { id: s.id, pdf: true } : { id: s.id, mime: s.mime }) : null; };
+  // копия накладной: файл-картинка / PDF → фото JPG (L.jpg — готовое фото, второй раз не загружаем); фото, Excel, длинный PDF — копией, как есть
   async function zkCopy(L, p) {
     if (L.jpg && L.jpg.id) { try { return await tg("sendPhoto", { ...p, photo: L.jpg.id }); } catch (e) { console.error("zk jpg:", e && e.message); } }
-    else if (L.img && L.img.id && upload && file) {
+    else if (L.img && L.img.id && !L.img.no && upload && file) {
       try {
-        const f = await file(L.img.id);
+        let f = await file(L.img.id), mime = L.img.mime;
+        if (L.img.pdf) { const b = pdfPng ? await pdfPng(f.bytes) : null; if (!b) { L.img = { ...L.img, no: true }; throw new Error("PDF остаётся файлом"); } f = { bytes: b }; mime = "image/png"; }
         const r = await upload("sendPhoto", { ...p, ...(p.reply_markup ? { reply_markup: JSON.stringify(p.reply_markup) } : {}) },
-          { field: "photo", name: "nakladnaya." + ({ "image/png": "png", "image/webp": "webp", "image/gif": "gif" }[L.img.mime] || "jpg"), bytes: f.bytes, mime: L.img.mime });
+          { field: "photo", name: "nakladnaya." + ({ "image/png": "png", "image/webp": "webp", "image/gif": "gif" }[mime] || "jpg"), bytes: f.bytes, mime });
         const ph = r && r.photo && r.photo[r.photo.length - 1];
         if (ph) L.jpg = { id: ph.file_id, fu: ph.file_unique_id || "" };
         return r;

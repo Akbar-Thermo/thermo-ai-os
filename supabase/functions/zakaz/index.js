@@ -8,6 +8,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { attInitCheck } from "../../../src/att.mjs";
 import { ordSheetPng } from "../../../src/ordsheet.mjs";
+import { pdfPng } from "../../../src/pdfimg.mjs";
 import { makeRest } from "../tg/_lib/rest.mjs";
 import { makeBot } from "../tg/_lib/bot.mjs";
 import { makeAI } from "../tg/_lib/ai.mjs";
@@ -53,7 +54,7 @@ function sheet(bytes) {
   const wb = X.read(bytes, { type: "array" });
   return wb.SheetNames.map((n) => X.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "" }));
 }
-const getBot = () => bot || (bot = makeBot({ db: makeRest({ url: URL_, anon: ANON, login: LOGIN, password: PASS }), tg, upload, ai: AI, file: download, voice: VOICE, memKey: TOKEN, sheet, unified: true }));
+const getBot = () => bot || (bot = makeBot({ db: makeRest({ url: URL_, anon: ANON, login: LOGIN, password: PASS }), tg, upload, ai: AI, file: download, voice: VOICE, memKey: TOKEN, sheet, pdfPng, unified: true }));
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 // Davomat Mini App (public/davomat): ?att=info — Mini App yoqilganmi; POST ?att=1 { init, code, lat, lon, acc } — keldi/ketdi
