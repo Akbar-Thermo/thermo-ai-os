@@ -871,7 +871,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       obj: null, name: "", batch: null, diff: [], guess: G.guess, why: G.why, buyer: String((inv && inv.buyer) || "").slice(0, 200),
       cands: all.slice(0, 6).map((c) => ({ obj: c.o.id, name: c.o.name || "", batch: c.b.no, draft: !C.isLive(c.o) })),
       items, cur, rate, total: numv(inv && inv.total), number: String((inv && inv.number) || "").slice(0, 40), date: (inv && inv.date) || "", at: now().toISOString(),
-      fuid: fuidOf(msg), md: Number(msg.date) || null };
+      fuid: fuidOf(msg), img: zkImg(msg), md: Number(msg.date) || null };
     // накладная на наш заказ (ответ на сообщение заказа или уверенная догадка совпала с отправленным заказом) — объект известен
     const ords = (await db.select("requests", "mode=eq." + ZK_ORD + "&order=created_at.desc&limit=200&select=id,lines")).filter((r) => r.lines && String(r.lines.chat) === chatId && r.lines.msg && r.lines.obj);
     const rid = msg.reply_to_message && msg.reply_to_message.message_id;
@@ -955,7 +955,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const L = { kind: "ret", sup: supId || null, supName: (sups.find((s) => s.id === supId) || {}).name || (inv && inv.supplier) || "", chat: String(msg.chat.id), msg: msg.message_id,
       obj: null, retKey: null, name: "", guess: sure ? 0 : -1,
       cands: all.slice(0, 6).map((x) => ({ key: x.g.key, name: x.g.name, date: x.g.date, obj: x.g.obj, sum: x.g.sum, items: x.g.items })),
-      items, cur, rate, total: Math.abs(numv(inv && inv.total)), number: String((inv && inv.number) || "").slice(0, 40), date: (inv && inv.date) || "", at: now().toISOString() };
+      items, cur, rate, total: Math.abs(numv(inv && inv.total)), number: String((inv && inv.number) || "").slice(0, 40), date: (inv && inv.date) || "", at: now().toISOString(), fuid: fuidOf(msg), img: zkImg(msg), md: Number(msg.date) || null };
     const row = (await db.insert("requests", { mode: ZK_INV, source: "config", lines: L }))[0];
     if (!row) return;
     return zkAsk(row.id, L, z);
@@ -1015,6 +1015,23 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
       L.master ? "мастер: " + L.master : "", it.length ? "товары: " + it.map((x) => [x.name, x.qty, x.unit, x.price ? "× " + x.price : ""].filter((v) => v !== "" && v != null).join(" ")).join("; ") : ""]
       .filter(Boolean).join(" · ");
   }
+  // картинка, присланная ФАЙЛОМ (PNG, JPG…): всегда отправляем как фото — Telegram сам делает из неё JPG (просьба руководителя 28.12.2026)
+  const zkImg = (m) => { const s = m && m.document ? mediaSource(m) : null; return s && !s.pdf ? { id: s.id, mime: s.mime } : null; };
+  // копия накладной: файл-картинка → фото JPG (L.jpg — готовое фото, второй раз не загружаем); фото, PDF, Excel — копией, как есть
+  async function zkCopy(L, p) {
+    if (L.jpg && L.jpg.id) { try { return await tg("sendPhoto", { ...p, photo: L.jpg.id }); } catch (e) { console.error("zk jpg:", e && e.message); } }
+    else if (L.img && L.img.id && upload && file) {
+      try {
+        const f = await file(L.img.id);
+        const r = await upload("sendPhoto", { ...p, ...(p.reply_markup ? { reply_markup: JSON.stringify(p.reply_markup) } : {}) },
+          { field: "photo", name: "nakladnaya." + ({ "image/png": "png", "image/webp": "webp", "image/gif": "gif" }[L.img.mime] || "jpg"), bytes: f.bytes, mime: L.img.mime });
+        const ph = r && r.photo && r.photo[r.photo.length - 1];
+        if (ph) L.jpg = { id: ph.file_id, fu: ph.file_unique_id || "" };
+        return r;
+      } catch (e) { console.error("zk jpg:", e && e.message); }
+    }
+    return tg("copyMessage", { ...p, from_chat_id: L.chat, message_id: L.msg });
+  }
   async function zkPost(id, L, z) {
     if (!z.exp) return L;
     // накладная без объекта в группу расходов не идёт (решение руководителя 24.12.2026): ждёт выбора в личке
@@ -1022,7 +1039,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if ((L.obj || L.retObj) && L.master == null) L = { ...L, master: await zkMaster(L.obj || L.retObj) };
     const cap = zkCaption(L);
     let r = null;
-    try { r = await tg("copyMessage", { chat_id: z.exp, from_chat_id: L.chat, message_id: L.msg, caption: cap, parse_mode: "HTML" }); }
+    try { r = await zkCopy(L, { chat_id: z.exp, caption: cap, parse_mode: "HTML" }); }
     catch (e) { console.error("zk copy:", e && e.message); try { r = await send(z.exp, cap); } catch (e2) {} }
     L = { ...L, exp: z.exp, expMsg: (r && r.message_id) || null };
     await db.update("requests", "id=eq." + id, { lines: L });
@@ -1180,7 +1197,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (fu) {
       const og = msg.forward_origin || null, odate = Number((og && og.date) || msg.forward_date || 0);
       const rows = (await db.select("requests", "mode=eq." + ZK_INV + "&created_at=gte." + since + "&order=created_at.desc&limit=200&select=id,lines")).filter((r) => r.lines && (r.lines.kind === "inv" || r.lines.kind === "ret"));
-      let row = rows.find((r) => r.lines.fuid && r.lines.fuid === fu);
+      let row = rows.find((r) => (r.lines.fuid && r.lines.fuid === fu) || (r.lines.jpg && r.lines.jpg.fu === fu));
       if (!row && og && og.type === "chat" && og.chat) row = rows.find((r) => String(r.lines.chat) === String(og.chat.id) && Number(r.lines.msg) === Number(og.message_id));
       if (!row && odate) row = rows.filter((r) => r.lines.md ? Number(r.lines.md) === odate : Math.abs(Date.parse(r.lines.at || 0) / 1000 - odate) <= 120)
         .sort((a, b) => Math.abs(Date.parse(a.lines.at) / 1000 - odate) - Math.abs(Date.parse(b.lines.at) / 1000 - odate))[0];
@@ -1392,7 +1409,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     if (!zkWaiting(row.lines) || (row.lines.noobj && !row.lines.auto)) return zkAlready(row, ans);
     const L = row.lines, { cap, kb } = zkAskView(row.id, L);
     let r = null;
-    try { r = await tg("copyMessage", { chat_id: me.tg, from_chat_id: L.chat, message_id: L.msg, caption: cap, parse_mode: "HTML", reply_markup: kb }); } catch (e) { try { r = await send(me.tg, cap, { reply_markup: kb }); } catch (e2) {} }
+    try { r = await zkCopy(L, { chat_id: me.tg, caption: cap, parse_mode: "HTML", reply_markup: kb }); } catch (e) { try { r = await send(me.tg, cap, { reply_markup: kb }); } catch (e2) {} }
     if (r && r.message_id) await db.update("requests", "id=eq." + row.id, { lines: { ...L, pm: [...(L.pm || []), { tg: String(me.tg), msg: r.message_id, cap: true }] } });
     return ans();
   }
@@ -1413,7 +1430,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     const { cap, kb } = zkAskView(id, L);
     const pm = [];
     for (const m of who) {
-      try { const r = await tg("copyMessage", { chat_id: m.tg, from_chat_id: L.chat, message_id: L.msg, caption: cap, parse_mode: "HTML", reply_markup: kb }); pm.push({ tg: String(m.tg), msg: r && r.message_id, cap: true }); }
+      try { const r = await zkCopy(L, { chat_id: m.tg, caption: cap, parse_mode: "HTML", reply_markup: kb }); pm.push({ tg: String(m.tg), msg: r && r.message_id, cap: true }); }
       catch (e) { try { const r = await send(m.tg, cap, { reply_markup: kb }); pm.push({ tg: String(m.tg), msg: r && r.message_id }); } catch (e2) { /* человек ещё не открыл бота */ } }
     }
     if (!pm.length) { await db.update("requests", "id=eq." + id, { lines: L }); return; } // некому выбрать — ждёт (без объекта в группу не шлём)
@@ -1630,6 +1647,7 @@ export function makeBot({ db, tg, now = () => new Date(), upload = null, ai = nu
     }
     if (!zkCanPick(me, z) && !L.pm.some((p) => p.tg === String(me.tg))) return ans("Этот раздел вам не открыт", true);
     if (L.obj || L.retKey || L.skip || (L.noobj && !L.auto) || L.manual) return zkAlready(row, ans);
+    if (!L.img && !L.jpg && cq.message && cq.message.document) L = { ...L, img: zkImg(cq.message) }; // карточка до 28.12.2026: файл берём из неё самой
     if (act === "zm") { // «Qo'lda kiritish»: что человек напишет — то и будет объектом в подписи (без поиска по программе)
       L = { ...L, wait: { tg: String(me.tg), at: now().toISOString() } };
       await db.update("requests", "id=eq." + row.id, { lines: L });
