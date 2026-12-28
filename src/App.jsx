@@ -749,7 +749,11 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
    запрос закончился — полоса добегает до конца, экран гаснет (как .intro.out) */
 .busywrap{position:fixed;inset:0;z-index:5000;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;background:rgba(0,0,0,.86);backdrop-filter:blur(14px) saturate(120%);-webkit-backdrop-filter:blur(14px) saturate(120%);animation:busyfade .3s ease-out both}
 .busywrap.out{animation:busyLift .45s cubic-bezier(.32,.72,0,1) both}
-.busy-mark{width:110px;height:110px;animation:busyMark .8s cubic-bezier(.22,1,.36,1) .05s both}
+.busy-mark{width:96px;height:96px}
+.tl-d,.tl-s{stroke-dasharray:1 2;stroke-dashoffset:1.01;animation:tlDraw .8s cubic-bezier(.6,.05,.2,1) .05s forwards}
+.tl-s{animation-duration:.3s;animation-delay:.3s}
+@keyframes tlDraw{to{stroke-dashoffset:0}}
+.tl{display:block}.lg-tl{width:270px;max-width:80%;margin:2px auto 12px}.tl-div{fill:var(--brand,#ff453a)}
 .busy-bar{width:150px;height:4px;margin-top:56px;border-radius:2px;background:rgba(255,255,255,.22);overflow:hidden;animation:busyfade .4s ease .2s both}
 .busy-bar i{display:block;height:100%;width:100%;border-radius:2px;background:#fff;transform-origin:left;transform:scaleX(.06);animation:busyLoad 7s cubic-bezier(.15,.7,.25,1) .25s both}
 .busywrap.out .busy-bar i{animation:none;transform:scaleX(1);transition:transform .22s ease-out}
@@ -760,9 +764,8 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 @keyframes busypulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.9);opacity:.75}}
 @keyframes busydot{0%,80%,100%{opacity:.2;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 @keyframes busyLift{0%{opacity:1}100%{opacity:0;transform:scale(1.03)}}
-@keyframes busyMark{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 @keyframes busyLoad{0%{transform:scaleX(.06)}100%{transform:scaleX(.92)}}
-@media(prefers-reduced-motion:reduce){.busywrap,.busywrap.out,.busy-mark,.busy-bar,.busy-bar i{animation-duration:.01s;animation-delay:0s}}
+@media(prefers-reduced-motion:reduce){.busywrap,.busywrap.out,.tl-d,.tl-s,.busy-bar,.busy-bar i{animation-duration:.01s;animation-delay:0s}}
 .busycard{display:flex;flex-direction:column;align-items:center;gap:16px;padding:28px 38px 24px;border-radius:var(--r-xl);background:var(--panel);border:1px solid var(--line);box-shadow:0 28px 80px rgba(0,0,0,.4),0 0 0 1px color-mix(in srgb,var(--acc) 8%,transparent);animation:busypop .28s cubic-bezier(.2,.9,.3,1.2)}
 .busyring{position:relative;width:84px;height:84px}
 .busyring .r1{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,color-mix(in srgb,var(--acc) 15%,transparent) 90deg,var(--acc) 330deg,transparent 360deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 4px));animation:busyspin .9s linear infinite}
@@ -4512,6 +4515,28 @@ function askConfirm(o) {
    наш список (как у подсказок клиента/мастера). Сам <select> остаётся настоящим — значение меняется через него
    и событие change, поэтому все обработчики onChange работают как раньше. На телефоне — системный список. */
 const SEL_SETTER = typeof HTMLSelectElement !== "undefined" ? Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set : null;
+/* Логотип Thermo Engineering (28.12.2026, файлы руководителя TE_SIGN / Thermo): знак — две «ленты», которые вырастают из букв T и E.
+   Тот же рисунок — в index.html (телефон) и в значках public/*.png. Рисование — масками: штрих идёт по ленте. */
+const TE_A = "M0 383V0H1247V817H668V429H965V508H747V581H934V660H747V738H1148V100H100V383Z", TE_B = "M0 429H603V508H480V817H401V508H100V1140H1148V858H1247V1240H0Z";
+const TE_W1 = "M538 143V35H495V4H620V35H577V143ZM727 143V4H766V143ZM634 143V4H673V143ZM671 89V56H730V89ZM795 143V4H904V34H834V112H907V143ZM831 87V58H896V87ZM928 143V4H990Q1021 4 1037 17Q1054 31 1054 55Q1054 71 1046 82Q1038 94 1025 100Q1011 106 992 106H950L967 89V143ZM1014 143 979 92H1021L1056 143ZM967 94 950 76H989Q1002 76 1008 70Q1014 65 1014 55Q1014 46 1008 40Q1002 35 989 35H950L967 17ZM1076 143V4H1108L1166 98H1149L1205 4H1238L1238 143H1202L1201 59H1207L1166 129H1148L1105 59H1112V143ZM1335 146Q1319 146 1305 140Q1290 135 1280 125Q1270 115 1264 102Q1258 89 1258 73Q1258 58 1264 44Q1270 31 1280 22Q1290 12 1305 6Q1319 1 1335 1Q1352 1 1366 6Q1380 12 1391 21Q1401 31 1407 44Q1413 58 1413 73Q1413 89 1407 102Q1401 115 1391 125Q1380 135 1366 140Q1352 146 1335 146ZM1335 113Q1343 113 1350 110Q1357 108 1362 102Q1367 97 1370 90Q1373 82 1373 73Q1373 64 1370 57Q1367 50 1362 44Q1357 39 1350 36Q1343 33 1335 33Q1327 33 1321 36Q1314 39 1309 44Q1303 50 1301 57Q1298 64 1298 73Q1298 82 1301 90Q1303 97 1309 102Q1314 108 1321 110Q1327 113 1335 113Z";
+const TE_W2 = "M516 354V214H625V245H555V323H628V354ZM552 297V268H617V297ZM650 354V214H682L759 307H744V214H782V354H750L673 261H689V354ZM880 356Q863 356 849 351Q835 346 825 336Q814 326 809 313Q803 300 803 284Q803 268 809 255Q814 241 825 232Q835 222 849 217Q864 211 881 211Q900 211 916 218Q931 225 942 237L916 260Q909 252 901 248Q893 244 883 244Q874 244 866 247Q859 250 854 255Q848 260 846 267Q843 275 843 284Q843 293 846 300Q848 307 854 313Q859 318 866 321Q873 324 882 324Q891 324 899 321Q908 318 916 311L938 339Q926 347 911 352Q895 356 880 356ZM938 339 903 333V281H938ZM963 354V214H1002V354ZM1030 354V214H1062L1139 307H1124V214H1162V354H1130L1053 261H1069V354ZM1191 354V214H1300V245H1230V323H1303V354ZM1227 297V268H1292V297ZM1324 354V214H1433V245H1363V323H1436V354ZM1360 297V268H1425V297ZM1458 354V214H1520Q1551 214 1567 228Q1584 242 1584 266Q1584 281 1576 293Q1568 304 1555 310Q1541 316 1522 316H1480L1497 300V354ZM1544 354 1509 303H1551L1586 354ZM1497 304 1480 286H1519Q1532 286 1538 281Q1544 275 1544 266Q1544 256 1538 251Q1532 245 1519 245H1480L1497 227ZM1605 354V214H1644V354ZM1673 354V214H1705L1782 307H1767V214H1805V354H1773L1696 261H1712V354ZM1903 356Q1886 356 1872 351Q1858 346 1848 336Q1837 326 1832 313Q1826 300 1826 284Q1826 268 1832 255Q1837 241 1848 232Q1858 222 1872 217Q1887 211 1904 211Q1923 211 1939 218Q1954 225 1965 237L1939 260Q1932 252 1924 248Q1916 244 1906 244Q1897 244 1889 247Q1882 250 1877 255Q1871 260 1869 267Q1866 275 1866 284Q1866 293 1869 300Q1871 307 1877 313Q1882 318 1889 321Q1896 324 1905 324Q1914 324 1922 321Q1931 318 1939 311L1961 339Q1949 347 1934 352Q1918 356 1903 356ZM1961 339 1926 333V281H1961Z";
+// draw: лента прорисовывается (классы .tl-d — основной ход, .tl-s — перекладина E и ножка T); id — чтобы маски разных знаков не путались
+function TESignPaths({ draw, id }) {
+  if (!draw) return <><path d={TE_A} /><path d={TE_B} /></>;
+  const m = { fill: "none", stroke: "#fff", pathLength: 1 };
+  return <>
+    <mask id={id + "a"} maskUnits="userSpaceOnUse" x="-10" y="-10" width="1270" height="1270"><path className="tl-d" {...m} strokeWidth="104" d="M975 468.5H707.5V777.5H1197.5V50H50V395" /><path className="tl-s" {...m} strokeWidth="90" d="M735 620.5H945" /></mask>
+    <mask id={id + "b"} maskUnits="userSpaceOnUse" x="-10" y="-10" width="1270" height="1270"><path className="tl-d" {...m} strokeWidth="104" d="M615 468.5H50V1190H1197.5V846" /><path className="tl-s" {...m} strokeWidth="90" d="M440.5 495V830" /></mask>
+    <path d={TE_A} mask={"url(#" + id + "a)"} /><path d={TE_B} mask={"url(#" + id + "b)"} />
+  </>;
+}
+const TELockup = ({ cls = "", draw = false, id = "tl" }) => (
+  <svg className={"tl " + cls} viewBox="0 0 1964 356" fill="currentColor" role="img" aria-label="Thermo Engineering">
+    <g className="tl-sign"><g transform="scale(.2863)"><TESignPaths draw={draw} id={id} /></g></g>
+    <path className="tl-div" d="M416 1h30v353h-30z" />
+    <g className="tl-w w1"><path d={TE_W1} /></g><g className="tl-w w2"><path d={TE_W2} /></g>
+  </svg>
+);
 // полоска сверху + плашка «Подождите…», пока идут запросы (появляется через 0,3 с, чтобы не мигать)
 function BusyIndicator() {
   const [n, setN] = useState(BUSY_N);
@@ -4535,13 +4560,8 @@ function BusyIndicator() {
   if (!show) return null;
   return (
     <div className={"busywrap" + (out ? " out" : "")} role="status" aria-live="polite" aria-label={slow ? "Связь медленная — данные ещё загружаются" : "Подождите, система работает"}>
-      {/* как заставка при F5: белый знак TE и полоса загрузки под ним */}
-      <svg className="busy-mark" viewBox="0 0 300 300" aria-hidden="true">
-        <g transform="translate(150 150) scale(0.96) translate(-143 -126.5)">
-          <path d="M39 26H240A28 28 0 0 1 268 54V56H124V193L95 227V56H18Z" fill="#fff" />
-          <path d="M145 85H263L244 115H175V154H262L244 181H145Z" fill="#fff" />
-        </g>
-      </svg>
+      {/* как заставка при F5: белый знак TE (прорисовывается) и полоса загрузки под ним */}
+      <svg className="busy-mark" viewBox="0 0 1247 1240" fill="#fff" aria-hidden="true"><TESignPaths draw id="tb" /></svg>
       <div className="busy-bar"><i /></div>
     </div>
   );
@@ -15209,7 +15229,7 @@ function useChatNotify(team, me, onOpen) {
     if (!hidden || typeof Notification === "undefined" || Notification.permission !== "granted") return;
     const m = show[show.length - 1], L = m.lines || {}, k = chatKey(L, me.id);
     try {
-      const n = new Notification((L.author || "Сообщение") + (k === "all" ? " · Общий чат" : ""), { body: chatPreview(L).slice(0, 160), tag: "te-chat-" + k, icon: "/icon-192.png", silent: true });
+      const n = new Notification((L.author || "Сообщение") + (k === "all" ? " · Общий чат" : ""), { body: chatPreview(L).slice(0, 160), tag: "te-chat-" + k, icon: "/icon-192.png?v=2", silent: true });
       n.onclick = () => { try { window.focus(); } catch (e) {} n.close(); openRef.current && openRef.current(k); };
     } catch (e) {}
   }, [team.msgs, team.ready]);
@@ -17399,7 +17419,7 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
     <div className="te" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
       <style>{CSS}</style>
       <div className="card lg-card" style={{ width: 440, maxWidth: "calc(100vw - 24px)", padding: "30px 34px", boxShadow: "0 24px 60px rgba(18,24,27,.16)" }}>
-        <div className="logo" style={{ textAlign: "center", marginBottom: 4, color: "var(--txt)" }}>THERMO<span>•</span>ENGINEERING<small style={{ color: "var(--mut)" }}>procurement & finance OS</small></div>
+        <div className="logo" style={{ textAlign: "center", marginBottom: 4, color: "var(--txt)" }}><TELockup cls="lg-tl" /><small style={{ color: "var(--mut)" }}>procurement & finance OS</small></div>
         <h3 style={{ textAlign: "center", margin: "16px 0 14px" }}>Вход в систему</h3>
         {bootErr && (
           <div className="sm" style={{ color: "var(--bad)", textAlign: "center", marginBottom: 10 }}>
@@ -17586,26 +17606,35 @@ function Calculator({ onClose }) {
 
 
 /* ============ ЗАСТАВКА ПРИ ЗАГРУЗКЕ ============
-   Чёрный занавес опускается сверху, белые буквы «TE» проявляются из размытия, под ними прорисовывается красная линия;
-   когда база загрузилась — занавес уезжает вверх (то же движение в обратную сторону). Без текста. */
-// заставка при входе — как загрузка Mac: чёрный экран, знак спокойно проявляется, под ним тонкая полоса загрузки
+   Логотип компании (28.12.2026): в центре прорисовывается знак TE, отъезжает влево, из-за красной черты выезжает
+   THERMO ENGINEERING; под ним тонкая полоса загрузки */
+// чёрный экран, полоса
 // (серая дорожка, белая заливка). Уход — заставка растворяется, а программа под ней «наплывает» из лёгкой
 // размытости и масштаба (как переход с экрана входа на рабочий стол macOS / запуск приложения в iOS)
 const INTRO_CSS = `
 .intro{position:fixed;inset:0;z-index:10000;background:#000;display:flex;align-items:center;justify-content:center;flex-direction:column}
 .intro.out{animation:introLift .6s cubic-bezier(.32,.72,0,1) both;pointer-events:none}
-.intro-mark{width:110px;height:110px;animation:introMark 1s cubic-bezier(.22,1,.36,1) .05s both}
+.intro-mark{width:min(460px,72vw);color:#fff}
+.intro .tl-d,.intro .tl-s{stroke-dasharray:1 2;stroke-dashoffset:1.01;animation:tlDraw .7s cubic-bezier(.6,.05,.2,1) .05s forwards}
+.intro .tl-s{animation-duration:.28s;animation-delay:.28s}
+@keyframes tlDraw{to{stroke-dashoffset:0}}
+.intro .tl-div{fill:#ff453a;transform-box:fill-box;transform-origin:center;animation:tlDiv .4s cubic-bezier(.22,1,.36,1) .86s both}
+.intro .tl-sign{animation:tlSign .5s cubic-bezier(.32,.72,0,1) .56s both}
+.intro .tl-w{animation:tlWord .55s cubic-bezier(.22,1,.36,1) .88s both}
+.intro .w2{animation-delay:.94s}
+@keyframes tlSign{from{transform:translateX(803px)}to{transform:none}}
+@keyframes tlDiv{from{transform:scaleY(0)}to{transform:none}}
+@keyframes tlWord{from{opacity:0;transform:translateX(-90px);clip-path:inset(-5% 100% -5% 0)}to{opacity:1;transform:none;clip-path:inset(-5% -1% -5% -1%)}}
 .intro-bar{width:150px;height:4px;margin-top:56px;border-radius:2px;background:rgba(255,255,255,.22);overflow:hidden;animation:introFade .5s ease .35s both}
 .intro-bar i{display:block;height:100%;width:100%;border-radius:2px;background:#fff;transform-origin:left;transform:scaleX(.08);animation:introLoad 2.4s cubic-bezier(.2,.6,.3,1) .45s both}
 .intro.out .intro-bar i{animation:none;transform:scaleX(1);transition:transform .25s ease-out}
-.intro.still .intro-mark,.intro.still .intro-bar,.intro.still .intro-bar i{animation:none}
+.intro.still .tl-div,.intro.still .tl-sign,.intro.still .tl-w,.intro.still .intro-bar,.intro.still .intro-bar i{animation:none}
 @keyframes introLift{0%{opacity:1}100%{opacity:0;transform:scale(1.04)}}
-@keyframes introMark{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 @keyframes introFade{from{opacity:0}to{opacity:1}}
 @keyframes introLoad{from{transform:scaleX(.08)}to{transform:scaleX(.82)}}
 @keyframes appEnter{from{transform:scale(1.035);filter:blur(8px)}to{transform:none;filter:none}}
 html.app-enter .te{animation:appEnter .75s cubic-bezier(.32,.72,0,1) both;transform-origin:50% 40%}
-@media(prefers-reduced-motion:reduce){.intro,.intro.out,.intro-mark,.intro-bar,.intro-bar i{animation-duration:.01s;animation-delay:0s}html.app-enter .te{animation:none}}
+@media(prefers-reduced-motion:reduce){.intro,.intro.out,.intro .tl-d,.intro .tl-s,.intro .tl-div,.intro .tl-sign,.intro .tl-w,.intro-bar,.intro-bar i{animation-duration:.01s;animation-delay:0s}html.app-enter .te{animation:none}}
 `;
 function Intro({ out = false, onDone }) {
   // телефон: знак уже нарисован в index.html — без повторной анимации (не мигает)
@@ -17630,12 +17659,7 @@ function Intro({ out = false, onDone }) {
   return (
     <div className={"intro" + (out ? " out" : "") + (still ? " still" : "")} aria-hidden="true" onAnimationEnd={(e) => { if (out && e.target === e.currentTarget && e.animationName === "introLift" && onDone) onDone(); }}>
       <style>{INTRO_CSS}</style>
-      <svg className="intro-mark" viewBox="0 0 300 300">
-        <g transform="translate(150 150) scale(0.96) translate(-143 -126.5)">
-          <path className="t" d="M39 26H240A28 28 0 0 1 268 54V56H124V193L95 227V56H18Z" fill="#fff" />
-          <path className="e" d="M145 85H263L244 115H175V154H262L244 181H145Z" fill="#fff" />
-        </g>
-      </svg>
+      <TELockup cls="intro-mark" draw={!still} id="ti" />
       <div className="intro-bar"><i /></div>
     </div>
   );
@@ -17670,7 +17694,7 @@ function IosInstallHint() {
   const close = () => { try { localStorage.setItem(IOS_HINT_KEY, "1"); } catch (e) {} setMode(null); };
   return (
     <div className="ioshint" role="note">
-      <img src="/apple-touch-icon.png" alt="" width="42" height="42" />
+      <img src="/apple-touch-icon.png?v=2" alt="" width="42" height="42" />
       <div className="ioshint-t">
         <b>Установите Thermo на iPhone</b> — значок TE на экране, вход в одно касание, без ссылки.
         {mode === "safari" && <div><b>«•••»</b> справа от адреса (на старых iOS — сразу <ShareIco />) → <ShareIco /> «Поделиться» → пролистайте список вниз (или «Ещё») → <b>«На экран „Домой“»</b> (англ. «Add to Home Screen») → «Добавить».</div>}
@@ -17885,14 +17909,14 @@ function CloudChange({ user, onClose, toast }) {
 }
 function AppInner() {
   const [ready, setReady] = useState(false);
-  // заставка: чёрный экран с первой же секунды (index.html), знак проигрывается ~0,9 с, не меньше 1 с — потом уезжает вверх
+  // заставка: чёрный экран с первой же секунды (index.html), логотип проигрывается ~1,4 с, не меньше 1,5 с — потом растворяется
   const introStart = useRef(Date.now());
   const [introOut, setIntroOut] = useState(false);
   const [introGone, setIntroGone] = useState(false);
   useEffect(() => {
     if (!ready || introOut) return;
     if (isPhone()) { setIntroOut(true); setIntroGone(true); return; } // телефон: сразу программа, без заставки
-    const t = setTimeout(() => setIntroOut(true), Math.max(0, 1000 - (Date.now() - introStart.current)));
+    const t = setTimeout(() => setIntroOut(true), Math.max(0, 1500 - (Date.now() - introStart.current)));
     return () => clearTimeout(t);
   }, [ready]);
   useEffect(() => { if (introOut && !introGone) { const t = setTimeout(() => setIntroGone(true), 800); return () => clearTimeout(t); } }, [introOut]);
