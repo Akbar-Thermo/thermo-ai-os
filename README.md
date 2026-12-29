@@ -53,5 +53,4 @@ npm run dev
 - База: `supabase/perech/01_perech.sql` (колонки `objects.perech`, `products.ikpu/pack_code/pack_name`). Шаблон договора пересобирается из Word-файла: `scripts/perech/build_dogovor.py`.
 
 ## Бэкап
-- Журнал → Бэкап: файл бэкапа (JSON), **Excel-архив** всей базы, **автобэкап** раз в день в выбранную папку (Google Drive / OneDrive), хранение 60 дней. Восстановление — из `.json` или `.json.gz`.
-- **Ночной бэкап в Telegram** (сервер, работает при выключенных компьютерах): `.github/workflows/nightly-backup.yml` + `scripts/nightly/backup.mjs` — каждый день в 00:00 по Ташкенту бэкап (`.json.gz`, без паролей) и Excel-архив приходят руководителю в Telegram. Секреты: `SUPABASE_DB_PASSWORD`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (несколько получателей — через запятую, можно ID группы) (Actions → «Ночной бэкап в Telegram» → ПРОВЕРКА — бот сам пришлёт ID). При сбое бот пишет сообщение.
+- Каждую ночь в 00:00 базу сохраняет сервер (функция Supabase `backup`): Telegram руководителя + закрытое хранилище `backups` (60 дней). Вручную — Журнал → Бэкап. На компьютеры бэкап не скачивается.

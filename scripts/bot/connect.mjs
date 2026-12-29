@@ -48,7 +48,7 @@ if (MODE === "ULASH") {
   log("✅ Ulandi. Endi botni guruhga qo'shing va admin qiling, keyin dasturda Аккаунты → Telegram-бот → «Разрешить».");
 } else if (MODE === "UZISH") {
   await tg("deleteWebhook", { drop_pending_updates: false });
-  log("Bot dasturdan uzildi (guruh xabarlari endi kelmaydi). Ночной бэкап ishlashda davom etadi.");
+  log("Bot dasturdan uzildi (guruh xabarlari endi kelmaydi).");
 } else {
   const w = await tg("getWebhookInfo");
   const on = /\/api\/tg$|\/functions\/v1\/tg$/.test(w.url || "");

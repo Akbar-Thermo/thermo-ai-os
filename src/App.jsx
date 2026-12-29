@@ -813,7 +813,7 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 body:has(.bnav) .ioshint{bottom:calc(72px + env(safe-area-inset-bottom,0px))}
 .totop{position:fixed;right:18px;bottom:22px;z-index:45;width:42px;height:42px;border-radius:50%;border:1px solid var(--line2);background:var(--panel);color:var(--txt);font:700 18px var(--sans);cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.22);animation:fxFade .2s ease backwards;transition:background .12s,border-color .12s,color .12s}
 .totop:hover{border-color:var(--acc);color:var(--acc)}
-.abbox{margin:0 0 18px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel2)}
+.bak-l{max-height:230px;overflow:auto;overscroll-behavior:contain;margin:0 0 10px;border-top:1px solid var(--line)}.bak-r{gap:8px;padding:7px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap}
 .abwarn{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-color:var(--warn)!important}
 .kb-act>td{background:var(--acc-tint)!important;box-shadow:inset 0 1px 0 var(--acc),inset 0 -1px 0 var(--acc)}
 .kb-act>td:first-child{box-shadow:inset 3px 0 0 var(--acc),inset 0 1px 0 var(--acc),inset 0 -1px 0 var(--acc)}
@@ -3273,6 +3273,23 @@ async function freshDump(note) {
   }
   return dump;
 }
+// Бэкап делает сервер (функция backup): файл уходит только в Telegram руководителя и в закрытое хранилище Supabase — на компьютеры не скачивается
+// (просьба руководителя 29.12.2026). Синов-база: функции там нет — файл скачивается, как раньше.
+async function bakCall(act, body) {
+  const t = dbModule.getSession(), bin = body instanceof Blob;
+  let r;
+  try { r = await fetch(import.meta.env.VITE_SUPABASE_URL + "/functions/v1/backup?act=" + act, { method: "POST", headers: { "content-type": bin ? "application/octet-stream" : "application/json", ...(t ? { "x-te-session": t } : {}) }, body: bin ? body : JSON.stringify(body || {}) }); }
+  catch (e) { throw new Error("нет связи с сервером"); }
+  if (r.ok && /octet-stream/.test(r.headers.get("content-type") || "")) return r.blob();
+  const j = await r.json().catch(() => null);
+  if (!j || j.error || !r.ok) throw new Error((j && j.error) || "сервер не ответил");
+  return j;
+}
+async function serverBackup(note) {
+  if (TEST || !SECURE) { if (!tryDownloadBackup(JSON.stringify(await freshDump(note)))) throw new Error("браузер не дал скачать файл"); return { name: "файл", tg: true }; }
+  return bakCall("now", { note });
+}
+const bakSaid = (j) => (j.tg ? "Бэкап сохранён: Telegram и Supabase" : "Бэкап сохранён в Supabase, в Telegram не ушёл" + (j.err ? " (" + j.err + ")" : ""));
 /* Загрузка ВСЕХ строк таблицы без лимита 1000.
    Supabase отдаёт максимум 1000 строк за запрос, поэтому читаем страницами.
    Сортировка created_at + id — стабильная (у строк из одного пакетного импорта created_at одинаковый).
@@ -3355,14 +3372,15 @@ async function restoreFromSupabase(dump) {
   for (const t of [...tables].reverse()) { const ex = await fetchAllRows(t); await deleteByIds(t, ex.map((r) => r.id)); }
   for (const t of tables) if (dump.tables[t].length) await batchInsert(t, dump.tables[t]);
 }
-async function importBackup(file) {
-  // автобэкап сохраняется сжатым (.json.gz) — распаковываем
-  let text;
+// файл бэкапа → текст (.json.gz распаковываем)
+async function bakText(file) {
   const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
-  if (head[0] === 0x1f && head[1] === 0x8b) {
-    if (typeof DecompressionStream === "undefined") throw new Error("браузер не умеет открывать .gz — откройте файл в Chrome или Edge");
-    text = await new Response(file.stream().pipeThrough(new DecompressionStream("gzip"))).text();
-  } else text = await file.text();
+  if (head[0] !== 0x1f || head[1] !== 0x8b) return file.text();
+  if (typeof DecompressionStream === "undefined") throw new Error("браузер не умеет открывать .gz — откройте программу в Chrome или Edge");
+  return new Response(file.stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+async function importBackup(file) {
+  const text = await bakText(file);
   const dump = JSON.parse(text);
   // облачные пароли из старых бэкапов в общую таблицу не возвращаем: они на сервере (te_face_pin)
   if (dump && dump.tables && Array.isArray(dump.tables.requests) && !TEST) dump.tables.requests = dump.tables.requests.filter((r) => r.mode !== CLOUD_MODE);
@@ -5613,7 +5631,7 @@ function ProductsTab({ data, reload, toast, pmode = false, setPmode = null, allP
     const all = [...products].sort(productOrder).map((p, i) => ({ p, code: String(i + 1) })).filter((x) => String(x.p.code || "").trim() !== x.code);
     const total = all.length;
     setRenum({ busy: true, done: 0, total, err: "" });
-    try { tryDownloadBackup(JSON.stringify(await freshDump("автобэкап перед нумерацией кодов"))); }
+    try { await serverBackup("перед нумерацией кодов"); }
     catch (e) { setRenum({ busy: false, done: 0, total, err: "не удалось сделать бэкап перед нумерацией (" + e.message + "), коды не изменены" }); return; }
     try {
       if (sb) {
@@ -18996,52 +19014,8 @@ function AppInner() {
     return () => { document.removeEventListener("pointerdown", arm); window.removeEventListener("popstate", onPop); };
   }, [finePtr]);
   const [showTop, setShowTop] = useState(false); // кнопка «наверх»: полосы прокрутки у края окна нет
-  // автобэкап (у руководителя): раз в день, пока система открыта на этом компьютере; напоминание, если бэкапа давно не было
-  const [abTick, setAbTick] = useState(0);
-  const [abNeed, setAbNeed] = useState(""); // perm — нужен клик «Разрешить», nodir — папка пропала, err — не удалось (повтор позже)
-  const [abHide, setAbHide] = useState(() => { try { return localStorage.getItem("te_ab_hide") === localIso(new Date()); } catch (e) { return false; } });
-  const isBoss = !!currentUser && !!acc.perms.backup; // автобэкап — у тех, кому разрешён бэкап
-  const abWho = currentUser ? currentUser.name || currentUser.username : "";
-  useEffect(() => {
-    if (!isBoss) return;
-    let busy = false, stop = false, errAt = 0;
-    const tick = async () => {
-      if (busy || stop) return;
-      const cfg = abCfg();
-      if (!cfg || cfg.last === localIso(new Date())) { setAbNeed(""); return; }
-      if (Date.now() - errAt < 10 * 60 * 1000) return;
-      busy = true; BUSY_SILENT++;
-      try {
-        const r = await runAutoBackup({ who: abWho });
-        if (stop) return;
-        if (r.ok) { setAbNeed(""); toast("Автобэкап сохранён: " + r.jName + (r.folder ? " → папка «" + r.folder + "»" : "")); }
-        else setAbNeed(r.why === "perm" || r.why === "nodir" ? r.why : "");
-      } catch (e) { errAt = Date.now(); console.warn("autobackup", e); setAbNeed("err"); }
-      finally { busy = false; BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); }
-    };
-    const t0 = setTimeout(tick, window.__AB_DELAY != null ? window.__AB_DELAY : 15000); // после входа, чтобы не тормозить загрузку
-    const iv = setInterval(tick, 30 * 60 * 1000); // запасная проверка: компьютер «спал» в полночь — сохранит при пробуждении
-    // ровно в 00:00 — бэкап и Excel-архив сохраняются сами (если система открыта на этом компьютере)
-    let tMid = 0;
-    const armMidnight = () => {
-      const now = new Date();
-      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
-      tMid = setTimeout(() => { tick(); armMidnight(); }, Math.max(1000, next - now));
-    };
-    armMidnight();
-    window.addEventListener("focus", tick);
-    return () => { stop = true; clearTimeout(t0); clearTimeout(tMid); clearInterval(iv); window.removeEventListener("focus", tick); };
-  }, [isBoss, abTick]);
-  const abAllow = async () => {
-    try {
-      const r = await runAutoBackup({ ask: true, who: abWho });
-      if (r.ok) { setAbNeed(""); toast("Автобэкап сохранён: " + r.jName); }
-      else if (r.why === "perm") toast("Без разрешения записать в папку автобэкап не сохранится");
-      else if (r.why === "nodir") { setAbNeed("nodir"); setBackupOpen(true); }
-    } catch (e) { toast("Автобэкап не удался: " + e.message); }
-  };
-  const abCur = abCfg();
-  const abShow = isBoss && !abHide && !isPhone() && abNeed !== ""; // напоминание «Бэкап не сохранялся N дн.» убрано (просьба руководителя 26.12.2026); осталась только ошибка уже включённого автобэкапа
+  // прежний автобэкап в папку этого компьютера убран (29.12.2026) — стираем его настройку
+  useEffect(() => { try { localStorage.removeItem("te_autobak"); localStorage.removeItem("te_ab_hide"); if (window.indexedDB) indexedDB.deleteDatabase("thermo-auto"); } catch (e) {} }, []);
   const lastScrollY = useRef(0);
   useEffect(() => {
     const onScroll = () => {
@@ -19066,8 +19040,8 @@ function AppInner() {
   }, [mobileMenuOpen]);
   // перед восстановлением: подтверждение + автоматически скачиваем бэкап текущей базы
   const confirmRestore = async () => {
-    if (!window.confirm("Восстановить базу из бэкапа?\n\nТекущие данные будут заменены содержимым бэкапа. Перед этим автоматически скачается бэкап текущей базы.")) return false;
-    try { tryDownloadBackup(JSON.stringify(await freshDump("автобэкап перед восстановлением"))); }
+    if (!window.confirm("Восстановить базу из бэкапа?\n\nТекущие данные будут заменены содержимым бэкапа. Перед этим бэкап текущей базы сохранится в Telegram и Supabase.")) return false;
+    try { await serverBackup("перед восстановлением"); }
     catch (e) { toast("Восстановление отменено: не удалось сделать бэкап текущей базы (" + e.message + ")"); return false; }
     return true;
   };
@@ -19356,16 +19330,6 @@ function AppInner() {
       </div>
       <div className="body" key={tab + ":" + tabNonce} style={{ "--crumb": JSON.stringify((() => { const g = menuGroups.find((x) => x.tabs.some((t) => t.id === curSec.id)); return (g && g.title ? g.title : lang === "uz" ? "Bosh sahifa" : "Главная") + "  ›  " + secLabel(curSec) + (curSub.length > 1 && (SUB_LABELS[tab] || TAB_LABELS[tab] || "") !== secLabel(curSec) ? "  ›  " + (SUB_LABELS[tab] || TAB_LABELS[tab] || "") : ""); })()) }}>
         {bootErr && <div className="card sect" style={{ borderColor: "var(--warn)", color: "var(--warn)" }}>Ошибка подключения к Supabase: {bootErr}</div>}
-        {abShow && <div className="card sect abwarn" role="status">
-          <span className="sm"><Ic n="save" /> {abNeed === "perm" ? "Автобэкап ждёт разрешения на запись в папку «" + ((abCur && abCur.folder) || "") + "» — браузер спрашивает один раз после перезапуска."
-            : abNeed === "nodir" ? "Автобэкап: папка не найдена — выберите её заново."
-            : "Автобэкап сегодня пока не сохранился (нет связи?) — система повторит сама."}</span>
-          <span className="row" style={{ marginLeft: "auto", gap: 6 }}>
-            {abNeed === "perm" ? <button className="btn xs pri" onClick={abAllow}>Разрешить и сохранить</button>
-              : <button className="btn xs pri" onClick={() => setBackupOpen(true)}>{abCur ? "Открыть бэкап" : "Настроить автобэкап"}</button>}
-            <button className="btn xs" title="Скрыть до завтра" aria-label="Скрыть до завтра" onClick={() => { try { localStorage.setItem("te_ab_hide", localIso(new Date())); } catch (e) {} setAbHide(true); }}>✕</button>
-          </span>
-        </div>}
         {curSub.length > 1 && <div className="tbar"><span className="tbar-l" /><div className="seg sec-tabs" role="tablist" aria-label={secLabel(curSec)}>
           {curSub.filter((t) => t !== "archive").map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => goTab(t)}>
             {TAB_IC[t] && <Ic n={TAB_IC[t]} />} {SUB_LABELS[t] || TAB_LABELS[t] || TAB_NAMES[t]}{t === "usta" && ustaNew > 0 && <span className="tab-n">{ustaNew}</span>}
@@ -19397,12 +19361,11 @@ function AppInner() {
         {tab === "heat" && <HeatCalcTab lang={lang} userName={currentUser.name || currentUser.username} />}
         {tab === "finance" && <FinanceTab data={data} reload={reload} toast={toast} boss={!!acc.perms.salary} />}
       </div>
-      {backupOpen && acc.perms.backup && <BackupModal who={currentUser.name || currentUser.username} data={data} reload={reload} onClose={() => { setBackupOpen(false); setAbTick((n) => n + 1); }} toast={toast} onFilePick={() => restoreRef.current.click()} onRestoreText={async (text) => {
-        const dump = JSON.parse(text);
+      {backupOpen && acc.perms.backup && <BackupModal who={currentUser.name || currentUser.username} data={data} reload={reload} onClose={() => setBackupOpen(false)} toast={toast} onFilePick={() => restoreRef.current.click()} onRestoreFile={acc.boss ? async (name) => {
         if (!(await confirmRestore())) return;
-        try { await restoreFromSupabase(dump); } catch (e) { await reload("all"); throw e; }
-        await logAction("База восстановлена из бэкапа", "", "из текста"); await reload("all"); setBackupOpen(false); setOpenId(null); toast("База восстановлена");
-      }} onWipe={() => { setBackupOpen(false); setWipeOpen(true); }} />}
+        try { await importBackup(await bakCall("get", { name })); } catch (e) { await reload("all"); throw e; }
+        await logAction("База восстановлена из бэкапа", "", name); await reload("all"); setBackupOpen(false); setOpenId(null); toast("База восстановлена из бэкапа"); setBootErr("");
+      } : null} onWipe={() => { setBackupOpen(false); setWipeOpen(true); }} />}
       {wipeOpen && acc.boss && <WipeModal data={data} reload={reload} onClose={() => setWipeOpen(false)} onDone={async () => {
         await reload("all"); setWipeOpen(false); setOpenId(null); toast("База очищена. Товары, поставщики и мастера сохранены.");
       }} />}
@@ -19449,7 +19412,7 @@ function AppInner() {
 /* ============ ОЧИСТКА БАЗЫ ============
    Удаляет рабочие данные (объекты, финансовые операции, заявки) → все долги клиентов и поставщикам = 0.
    Справочники сохраняются: товары (названия, цены), поставщики, мастера, аккаунты.
-   Перед удалением автоматически скачивается бэкап. */
+   Перед удалением сервер делает бэкап (Telegram + Supabase). */
 const WIPE_WORD = "ОЧИСТИТЬ";
 function WipeModal({ data, reload, onClose, onDone }) {
   useEffect(() => { if (reload) reload(["requests", "audit_log", "warehouse", "wh_moves"]); }, []); // точные количества для подтверждения
@@ -19463,11 +19426,9 @@ function WipeModal({ data, reload, onClose, onDone }) {
   const ok = word.trim().toUpperCase() === WIPE_WORD;
   const run = async () => {
     setBusy(true); setErr("");
-    setStep("Скачиваю бэкап…");
-    let dump;
-    try { dump = await freshDump("автобэкап перед очисткой"); }
+    setStep("Делаю бэкап…");
+    try { await serverBackup("перед очисткой"); }
     catch (e) { setErr("Не удалось сделать бэкап перед очисткой (" + e.message + "). Ничего не удалено — проверьте интернет и попробуйте ещё раз."); setStep(""); setBusy(false); return; }
-    if (!tryDownloadBackup(JSON.stringify(dump))) { setErr("Браузер не дал скачать бэкап — очистка отменена."); setStep(""); setBusy(false); return; }
     try {
       const tables = ["finance_ops", "requests", "objects"];
       if (wh) tables.push("wh_moves", "warehouse");
@@ -19476,7 +19437,7 @@ function WipeModal({ data, reload, onClose, onDone }) {
         setStep("Удаляю: " + t + "…");
         // настройка «Роли и права» (служебная запись в requests) при очистке сохраняется
         const del = (list) => list.filter((r) => !(t === "requests" && CFG_MODES.includes(r.mode))).map((r) => r.id);
-        await deleteByIds(t, del(dump.tables[t] || []));
+        await deleteByIds(t, del(await fetchAllRows(t)));
         // строки, добавленные кем-то за эти секунды
         const rest = del(await fetchAllRows(t));
         if (rest.length) await deleteByIds(t, rest);
@@ -19484,7 +19445,7 @@ function WipeModal({ data, reload, onClose, onDone }) {
       await logAction("База очищена", "", "удалено: " + tables.join(", "));
       setStep("");
       await onDone();
-    } catch (e) { setErr("Ошибка очистки: " + e.message + ". Часть данных могла быть удалена — бэкап скачан, из него всё можно восстановить."); setStep(""); }
+    } catch (e) { setErr("Ошибка очистки: " + e.message + ". Часть данных могла быть удалена — бэкап сохранён, из него всё можно восстановить."); setStep(""); }
     setBusy(false);
   };
   const Li = ({ children }) => <li style={{ margin: "3px 0" }}>{children}</li>;
@@ -19510,7 +19471,7 @@ function WipeModal({ data, reload, onClose, onDone }) {
         <label className="clk" style={{ display: "block", marginBottom: 4 }}><input type="checkbox" checked={wh} disabled={busy} onChange={(e) => setWh(e.target.checked)} /> Также очистить Склад Thermo (остатки {n("warehouse")} и движения {n("wh_moves")})</label>
         <label className="clk" style={{ display: "block" }}><input type="checkbox" checked={log} disabled={busy} onChange={(e) => setLog(e.target.checked)} /> Также очистить журнал действий ({n("audit_log")})</label>
       </div>
-      <p className="xs mut" style={{ marginBottom: 10 }}>Перед очисткой автоматически скачается файл бэкапа — из него всё можно восстановить через «💾 Бэкап → выбрать файл .json».</p>
+      <p className="xs mut" style={{ marginBottom: 10 }}>Перед очисткой бэкап базы сам сохранится в Telegram и Supabase — из него всё можно восстановить в «Журнал → Бэкап».</p>
       <Fld label={"Для подтверждения введите слово " + WIPE_WORD}>
         <input className="inp" value={word} disabled={busy} onChange={(e) => setWord(e.target.value)} placeholder={WIPE_WORD} autoFocus />
       </Fld>
@@ -19539,7 +19500,7 @@ function RelinkSuppliers({ data, reload, toast }) {
     const f = e.target.files[0]; e.target.value = ""; if (!f) return;
     setErr(""); setPlan(null);
     try {
-      const dump = JSON.parse(await f.text());
+      const dump = JSON.parse(await bakText(f));
       const bp = (dump && dump.tables && dump.tables.products) || [];
       const bs = (dump && dump.tables && dump.tables.suppliers) || [];
       if (!bp.length) throw new Error("в файле нет товаров — выберите файл бэкапа Thermo (thermo_backup_….json)");
@@ -19593,7 +19554,7 @@ function RelinkSuppliers({ data, reload, toast }) {
       </p>
       {err && <p className="sm" style={{ color: "var(--bad)", marginBottom: 6 }}>{err}</p>}
       {noSup > 0 && !plan && <button className="btn" disabled={busy} onClick={() => fRef.current.click()}><Ic n="link" /> Восстановить из файла бэкапа…</button>}
-      <input ref={fRef} type="file" accept=".json,application/json" style={{ display: "none" }} onChange={onFile} />
+      <input ref={fRef} type="file" accept=".json,.gz,application/json,application/gzip" style={{ display: "none" }} onChange={onFile} />
       {plan && (
         <div className="card" style={{ padding: 10 }}>
           <div className="sm" style={{ marginBottom: 8 }}>Файл «{plan.fname}»{plan.date ? " (бэкап от " + dt(plan.date) + ")" : ""}: товаров с поставщиком — {plan.withSup.toLocaleString("ru-RU")}.{" "}
@@ -19608,11 +19569,10 @@ function RelinkSuppliers({ data, reload, toast }) {
     </div>
   );
 }
-/* ============ EXCEL-АРХИВ И АВТОБЭКАП ============
+/* ============ EXCEL-АРХИВ И БЭКАП ============
    Excel-архив — вся база в одном понятном файле: открывается обычным Excel, даже если система не работает.
    Для восстановления базы нужен JSON-бэкап (thermo_backup_….json / .json.gz) — Excel только для чтения.
-   Автобэкап — раз в день на этом компьютере (у руководителя): JSON-бэкап + Excel-архив сохраняются в выбранную папку
-   (лучше папка Google Drive / OneDrive — тогда копия сразу уходит в облако, отдельно от Supabase). Хранятся 60 дней. */
+Бэкап каждую ночь делает сервер (supabase/functions/backup), 60 дней. */
 function archiveBook(T, who) {
   const t = (k) => T[k] || [];
   const objects = t("objects"), ops = t("finance_ops"), sups = t("suppliers"), masters = t("masters"), prods = t("products");
@@ -19697,211 +19657,40 @@ function archiveBook(T, who) {
   add("Журнал", [["Дата и время", "Кто", "Роль", "Действие", "Объект / раздел", "Подробности"], ...logRows.map((l) => [dtm(l.ts || l.created_at), l.user_name || "", l.role ? roleLabel(l.role) : "", l.action || "", l.entity || "", l.detail || ""])]);
   return styledXlsxBook(book);
 }
-// для ночного бэкапа на сервере (scripts/nightly) — тот же Excel-архив, что и в программе
-export { archiveBook };
 // для Telegram-бота (api/tg.js, сборка scripts/bot/build-core.mjs) — те же расчёты кассы, долгов и способов оплаты, что в программе
 export { kassaOps, kassaBal, kassaText, KASSA_KEYS, isoAddDays, calcObject, isLive, supplierStats, normFinOp, payInfo, payText, payPatch, opName, fmt, fmt2, fmtDot, round2, EXPENSE_CATEGORIES, INCOME_CATEGORIES, SALARY_CAT, stById, PAY_METHODS, LOG_HIDDEN, translit, normPName, prodIndex, prodForItemIdx, allRoles, accessOf, userPermsOf, retailOf, PERMS, clientSheetBytes, isShipped, objBatches, buildMatcher, MATCH_OK, MATCH_MIN, tableXlsxBytes };
-async function downloadArchive(who) {
-  const dump = await freshDump();
-  const blob = archiveBook(dump.tables, who);
-  downloadBlob("thermo_arxiv_" + localIso(new Date()) + ".xlsx", blob);
-  return blob;
-}
-
-// --- автобэкап: настройки этого компьютера (localStorage), папка — в IndexedDB (её нельзя хранить в localStorage)
-const AB_KEY = "te_autobak";
-const AB_KEEP_DAYS = 60;
-const BAK_ACTIONS = ["Автобэкап", "Бэкап скачан"];
-const abCfg = () => { try { return JSON.parse(localStorage.getItem(AB_KEY) || "null"); } catch (e) { return null; } };
-const abSave = (c) => { try { if (c) localStorage.setItem(AB_KEY, JSON.stringify(c)); else localStorage.removeItem(AB_KEY); } catch (e) {} };
-const abFsOk = () => typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
-let AB_DIR = null;
-function abIdb(mode, fn) {
-  return new Promise((res) => {
-    try {
-      const rq = indexedDB.open("thermo-auto", 1);
-      rq.onupgradeneeded = () => rq.result.createObjectStore("kv");
-      rq.onerror = () => res(null);
-      rq.onsuccess = () => {
-        try {
-          const tx = rq.result.transaction("kv", mode);
-          const r = fn(tx.objectStore("kv"));
-          tx.oncomplete = () => { res(r ? r.result : null); rq.result.close(); };
-          tx.onerror = tx.onabort = () => { res(null); rq.result.close(); };
-        } catch (e) { res(null); }
-      };
-    } catch (e) { res(null); }
+function BackupModal({ data, reload, onClose, toast, onFilePick, onRestoreFile, onWipe, who = "" }) {
+  const [info, setInfo] = useState(undefined), [err, setErr] = useState(""), [busy, setBusy] = useState("");
+  const load = () => (TEST || !SECURE ? Promise.resolve({ files: null }) : bakCall("list")).then(setInfo, (e) => { setInfo(null); setErr("Не удалось узнать о бэкапах: " + e.message); });
+  useEffect(() => { load(); }, []);
+  const go = async (k, f) => { setBusy(k); setErr(""); try { await f(); } catch (e) { setErr(e.message); } finally { setBusy(""); } };
+  const now = () => go("now", async () => { toast(bakSaid(await serverBackup("вручную"))); await load(); });
+  const excel = () => go("xlsx", async () => {
+    const blob = archiveBook((await freshDump()).tables, who);
+    if (TEST || !SECURE) { downloadBlob("thermo_arxiv_" + localIso(new Date()) + ".xlsx", blob); toast("Excel-архив скачан"); return; }
+    const j = await bakCall("xlsx", blob); toast(j.tg ? "Excel-архив отправлен: Telegram и Supabase" : "Excel-архив сохранён в Supabase, в Telegram не ушёл"); await load();
   });
-}
-async function abGetDir() { if (AB_DIR) return AB_DIR; const h = await abIdb("readonly", (st) => st.get("dir")); if (h) AB_DIR = h; return AB_DIR; }
-async function abSetDir(h) { AB_DIR = h || null; await abIdb("readwrite", (st) => (h ? st.put(h, "dir") : st.delete("dir"))); }
-async function abPerm(h, ask) {
-  try {
-    if (!h.queryPermission) return true;
-    const o = { mode: "readwrite" };
-    if ((await h.queryPermission(o)) === "granted") return true;
-    if (!ask) return false;
-    return (await h.requestPermission(o)) === "granted";
-  } catch (e) { return false; }
-}
-async function gzipBlob(text) {
-  if (typeof CompressionStream === "undefined") return null;
-  try { return await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).blob(); } catch (e) { return null; }
-}
-async function abWrite(dir, name, blob) {
-  const fh = await dir.getFileHandle(name, { create: true });
-  const w = await fh.createWritable();
-  await w.write(blob); await w.close();
-}
-// старше 60 дней — удаляем (только наши файлы thermo_backup_/thermo_arxiv_ с датой в имени)
-async function abPrune(dir) {
-  const cut = localIso(new Date(Date.now() - AB_KEEP_DAYS * 864e5));
-  const old = [];
-  for await (const [name] of dir.entries()) { const m = /^thermo_(?:backup|arxiv)_(\d{4}-\d{2}-\d{2})/.exec(name); if (m && m[1] < cut) old.push(name); }
-  for (const n of old) { try { await dir.removeEntry(n); } catch (e) {} }
-  return old.length;
-}
-// сохранить бэкап сейчас: ask — можно спросить разрешение на папку (только по нажатию кнопки)
-async function runAutoBackup({ ask = false, who = "", manual = false } = {}) {
-  const cfg = abCfg();
-  if (!cfg) return { ok: false, why: "off" };
-  let dir = null;
-  if (cfg.mode === "folder") {
-    dir = await abGetDir();
-    if (!dir) return { ok: false, why: "nodir" };
-    if (!(await abPerm(dir, ask))) return { ok: false, why: "perm" };
-  }
-  const dump = await freshDump(manual ? "бэкап вручную" : "автобэкап");
-  const day = localIso(new Date());
-  const json = JSON.stringify(dump);
-  const gz = await gzipBlob(json);
-  const jName = "thermo_backup_" + day + (gz ? ".json.gz" : ".json");
-  const jBlob = gz || new Blob([json], { type: "application/json" });
-  const xName = "thermo_arxiv_" + day + ".xlsx";
-  const xBlob = archiveBook(dump.tables, who);
-  let pruned = 0;
-  if (dir) { await abWrite(dir, jName, jBlob); await abWrite(dir, xName, xBlob); pruned = await abPrune(dir).catch(() => 0); }
-  else { downloadBlob(jName, jBlob); setTimeout(() => downloadBlob(xName, xBlob), 700); }
-  abSave({ ...cfg, last: day, lastAt: new Date().toISOString(), err: "" });
-  const rows = Object.values(dump.tables).reduce((a, x) => a + (x ? x.length : 0), 0);
-  await logAction("Автобэкап", "backup", (dir ? "папка «" + (dir.name || "") + "»" : "скачан в «Загрузки»") + " · " + jName + " + " + xName + " · записей: " + rows + (manual ? " · вручную" : ""));
-  return { ok: true, jName, xName, size: jBlob.size, pruned, folder: dir ? dir.name : "" };
-}
-// последний бэкап с любого компьютера — по журналу действий
-async function lastBackupInfo() {
-  try {
-    if (sb) {
-      const { data, error } = await sb.from("audit_log").select("*").in("action", BAK_ACTIONS).order("ts", { ascending: false }).range(0, 0);
-      if (error) return null;
-      return (data && data[0]) || null;
-    }
-    const { data } = await db.from("audit_log").select().order("ts", { ascending: false });
-    return (data || []).find((l) => BAK_ACTIONS.includes(l.action)) || null;
-  } catch (e) { return null; }
-}
-const daysSince = (ts) => (ts ? Math.floor((Date.now() - new Date(ts).getTime()) / 864e5) : null);
-
-function BackupModal({ data, reload, onClose, toast, onFilePick, onRestoreText, onWipe, who = "" }) {
-  // JSON бэкапа собирается только по кнопке — при большой базе (15 000+ товаров это несколько МБ)
-  // вывод всего текста в поле при открытии окна подвешивал браузер. Данные берутся свежие из базы.
-  const [packing, setPacking] = useState(false);
-  const buildJson = async () => {
-    setPacking(true); setErr("");
-    try { return JSON.stringify(await freshDump()); }
-    catch (e) { setErr("Не удалось прочитать базу для бэкапа: " + e.message); return null; }
-    finally { setPacking(false); }
-  };
+  const when = (t) => new Date(t).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const size = (n) => (n / 1048576).toFixed(1).replace(".", ",") + " МБ";
+  const last = info && info.last, old = last && Date.now() - Date.parse(last.at) > 36 * 3600e3, files = (info && info.files ? info.files : []).filter((f) => /\.json\.gz$/.test(f.name));
   const totalRows = TABLES.reduce((a, t) => a + (data[t] || []).length, 0);
-  const [manualJson, setManualJson] = useState("");
-  const [restoreTxt, setRestoreTxt] = useState("");
-  const [err, setErr] = useState("");
-  const taRef = useRef(null);
-  const download = async () => {
-    const json = await buildJson(); if (!json) return;
-    const ok = tryDownloadBackup(json);
-    if (ok) { await logAction("Бэкап скачан", "backup", "вручную · " + Math.round(json.length / 1024) + " КБ"); refreshAb(); }
-    toast(ok ? "Файл бэкапа скачан" : "Скачивание заблокировано — используйте «Копировать»");
-  };
-  // Excel-архив и автобэкап
-  const [xlBusy, setXlBusy] = useState(false);
-  const xlArchive = async () => {
-    setXlBusy(true); setErr("");
-    try { await downloadArchive(who); await logAction("Excel-архив скачан", "backup", ""); toast("Excel-архив скачан"); }
-    catch (e) { setErr("Не удалось собрать Excel-архив: " + e.message); }
-    finally { setXlBusy(false); }
-  };
-  const [ab, setAb] = useState(() => abCfg());
-  const [abBusy, setAbBusy] = useState(false);
-  const [last, setLast] = useState(undefined);
-  const refreshAb = () => { setAb(abCfg()); lastBackupInfo().then(setLast); };
-  useEffect(() => { lastBackupInfo().then(setLast); }, []);
-  const runNow = async (ask) => {
-    setAbBusy(true); setErr("");
-    try {
-      const r = await runAutoBackup({ ask, who, manual: true });
-      if (r.ok) toast("Сохранено: " + r.jName + " и " + r.xName + (r.folder ? " → папка «" + r.folder + "»" : " → «Загрузки»"));
-      else if (r.why === "perm") setErr("Нет разрешения на запись в папку — нажмите «Сохранить сейчас» и выберите «Разрешить».");
-      else if (r.why === "nodir") setErr("Папка не найдена — выберите её заново.");
-    } catch (e) { setErr("Автобэкап не удался: " + e.message); }
-    finally { setAbBusy(false); refreshAb(); }
-  };
-  const pickFolder = async () => {
-    let h;
-    try { h = await window.showDirectoryPicker({ id: "thermo-backup", mode: "readwrite", startIn: "documents" }); }
-    catch (e) { if (!e || e.name !== "AbortError") setErr("Не удалось выбрать папку: " + (e && e.message)); return; }
-    await abSetDir(h);
-    abSave({ mode: "folder", folder: h.name || "", since: new Date().toISOString() });
-    setAb(abCfg());
-    await runNow(true);
-  };
-  const enableDownload = async () => { abSave({ mode: "download", since: new Date().toISOString() }); setAb(abCfg()); await runNow(false); };
-  const disableAb = async () => { abSave(null); await abSetDir(null); setAb(null); toast("Автобэкап на этом компьютере выключен"); };
-  const lastDays = last ? daysSince(last.ts || last.created_at) : null;
-  const copy = async () => {
-    const json = await buildJson(); if (!json) return;
-    try { await navigator.clipboard.writeText(json); toast("Бэкап скопирован в буфер (" + Math.round(json.length / 1024) + " КБ)"); return; } catch (e) {}
-    setManualJson(json); toast("Автокопирование недоступно — выделите текст в поле и скопируйте вручную");
-  };
   return (
-    <Modal title="Бэкап и восстановление базы" onClose={onClose} w={680}>
-      <h3 style={{ marginBottom: 6 }}>Сохранить</h3>
-      <p className="xs mut" style={{ marginBottom: 8 }}>Скачайте файл бэкапа (рекомендуется) или скопируйте его текст. В бэкап входит вся база: {totalRows.toLocaleString("ru-RU")} записей, из них товаров {(data.products || []).length.toLocaleString("ru-RU")}.</p>
-      <div className="row" style={{ marginTop: 8, marginBottom: manualJson ? 8 : 18 }}>
-        <button className="btn pri" disabled={packing} onClick={download}>{packing ? <span><span className="spin" /> Собираю…</span> : <><Ic n="download" /> Скачать файлом</>}</button>
-        <button className="btn" disabled={packing} onClick={copy}><Ic n="clipboard" /> Копировать бэкап</button>
-        <button className="btn" disabled={xlBusy} onClick={xlArchive} title="Вся база в одном Excel: объекты с долгами, позиции, операции, поставщики, мастера, склад, товары — открывается без системы">{xlBusy ? <span><span className="spin" /> Собираю…</span> : <><Ic n="sheet" /> Excel-архив</>}</button>
+    <Modal title="Бэкап и восстановление базы" onClose={onClose} w={620}>
+      <p className="sm mut" style={{ marginBottom: 10 }}>Каждую ночь в 00:00 сервер сам сохраняет всю базу — компьютеры могут быть выключены. Бэкап есть только в двух местах: Telegram руководителя (@aliwerovcc1) и закрытое хранилище Supabase, 60 дней. На компьютеры он не скачивается.</p>
+      <div className="sm" style={{ marginBottom: 12 }}>
+        {info === undefined ? <span className="mut">Последний бэкап: …</span> : last ? <>Последний бэкап: <b style={old ? { color: "var(--warn)" } : undefined}>{when(last.at)}</b> · {size(last.size)}{!last.tg && <b style={{ color: "var(--warn)" }}> · в Telegram не ушёл</b>}</> : info && <span className="mut">Бэкапов ещё не было</span>}
       </div>
-      <div className="abbox">
-        <h3 style={{ marginBottom: 4 }}>Автобэкап каждый день</h3>
-        <p className="xs mut" style={{ marginBottom: 8 }}>Каждый день в <b>00:00</b> бэкап базы и Excel-архив сохраняются сами — если система открыта на этом компьютере (можно просто оставить окно открытым на ночь). Если компьютер в полночь был выключен — сохранятся при первом открытии системы. Выберите папку внутри <b>Google Drive</b> или <b>OneDrive</b> на компьютере — тогда копия каждый день уходит и в облако, отдельно от Supabase. Хранятся последние {AB_KEEP_DAYS} дней, старые файлы удаляются.</p>
-        <div className="sm" style={{ marginBottom: 4 }}>
-          {last === undefined ? <span className="mut">Последний бэкап: …</span>
-            : last ? <span>Последний бэкап: <b>{new Date(last.ts || last.created_at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</b> · {last.user_name || "—"} · {last.action === "Автобэкап" ? "автобэкап" : "скачан вручную"}{lastDays >= 2 && <b style={{ color: "var(--warn)" }}> · {lastDays} дн. назад</b>}</span>
-            : <b style={{ color: "var(--warn)" }}>Бэкапов ещё не было</b>}
-        </div>
-        <div className="sm" style={{ marginBottom: 10 }}>
-          На этом компьютере: {ab ? <b style={{ color: "var(--ok)" }}>включён · {ab.mode === "folder" ? "папка «" + (ab.folder || "—") + "»" : "файлы скачиваются в «Загрузки»"}</b> : <b className="mut">выключен</b>}
-          {ab && ab.last ? <span className="mut"> · последний {dt(ab.last)}</span> : null}
-        </div>
-        <div className="row" style={{ flexWrap: "wrap" }}>
-          {abFsOk() && <button className="btn pri" disabled={abBusy} onClick={pickFolder}><Ic n="folder" /> {ab && ab.mode === "folder" ? "Сменить папку" : "Выбрать папку и включить"}</button>}
-          {!abFsOk() && !ab && <button className="btn pri" disabled={abBusy} onClick={enableDownload}><Ic n="download" /> Включить: скачивать раз в день</button>}
-          {ab && <button className="btn" disabled={abBusy} onClick={() => runNow(true)}>{abBusy ? <span><span className="spin" /> Сохраняю…</span> : <><Ic n="save" /> Сохранить сейчас</>}</button>}
-          {ab && <button className="btn" disabled={abBusy} onClick={disableAb}>Выключить</button>}
-        </div>
-        {!abFsOk() && <p className="xs mut" style={{ marginTop: 6 }}>Выбор папки работает в Chrome и Edge на компьютере. В этом браузере файлы будут скачиваться в папку «Загрузки».</p>}
+      <div className="row" style={{ marginBottom: 18 }}>
+        <button className="btn pri" disabled={!!busy} onClick={now}>{busy === "now" ? "Сохраняю…" : <><Ic n="save" /> Сделать бэкап сейчас</>}</button>
+        <button className="btn" disabled={!!busy} onClick={excel} title="Вся база в одном Excel: объекты с долгами, позиции, операции, поставщики, мастера, склад, товары — открывается без системы">{busy === "xlsx" ? "Собираю…" : <><Ic n="sheet" /> Excel-архив в Telegram</>}</button>
       </div>
-      {manualJson && <textarea ref={taRef} readOnly className="inp" style={{ minHeight: 90, fontSize: 10, marginBottom: 18 }} value={manualJson} onFocus={(e) => e.target.select()} />}
+      {err && <p className="sm" role="alert" style={{ color: "var(--bad)", marginBottom: 10 }}>{err}</p>}
       <h3 style={{ marginBottom: 6 }}>Восстановить</h3>
-      {err && <p className="sm" style={{ color: "var(--bad)", marginBottom: 6 }}>{err}</p>}
-      <textarea className="inp" style={{ minHeight: 90, fontSize: 10 }} placeholder="Вставьте сюда текст бэкапа…" value={restoreTxt} onChange={(e) => setRestoreTxt(e.target.value)} />
-      <div className="row" style={{ marginTop: 8 }}>
-        <button className="btn pri" disabled={!restoreTxt.trim()} onClick={async () => {
-          try { setErr(""); await onRestoreText(restoreTxt); } catch (e) { setErr("Ошибка: " + e.message); }
-        }}><Ic n="upload" /> Восстановить из текста</button>
-        <button className="btn" onClick={onFilePick}>…или выбрать файл .json / .json.gz</button>
-      </div>
-      <p className="xs mut" style={{ marginTop: 10 }}>Восстановление полностью заменяет текущую базу содержимым бэкапа.</p>
+      <p className="xs mut" style={{ marginBottom: 8 }}>Восстановление полностью заменяет текущую базу ({totalRows.toLocaleString("ru-RU")} записей) содержимым бэкапа.</p>
+      {onRestoreFile && files.length > 0 && <div className="bak-l">{files.map((f) => <div key={f.name} className="row bak-r">
+        <span className="sm" style={{ marginRight: "auto" }}>{when(f.at)} <span className="mut">· {size(f.size)}{/_\d{2}-\d{2}-\d{2}\.json/.test(f.name) ? "" : " · ночной"}</span></span>
+        <button className="btn xs" disabled={!!busy} onClick={() => go(f.name, () => onRestoreFile(f.name))}>{busy === f.name ? "Восстанавливаю…" : "Восстановить"}</button></div>)}</div>}
+      <button className="btn" disabled={!!busy} onClick={onFilePick}><Ic n="upload" /> Выбрать файл из Telegram (.json.gz)</button>
       <RelinkSuppliers data={data} reload={reload} toast={toast} />
       {onWipe && (
         <div style={{ marginTop: 22, paddingTop: 14, borderTop: "1px dashed var(--bad)" }}>
