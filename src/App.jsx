@@ -4,7 +4,7 @@ let XLSX_MOD = null;
 const loadXLSX = async () => XLSX_MOD || (XLSX_MOD = await import("xlsx"));
 import * as dbModule from "./db.js";
 import * as ATT from "./att.mjs";
-import { fidAll, fidOn, fidSet, fidDrop, hasCam, faceCall, faceLib, faceWake, camOpen, camOf, camList, camNext, camStill, camGood, camSure, camVirt, camLast, touchDev } from "./face.js";
+import { fidAll, fidOn, fidSet, fidDrop, hasCam, faceCall, faceLib, camOpen, camOf, camList, camNext, camStill, camGood, camSure, camVirt, camLast, touchDev } from "./face.js";
 import QRCode from "qrcode";
 import { createPortal, flushSync } from "react-dom";
 // «сырой» клиент Supabase (db.js экспортирует его рядом с db) — нужен для постраничной загрузки (.range) и массового удаления (.in)
@@ -18114,7 +18114,7 @@ function useFaceCam({ frames, onDone, onErr, auto = false }) {
         const v = vRef.current; let x0 = true;
         if (want.current) { want.current = false; if (!camNext(list, cur, tried)) tried.clear(); await swap(); if (!alive) return; out.length = 0; setN(0); stop = null; setDead(null); t0 = Date.now(); }
         if (v.readyState >= 2 && v.videoWidth) {
-          const x = await look1(v);
+          const x = await look1(v, frames === 1);
           if (!alive) return;
           if (!x.none) { seen = true; x0 = false; } // никого нет — смотрим реже, телефон не греется
           const frozen = desk && !x.desc && still(v) > 2500;
@@ -18149,18 +18149,18 @@ function FaceCam({ frames = 3, onDone, onErr, auto = false, state = "", text = "
 // auto — включилась сама: нет камеры, запретили или никого нет — молча уходим к паролю
 function FaceIn({ uid, auto = false, onOk, onBack }) {
   const [st, setSt] = useState({ cam: 1 }), [see, setSee] = useState(""), miss = useRef(0), on = useRef(true);
-  useEffect(() => { on.current = true; faceWake(); return () => { on.current = false; }; }, []);
+  useEffect(() => { on.current = true; return () => { on.current = false; }; }, []);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const quiet = async (f) => { BUSY_SILENT++; try { return await f(); } finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); } };
   const enter = async (j) => {
     if (uid && j.user.id !== uid) { setSt({ err: "Это лицо другого сотрудника" }); return; }
     if (camSure()) fidSet(j.user);
-    setSee("ok"); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
-    await sleep(st.wait ? 0 : 380); if (on.current) onOk(j);
+    setSee("ok"); try { if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(12); } catch (e) {}
+    await sleep(st.wait ? 0 : 300); if (on.current) onOk(j);
   };
   const done = async (descs) => {
     setSee("busy");
-    try { const j = await quiet(() => faceCall("login", { descs, uid })); if (!on.current) return; if (j.wait) { setSee(""); setSt({ wait: j.wait, code: j.code }); } else await enter(j); }
+    try { const j = await quiet(() => faceCall("login", { descs, uid, ms: Math.round(performance.now()) })); if (!on.current) return; if (j.wait) { setSee(""); setSt({ wait: j.wait, code: j.code }); } else await enter(j); }
     catch (e) {
       if (!on.current) return;
       if (e.code === "nomatch" && ++miss.current < 3) { setSee("busy"); await sleep(250); return true; } // камера не гаснет — смотрит ещё раз
@@ -18530,7 +18530,7 @@ function AppInner() {
       try { localStorage.removeItem("te:session"); } catch (e) {}
       let tok = null;
       tok = tokGet();
-      if (!tok) { faceWake(); hasCam().then((c) => { if (c) { BUSY_SILENT++; faceLib().catch(() => {}); BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); } }); } // распознавание готовится ещё во время заставки
+      if (!tok) { hasCam().then((c) => { if (c) { BUSY_SILENT++; faceLib().catch(() => {}); BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); } }); } // распознавание готовится ещё во время заставки
       // телефон долго лежал свёрнутым: без лица не открываем
       if (tok && (() => { try { return sessionStorage.getItem("te:token") && fidStale(); } catch (e) { return false; } })()) { tokDrop(); tok = null; }
       if (tok && !CURRENT_USER) {
@@ -18637,8 +18637,7 @@ function AppInner() {
     setCurrentUser(u); CURRENT_USER = u;
     accUpsert(u, token || null);
     if (!token) { try { localStorage.setItem("te:session", u.id); } catch (e) {} }
-    await logAction("Вход в систему", "user:" + u.username, byFace ? "по лицу" : "");
-    await reload(BOOT_TABLES);
+    await Promise.all([logAction("Вход в систему", "user:" + u.username, byFace ? "по лицу" : ""), reload(BOOT_TABLES)]); // вместе: данные не ждут записи в журнал
     await beforeShow();
     bootRest();
   };

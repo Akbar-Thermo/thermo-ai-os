@@ -3,6 +3,9 @@ import { Sentry } from "./sentry.js"; // ловит ошибки — сразу 
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
+import { faceEarly } from "./face.js";
+
+faceEarly(); // нет входа на устройстве — камера и распознавание готовятся, пока открывается программа
 
 // если программа «упала» — вместо пустого белого экрана понятное окно и кнопка «Обновить»
 function Crash() {

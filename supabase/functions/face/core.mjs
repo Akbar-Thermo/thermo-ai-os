@@ -58,7 +58,7 @@ export function makeHandler({ db: db0, send, edit, origins, botSecret }) {
       if (!best || best.d > MAX_DIST || next - best.d < MARGIN) return fail("nomatch");
       const [u, dev] = await Promise.all([db.user(best.user_id), db.dev(best.user_id, hash)]);
       if (!okUser(u)) return fail("nomatch");
-      if (dev) return { ...(await open(u, dev)), ok: true };
+      if (dev) { console.log("face ok", dv(b), Number(b.ms) || 0, "ms"); return { ...(await open(u, dev)), ok: true }; } // мс от открытия программы до лица — видно, где медленно
       // новое устройство — спрашиваем человека в Telegram; имя до ответа не говорим
       const tg = await db.tgOf(u.id);
       if (!tg) return { error: "password" };

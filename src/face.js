@@ -47,16 +47,16 @@ let ENG = null, FREE = null, KILL = null;
 const alive = () => { clearTimeout(FREE); FREE = setTimeout(() => { if (KILL) { KILL(); KILL = null; ENG = null; } }, 60000); };
 const mainEng = async () => {
   const c = await import("./face-core.js"); await c.load();
-  return (v) => c.shot(v, v.videoWidth, v.videoHeight);
+  return (v, fast) => c.shot(v, v.videoWidth, v.videoHeight, fast);
 };
 const workEng = async () => {
   const w = new Worker(new URL("./face.worker.js", import.meta.url), { type: "module" }), wait = new Map(); let n = 0;
-  const ask = (img) => new Promise((ok, no) => { const id = ++n; wait.set(id, { ok, no }); w.postMessage({ id, img }, img ? [img] : []); });
+  const ask = (img, fast) => new Promise((ok, no) => { const id = ++n; wait.set(id, { ok, no }); w.postMessage({ id, img, fast }, img ? [img] : []); });
   w.onmessage = (e) => { const { id, r, e: x } = e.data, q = wait.get(id); wait.delete(id); if (q) x ? q.no(new Error(x)) : q.ok(r); };
   w.onerror = () => { for (const q of wait.values()) q.no(new Error("worker")); wait.clear(); };
   try { await ask(); } catch (e) { w.terminate(); throw e; }
   KILL = () => w.terminate(); alive();
-  return async (v) => { alive(); return ask(await createImageBitmap(v)); };
+  return async (v, fast) => { alive(); return ask(await createImageBitmap(v), fast); };
 };
 // видео → { desc } | { hint }; вызвать заранее = прогреть
 export const faceLib = () => ENG || (ENG = (typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && typeof createImageBitmap !== "undefined" ? workEng().catch(mainEng) : mainEng()).catch((e) => { ENG = null; throw e; }));
@@ -78,7 +78,24 @@ export function camNext(list, cur, tried) {
   const rest = list.filter((c) => c.id !== cur.id && !tried.has(c.id)), last = camLast();
   return rest.find((c) => c.id === last) || rest.find((c) => !camVirt(c.label)) || rest[0] || null;
 }
+// Программа открывается, а входа на устройстве нет — камеру и распознавание включаем сразу, не дожидаясь экрана входа.
+// Камеру — только если она уже разрешена (иначе запрос всплыл бы поверх заставки); не понадобилась за 12 с — гаснет.
+let EARLY = null;
+export function faceEarly() {
+  try { if (TEST || sessionStorage.getItem("te:token") || localStorage.getItem("te:token") || localStorage.getItem("te:session")) return; } catch (e) { return; }
+  faceWake();
+  hasCam().then(async (has) => {
+    if (!has) return;
+    faceLib().catch(() => {});
+    if (!touchDev()) return; // на компьютере камеру выбирает FaceCam
+    const p = await navigator.permissions.query({ name: "camera" });
+    if (p.state !== "granted" || EARLY === 0) return;
+    const st = camOpen(); EARLY = st;
+    setTimeout(() => { if (EARLY === st) { EARLY = null; st.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {}); } }, 12000);
+  }).catch(() => {});
+}
 export async function camOpen(id) {
+  if (!id && EARLY) { const st = EARLY; EARLY = 0; try { const s = await st; if (s.getVideoTracks()[0].readyState === "live") return s; } catch (e) {} }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error("Браузер не даёт доступ к камере — войдите с паролем"), { code: "cam" });
   const size = { width: { ideal: 640 }, height: { ideal: 480 } };
   try { return await navigator.mediaDevices.getUserMedia({ audio: false, video: id ? { deviceId: { exact: id }, ...size } : { facingMode: "user", ...size } }); }

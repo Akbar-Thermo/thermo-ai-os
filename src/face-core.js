@@ -25,11 +25,11 @@ async function sfLoad() {
   }));
 }
 // слепок: лицо и его зеркальная копия вместе, длина вектора = 1
-const sfNet = (c) => tf.tidy(() => {
+const sfNet = (c, fast) => tf.tidy(() => {
   const im = tf.browser.fromPixels(c).toFloat().sub(127.5).mul(0.0078125);
-  let x = tf.stack([im, tf.reverse(im, 1)]);
+  let x = fast ? im.expandDims(0) : tf.stack([im, tf.reverse(im, 1)]);
   for (const l of net) {
-    x = l.t === "c" ? tf.conv2d(x, l.w, l.s, l.p) : l.t === "d" ? tf.depthwiseConv2d(x, l.w, l.s, l.p) : l.t === "f" ? tf.matMul(x.reshape([2, -1]), l.w) : x.mul(l.k);
+    x = l.t === "c" ? tf.conv2d(x, l.w, l.s, l.p) : l.t === "d" ? tf.depthwiseConv2d(x, l.w, l.s, l.p) : l.t === "f" ? tf.matMul(x.reshape([fast ? 1 : 2, -1]), l.w) : x.mul(l.k);
     x = x.add(l.b); if (l.a) x = tf.prelu(x, l.a);
   }
   x = tf.sum(x.div(tf.norm(x, 2, 1, true)), 0);
@@ -38,20 +38,21 @@ const sfNet = (c) => tf.tidy(() => {
 const detOpt = () => new F.TinyFaceDetectorOptions({ inputSize: DET, scoreThreshold: 0.5 });
 async function faces(c) { const t = tf.tidy(() => tf.browser.fromPixels(c).toFloat()); try { return await F.nets.tinyFaceDetector.locateFaces(t, detOpt()); } finally { t.dispose(); } }
 async function marks(c) { const t = tf.tidy(() => tf.browser.fromPixels(c).toFloat()); try { return await F.nets.faceLandmark68Net.detectLandmarks(t); } finally { t.dispose(); } }
-async function embed(c) { const o = sfNet(c); try { return Array.from(await o.data()); } finally { o.dispose(); } }
+async function embed(c, fast) { const o = sfNet(c, fast); try { return Array.from(await o.data()); } finally { o.dispose(); } }
 
 let READY = null;
 export const load = () => READY || (READY = (async () => {
   F = await import("@vladmandic/face-api"); tf = F.tf;
   if (inWorker) {
-    if (!new OffscreenCanvas(1, 1).getContext("webgl2")) throw new Error("webgl"); // нет видеокарты в потоке — посчитает основной
     const none = class {};
     F.env.setEnv({ Canvas: OffscreenCanvas, CanvasRenderingContext2D: OffscreenCanvasRenderingContext2D, Image: none, ImageData, Video: none, createCanvasElement: () => new OffscreenCanvas(1, 1), createImageElement: () => new none(), createVideoElement: () => new none(), fetch: (...a) => fetch(...a), readFile: () => { throw new Error("fs"); } });
   }
+  // считаем на процессоре (WASM): видеокарта телефона каждый раз готовится 8–15 секунд (замерено 29.12.2026), процессор — сразу
+  tf.setWasmPaths("/face/wasm/");
+  if (!(await tf.setBackend("wasm").catch(() => false))) await tf.setBackend("webgl");
   await tf.ready();
-  if (inWorker && tf.getBackend() !== "webgl") throw new Error("webgl");
   [net] = await Promise.all([sfLoad(), F.nets.tinyFaceDetector.loadFromUri("/face/v1"), F.nets.faceLandmark68Net.loadFromUri("/face/v1")]);
-  // прогрев: программы видеокарты готовятся заранее, пока человек только открывает камеру
+  // прогрев, пока человек только открывает камеру: первый проход всегда вдвое дольше
   const a = ctx("det", DET, DET), b = ctx("lm", 112, 112), c = ctx("al", 112, 112);
   for (const g of [a, b, c]) { g.fillStyle = "#777"; g.fillRect(0, 0, g.canvas.width, g.canvas.height); }
   if (tf.getBackend() === "webgl") { // все программы видеокарты собираются разом, а не по одной — на телефоне заметно быстрее
@@ -64,12 +65,13 @@ export const load = () => READY || (READY = (async () => {
     } catch (e) { console.warn("face warm", e); }
     finally { tf.env().set("ENGINE_COMPILE_ONLY", false); kill.forEach((t) => { try { t.dispose(); } catch (e) {} }); }
   }
-  await faces(a.canvas); await marks(b.canvas); await embed(c.canvas);
+  await faces(a.canvas); await marks(b.canvas); await embed(c.canvas, true);
   return true;
 })().catch((e) => { READY = null; throw e; }));
 
 // один кадр (картинка, W×H): { desc } — годится, { hint, dark } — что не так
-export async function shot(src, W, H) {
+// fast — вход: без зеркальной копии, вдвое быстрее (узнаёт почти так же: 95,2 % против 95,4 %); запись лица — с копией
+export async function shot(src, W, H, fast) {
   await load();
   const k = DET / Math.max(W, H), dx = (DET - W * k) / 2, dy = (DET - H * k) / 2, g = ctx("det", DET, DET);
   g.fillStyle = "#000"; g.fillRect(0, 0, DET, DET); g.drawImage(src, dx, dy, W * k, H * k);
@@ -96,6 +98,6 @@ export async function shot(src, W, H) {
   s /= d; r /= d;
   const a = ctx("al", 112, 112); a.setTransform(1, 0, 0, 1, 0, 0); a.clearRect(0, 0, 112, 112); a.imageSmoothingQuality = "high";
   a.setTransform(s, r, -r, s, bx - s * ax + r * ay, by - r * ax - s * ay); a.drawImage(src, 0, 0); a.setTransform(1, 0, 0, 1, 0, 0);
-  const desc = await embed(a.canvas);
+  const desc = await embed(a.canvas, fast);
   return desc.every(Number.isFinite) ? { desc } : { hint: "Посмотрите в камеру" };
 }

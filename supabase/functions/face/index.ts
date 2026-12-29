@@ -18,6 +18,9 @@ async function tg(method: string, payload: any) {
 const send = (id: string, text: string, kb: any) => tg("sendMessage", { chat_id: id, text, reply_markup: { inline_keyboard: kb } });
 const edit = async (cq: any, text: string) => { const m = cq.message; if (m) try { await tg("editMessageText", { chat_id: m.chat.id, message_id: m.message_id, text }); } catch (e) { console.error("face edit", String(e)); } };
 
+// уборка — после ответа: человек её не ждёт
+const later = (p: Promise<unknown>) => { const q = p.catch((e) => console.error("face later", String(e))); try { (globalThis as any).EdgeRuntime.waitUntil(q); } catch (_) { /* нет — просто идёт сама */ } };
+
 const db = {
   async user(id: string) { return one(await sb.from("users").select("*").eq("id", id).limit(1)); },
   async session(tok: string) { const s = one(await sb.from("te_sessions").select("user_id").eq("token", tok).gt("expires_at", new Date().toISOString()).limit(1)); return s ? await db.user(s.user_id) : null; },
@@ -36,10 +39,12 @@ const db = {
   async addSession(s: any, dev_id: string) {
     ok(await sb.from("te_sessions").insert(s));
     ok(await sb.from("te_face_sess").insert({ token: s.token, dev_id }));
+    later((async () => {
     ok(await sb.from("te_face_dev").update({ last_used_at: new Date().toISOString() }).eq("id", dev_id));
     // каждый вход — новая сессия: недельной давности с этого устройства убираем
     const old = (ok(await sb.from("te_face_sess").delete().eq("dev_id", dev_id).lt("created_at", ago(7 * 864e5)).select("token")) || []).map((x: any) => x.token);
     if (old.length) ok(await sb.from("te_sessions").delete().in("token", old));
+    })());
   },
   async tries(k: string, ms: number) { const r = await sb.from("te_face_try").select("id", { count: "exact", head: true }).eq("k", k).gt("at", ago(ms)); ok(r); return r.count || 0; },
   async addTry(k: string) { ok(await sb.from("te_face_try").delete().lt("at", ago(864e5))); ok(await sb.from("te_face_try").insert({ k })); },
