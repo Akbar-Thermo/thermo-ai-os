@@ -8339,7 +8339,7 @@ function clientSheetRowsUzs(obj, ops, products) {
   if (pc.debt > 0.004) ftot("Долг клиента :", pc.debt, true); else ftot("Баланс :", Math.abs(pc.debt));
   return rows;
 }
-/* «Import Didox» (объект перечисления → «Документы»): порядок «Excel клиенту» (объект, клиент, поставки, возвраты)
+/* «Import Didox» (объект перечисления → «Документы»): шапка «Excel клиенту» (объект, клиент, дата), все товары одной таблицей, возвраты
    + таблица из договора Didox: Цена без НДС | Стоимость поставки | НДС: ставка, сумма | Стоимость с учётом НДС, внизу — сумма прописью.
    Цены в $ — уже с НДС: в сумах ÷ 1,12 (perechU0Calc) — те же цифры, что в счёте и накладной.
    nos — номера поставок; rate — курс для поставок, где он ещё не зафиксирован (в базу ничего не пишется).
@@ -8359,21 +8359,19 @@ function didoxSheetRows(obj, ops, products, nos, rate) {
   const table = (list, red) => {
     const at = new Map();
     list.forEach((x) => { const k = [normPName(x.name), x.unit || "шт", x.u0].join("|"), g = at.get(k); if (g) g.qty = Math.round((g.qty + x.qty) * 1000) / 1000; else at.set(k, { ...x }); });
-    rows.push({ k: "head", red, v: ["П/п", "Наименование товаров (работ, услуг)", "Ед. изм.", "Кол-во", "Цена", "Стоимость поставки", "НДС", "", "Стоимость поставки с учетом НДС"], merge: [[6, 7]], vmerge: [0, 1, 2, 3, 4, 5, 8] });
+    rows.push({ k: "head", red, v: ["№", "Наименование товаров", "Ед. изм.", "Кол-во", "Цена", "Стоимость поставки", "НДС", "", "Стоимость поставки с учетом НДС"], merge: [[6, 7]], vmerge: [0, 1, 2, 3, 4, 5, 8] });
     rows.push({ k: "head", red, v: ["", "", "", "", "", "", "Ставка", "Сумма", ""] });
     const lines = [...at.values()].map((x) => ({ ...x, ...uzsLine(x.qty, x.u0) }));
-    lines.forEach((l, k) => rows.push({ k: "row", red, v: [k + 1, l.name, l.unit || "шт", l.qty, l.u0, l.noVat, PERECH_VAT, l.vat, l.sum] }));
+    lines.forEach((l, k) => rows.push({ k: "row", red, v: [k + 1, l.name, l.unit || "шт", l.qty, l.u0, l.noVat, PERECH_VAT + "%", l.vat, l.sum] }));
     return linesTotal(lines);
   };
   const totRow = (label, t, sg = 1, red) => rows.push({ k: "sum", red, v: [label, "", "", "", "", sg * t.noVat, " ", sg * t.vat, sg * t.sum], merge: [[0, 4]] });
   let T = { noVat: 0, vat: 0, sum: 0 };
   const add = (t, sg) => { T = { noVat: round2(T.noVat + sg * t.noVat), vat: round2(T.vat + sg * t.vat), sum: round2(T.sum + sg * t.sum) }; };
-  sel.forEach((b) => {
-    rows.push({ k: "section", v: ["ПОСТАВКА №" + b.no + " от " + dt(b.date)] });
-    const t = table(itemsInCatalogOrder(b.items, products).map((i) => ({ name: i.name || "", unit: i.unit, qty: Number(i.qty) || 0, u0: u0Of(i) })));
-    totRow(sel.length > 1 ? "Итого по поставке №" + b.no + ":" : "ИТОГО:", t); add(t, 1);
-    rows.push({ k: "blank" });
-  });
+  // все товары объекта — одной таблицей; одинаковые (название, ед., цена) из разных поставок сложены (просьба руководителя 29.12.2026)
+  const goods = sel.flatMap((b) => b.items).map((i) => ({ ...i, didox_u0: u0Of(i), batch_no: 1 }));
+  const tg = table(itemsInCatalogOrder(goods, products).map((i) => ({ name: i.name || "", unit: i.unit, qty: Number(i.qty) || 0, u0: i.didox_u0 })));
+  add(tg, 1);
   // возвраты по выбранным поставкам; товар не из объекта — только когда выбраны все поставки
   const by = new Map((obj.items || []).map((i) => [i.id, i])), lastB = all[all.length - 1];
   const rets = opsOf(ops, obj.id).filter((o) => o.type === "return" && !o.voided).map((o) => {
@@ -8381,12 +8379,14 @@ function didoxSheetRows(obj, ops, products, nos, rate) {
     if (!q || (it ? !nos.includes(it.batch_no || 1) : sel.length < all.length)) return null;
     return { name: o.product_name || (it && it.name) || "", unit: o.unit || (it && it.unit), qty: q, u0: it ? u0Of(it) : perechU0Calc((Number(o.amount) || 0) / q, (lastB && perechBatch(obj, lastB.no)) || { rate, markup }) };
   }).filter(Boolean);
+  totRow(rets.length ? "Итого товаров:" : "ИТОГО:", tg);
+  rows.push({ k: "blank" });
   if (rets.length) {
     rows.push({ k: "section", red: true, v: ["ВОЗВРАТЫ"] });
     const t = table(rets, true); totRow("Итого возвратов:", t, -1, true); add(t, -1);
     rows.push({ k: "blank" });
   }
-  if (sel.length > 1 || rets.length) { totRow("ИТОГО:", T); rows.push({ k: "blank" }); }
+  if (rets.length) { totRow("ИТОГО:", T); rows.push({ k: "blank" }); }
   rows.push({ k: "info", v: ["Всего отпущено на сумму: " + numWordsRu(T.sum) + " сум, " + tiyin(T.sum) + " тийин. В т.ч. НДС – " + fmt2(T.vat) + " сум"] });
   return { rows, total: T };
 }
