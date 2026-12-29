@@ -1,8 +1,9 @@
 /* Вход по лицу. Лицо сравнивает сервер, но одного лица мало: слепок можно снять и с чужой фотографии.
-   Поэтому вход открывается только на устройстве, которое этот человек уже подтвердил — паролем или кнопкой «Да» в своём Telegram.
-   db — см. index.ts; send(tgId, text, buttons) / edit(cq, text) — Telegram. */
+   Поэтому вход открывается только на устройстве, которое этот человек уже подтвердил: вошёл там паролем или один раз набрал свой ПИН-код
+   (просьба руководителя 29.12.2026: ПИН на месте вместо сообщения в Telegram). 5 неверных ПИН подряд — дальше только пароль.
+   db — см. index.ts; edit(cq, text) — старые кнопки «Да / Нет» в Telegram. */
 // расстояния — для слепков SFace (длина вектора 1). Проверено на 455 тыс. пар чужих лиц: ближе 1.0 — ни одной, свои — 95% даже по одному случайному фото.
-export const REQ_TTL = 5 * 60e3, SESS_TTL = 30 * 864e5, MAX_DIST = 1.0, MARGIN = 0.08, SAME = 0.9, SPREAD = 0.7, TRY_WIN = 15 * 60e3, TRY_MAX = 20, IP_MAX = 80; // в офисе у всех один адрес, а камера включается сама — на адрес запас больше
+export const PIN_BAD = 5, SESS_TTL = 30 * 864e5, MAX_DIST = 1.0, MARGIN = 0.08, SAME = 0.9, SPREAD = 0.7, TRY_WIN = 15 * 60e3, TRY_MAX = 20, IP_MAX = 80; // в офисе у всех один адрес, а камера включается сама — на адрес запас больше
 const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
 const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const sha = async (s) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
@@ -16,13 +17,20 @@ const mean = (l) => l[0].map((_, i) => l.reduce((a, d) => a + d[i], 0) / l.lengt
 const spread = (l) => { const m = mean(l); return Math.max(...l.map((d) => dist(d, m))); };
 // расстояние до человека: среднее по кадрам, от каждого кадра — до ближайшего из записанных
 const toFace = (descs, face) => descs.reduce((a, d) => a + Math.min(...face.map((f) => dist(d, f))), 0) / descs.length;
+const isPin = (s) => typeof s === "string" && /^\d{4}$/.test(s);
+const weakPin = (s) => /^(\d)\1{3}$/.test(s) || "01234567890".includes(s) || "09876543210".includes(s);
 const real = (l) => l.map((f) => ({ ...f, descs: (f.descs || []).filter(isDesc) })).filter((f) => f.descs.length); // записанные прежней сетью — как будто лица нет, запишут заново
 export const nearest = (descs, faces) => faces.map((f) => ({ user_id: f.user_id, d: toFace(descs, f.descs) })).sort((a, b) => a.d - b.d);
 
-export function makeHandler({ db: db0, send, edit, origins, botSecret }) {
+export function makeHandler({ db: db0, edit, origins, botSecret, pepper = "" }) {
   const db = { ...db0, faces: async () => real(await db0.faces()) };
   const cors = (origin) => ({ "access-control-allow-origin": origins.includes(origin) ? origin : origins[0], "access-control-allow-headers": "content-type, x-te-session", "access-control-allow-methods": "POST, OPTIONS", "vary": "origin", "content-type": "application/json", "cache-control": "no-store" });
   const dv = (b) => String(b.device || "Устройство").replace(/[<>&\n]/g, " ").slice(0, 60);
+  // ПИН в базе — только хэш: своя соль и секрет сервера, по копии базы его не подобрать
+  const pinHash = async (pin, salt) => {
+    const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin + ":" + pepper), "PBKDF2", false, ["deriveBits"]);
+    return hex(new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 100000 }, k, 256)));
+  };
   const open = async (u, dev) => {
     const token = rnd(32);
     await db.addSession({ token, user_id: u.id, role: u.role, expires_at: new Date(Date.now() + SESS_TTL).toISOString() }, dev.id);
@@ -59,42 +67,40 @@ export function makeHandler({ db: db0, send, edit, origins, botSecret }) {
       const [u, dev] = await Promise.all([db.user(best.user_id), db.dev(best.user_id, hash)]);
       if (!okUser(u)) return fail("nomatch");
       if (dev) { console.log("face ok", dv(b), Number(b.ms) || 0, "ms"); return { ...(await open(u, dev)), ok: true }; } // мс от открытия программы до лица — видно, где медленно
-      // новое устройство — спрашиваем человека в Telegram; имя до ответа не говорим
-      const tg = await db.tgOf(u.id);
-      if (!tg) return { error: "password" };
-      const r = await db.recentReqs(u.id, 24 * 36e5), t = Date.now(), at = (x) => new Date(x.created_at).getTime();
-      if (r.some((x) => x.status === "no" && t - at(x) < 36e5) || r.filter((x) => t - at(x) < 10 * 60e3).length >= 3 || r.length >= 12) return { error: "many" };
-      const code = String(10 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90));
-      const q = await db.addReq({ user_id: u.id, hash, device: dv(b), code, tg_id: String(tg) });
-      try {
-        await send(tg, "🔐 Вход в Thermo по лицу — новое устройство\n\nУстройство: " + dv(b) + "\nКод на экране: " + code + "\n\nЭто вы и код совпадает?", [[{ text: "✅ Да, это я", callback_data: "fa:y:" + q.id }, { text: "⛔ Нет", callback_data: "fa:n:" + q.id }]]);
-      } catch (e) { await db.setReq(q.id, "wait", "no-tg"); return { error: "password" }; }
-      return { wait: q.id, code };
+      // новое устройство — лица мало, нужен ПИН этого человека; имя до ответа не говорим
+      const p = await db.pin(u.id);
+      if (!p) return { error: "password" };
+      if (p.bad >= PIN_BAD) return { error: "pinlock" };
+      if (b.pin === undefined) return { pin: true };
+      if (!isPin(b.pin)) return { error: "bad" };
+      if (!(await db.pinTry(u.id, p.bad))) return { error: "server" }; // попытка засчитывается до проверки: разом много вариантов не проверить
+      if ((await pinHash(b.pin, p.salt)) !== p.hash) { await fail("pin"); const left = PIN_BAD - p.bad - 1; return left > 0 ? { error: "pin", left } : { error: "pinlock" }; }
+      await db.pinOk(u.id);
+      return { ...(await open(u, await db.addDev({ user_id: u.id, hash, device: dv(b) }))), ok: true };
     },
-    async check(b) {
-      if (!isUuid(b.id) || !isDev(b.dev)) return { error: "bad" };
-      const q = await db.req(b.id);
-      if (!q || q.hash !== (await sha(b.dev))) return { error: "bad" };
-      if (q.status === "no") return { error: "denied" };
-      if (Date.now() - new Date(q.created_at).getTime() > REQ_TTL + 30e3) return { error: "expired" };
-      if (q.status !== "yes") return q.status === "wait" ? { wait: q.id } : { error: "expired" };
-      if (!(await db.setReq(q.id, "yes", "used"))) return { error: "expired" };
-      const u = await db.user(q.user_id);
-      if (!okUser(u)) return { error: "nomatch" };
-      return { ...(await open(u, await db.addDev({ user_id: u.id, hash: q.hash, device: q.device }))), ok: true };
+    // задать или сменить свой ПИН — только из открытой программы
+    async pin(b, me) {
+      if (!me) return { error: "session" };
+      if (!isPin(b.pin)) return { error: "bad" };
+      if (weakPin(b.pin)) return { error: "weak" };
+      const salt = rnd(16);
+      await db.setPin({ user_id: me.id, salt, hash: await pinHash(b.pin, salt), bad: 0, updated_at: new Date().toISOString() });
+      return { ok: true };
     },
     // вошли паролем: записано ли лицо; если да и есть камера — это устройство теперь своё
-    async trust(b, me) {
+    async trust(b, me, tok) {
       if (!me) return { error: "session" };
       const on = (await db.faces()).some((f) => f.user_id === me.id);
       if (on && isDev(b.dev) && b.cam === true) { const h = await sha(b.dev); if (!(await db.dev(me.id, h))) await db.addDev({ user_id: me.id, hash: h, device: dv(b) }); }
-      return { ok: true, on };
+      const p = await db.pin(me.id);
+      if (p && p.bad && (await db.freshPass(tok))) await db.pinOk(me.id); // только что вошёл паролем — ПИН снова работает
+      return { ok: true, on, pin: !!p };
     },
     async list(b, me) {
       if (!me) return { error: "session" };
       const boss = me.role === "boss", hash = isDev(b.dev) ? await sha(b.dev) : "";
       const devs = await db.devs(boss ? null : me.id), faces = (await db.faces()).filter((f) => boss || f.user_id === me.id);
-      return { faces: faces.map((f) => ({ user_id: f.user_id, created_at: f.created_at })), tg: !!(await db.tgOf(me.id)),
+      return { faces: faces.map((f) => ({ user_id: f.user_id, created_at: f.created_at })), pin: !!(await db.pin(me.id)),
         devs: devs.map((d) => ({ id: d.id, user_id: d.user_id, device: d.device, created_at: d.created_at, last_used_at: d.last_used_at, cur: d.user_id === me.id && d.hash === hash })) };
     },
     async remove(b, me, tok) {
@@ -109,22 +115,13 @@ export function makeHandler({ db: db0, send, edit, origins, botSecret }) {
       if (!me) return { error: "session" };
       const uid = isUuid(b.uid) ? b.uid : me.id;
       if (uid !== me.id && me.role !== "boss") return { error: "bad" };
-      await db.dropFace(uid);
+      await db.dropFace(uid); await db.dropPin(uid);
       await db.dropDevs((await db.devs(uid)).map((d) => d.id), tok);
       return { ok: true };
     },
   };
-  // «Да» / «Нет» из Telegram: присылает бот (zakaz) — нажать может только тот, кому пришло
-  const fromBot = async (b) => {
-    const cq = b.cq || {}, m = /^fa:([yn]):([0-9a-f-]{36})$/.exec(String(cq.data || ""));
-    const q = m && (await db.req(m[2]));
-    if (!q || String(cq.from && cq.from.id) !== String(q.tg_id)) return { text: "Не для вас" };
-    if (q.status !== "wait" || Date.now() - new Date(q.created_at).getTime() > REQ_TTL) { await edit(cq, "⌛ Запрос на вход устарел (" + q.device + ")"); return { text: "Устарело" }; }
-    const yes = m[1] === "y";
-    await db.setReq(q.id, "wait", yes ? "yes" : "no");
-    await edit(cq, yes ? "✅ Вход разрешён: " + q.device + ". Дальше на этом устройстве — просто по лицу." : "⛔ Вход запрещён: " + q.device + ". Час новые устройства по лицу не пускаем.");
-    return { text: yes ? "Вход разрешён" : "Вход запрещён" };
-  };
+  // кнопки «Да / Нет» в старых сообщениях Telegram: больше не нужны
+  const fromBot = async (b) => { await edit(b.cq || {}, "Вход на новом устройстве теперь подтверждается ПИН-кодом прямо в программе."); return { text: "Теперь нужен ПИН-код" }; };
   return async (req) => {
     const origin = req.headers.get("origin") || "", H = cors(origin);
     const out = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: H });
@@ -138,7 +135,7 @@ export function makeHandler({ db: db0, send, edit, origins, botSecret }) {
       const f = b && Object.prototype.hasOwnProperty.call(acts, b.act) ? acts[b.act] : null;
       if (!f) return out({ error: "bad" }, 400);
       const tok = req.headers.get("x-te-session") || "";
-      const me = tok && b.act !== "login" && b.act !== "check" ? await db.session(tok) : null;
+      const me = tok && b.act !== "login" ? await db.session(tok) : null;
       return out(await f(b, okUser(me) ? me : null, tok, (req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 60)));
     } catch (e) { console.error("face", b && b.act, e && e.message); return out({ error: "server" }, 500); }
   };

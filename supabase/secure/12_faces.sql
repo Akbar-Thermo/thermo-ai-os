@@ -17,7 +17,7 @@ create table if not exists public.te_face_dev (
   last_used_at timestamptz,
   unique (user_id, hash)
 );
--- новое устройство: ждёт «Да» в Telegram (5 минут)
+-- прежнее подтверждение через Telegram; с 29.12.2026 не используется (вместо него — ПИН)
 create table if not exists public.te_face_req (
   id         uuid primary key default gen_random_uuid(),
   user_id    uuid not null,
@@ -45,3 +45,15 @@ revoke all on public.te_faces, public.te_face_dev, public.te_face_req, public.te
 revoke all on sequence public.te_face_try_id_seq from public, anon, authenticated;
 grant select, insert, update, delete on public.te_faces, public.te_face_dev, public.te_face_req, public.te_face_try, public.te_face_sess to service_role;
 grant usage on sequence public.te_face_try_id_seq to service_role;
+
+-- ПИН-код (4 цифры) для первого входа по лицу на новом устройстве: только хэш; bad — неверных подряд, 5 — дальше только пароль
+create table if not exists public.te_face_pin (
+  user_id    uuid primary key,
+  hash       text not null,
+  salt       text not null,
+  bad        int  not null default 0,
+  updated_at timestamptz not null default now()
+);
+alter table public.te_face_pin enable row level security;
+revoke all on public.te_face_pin from public, anon, authenticated;
+grant select, insert, update, delete on public.te_face_pin to service_role;

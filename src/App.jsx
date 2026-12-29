@@ -2629,7 +2629,13 @@ tr.akt-grp:hover{background:var(--hover)!important}
 .face-in,.face-form{animation:faceShow .24s cubic-bezier(.2,0,0,1)}
 .fcam p{min-height:20px;margin:0;text-align:center;max-width:340px}.fcam-n{display:flex;align-items:center;gap:8px;max-width:100%}.fcam-n>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .face-in{display:flex;flex-direction:column;gap:10px}.face-in>.btn,.btn.fid-btn{justify-content:center;width:100%}.btn.fid-btn{margin:0 0 14px;height:42px;color:var(--acc);font-weight:600}
-.face-wait{text-align:center}.face-code{font-size:44px;font-weight:700;letter-spacing:4px;margin:10px 0}.face-err{color:var(--bad);text-align:center}
+.pin{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;margin:2px 0 6px}.pin>b{font-size:18px}.pin>p{margin:0;min-height:20px;max-width:300px}.pin-err{color:var(--bad)}
+.pin-dots{display:flex;gap:20px;margin:8px 0 14px}.pin-dots i{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--acc);transition:background .1s,transform .15s cubic-bezier(.3,1.6,.5,1)}.pin-dots i.on{background:var(--acc);transform:scale(1.12)}
+.pin-dots.bad{animation:pinNo .38s}.pin-dots.busy{animation:pinWait .8s ease-in-out infinite alternate}@keyframes pinWait{to{opacity:.35}}@keyframes pinNo{20%{transform:translateX(-10px)}45%{transform:translateX(8px)}70%{transform:translateX(-5px)}88%{transform:translateX(3px)}}
+.pin-keys{display:grid;grid-template-columns:repeat(3,68px);gap:12px 20px}.pin-keys button{width:68px;height:68px;border:0;border-radius:50%;background:var(--fill);color:var(--txt);font-size:27px;font-weight:500;line-height:1;font-family:inherit;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:background .15s,transform .1s}
+.pin-keys button:active{background:color-mix(in srgb,var(--acc) 30%,var(--fill));transform:scale(.94)}.pin-keys button.del{background:none;font-size:22px}
+@media (prefers-reduced-motion:reduce){.pin-dots{animation:none!important}}
+.face-err{color:var(--bad);text-align:center}
 .fid-lock .face-in{width:min(320px,100%)}
 @media (prefers-reduced-motion:reduce){.face-in,.face-form{animation:none}}
 .acc-saved .acc-row .btn{min-width:0}.fid-tag{white-space:nowrap;margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--acc);font-weight:500}
@@ -18144,11 +18150,31 @@ function FaceCam({ frames = 3, onDone, onErr, auto = false, state = "", text = "
     {cam && cam.label && (dead || cam.many) && <div className="xs mut fcam-n"><span>{cam.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, "")}</span>{cam.many && <button type="button" className="btn xs" onClick={other}>Другая камера</button>}</div>}
   </div>;
 }
-// Вход по лицу: камера → сервер → (новое устройство) «Да, это я» в Telegram → программа.
+// Вход по лицу: камера → сервер → (новое устройство, один раз) ПИН-код здесь же → программа.
 // Аккаунт выбирать не нужно: сервер сам находит, чьё это лицо (uid — только если нажали конкретный аккаунт или это замок).
 // auto — включилась сама: нет камеры, запретили или никого нет — молча уходим к паролю
+// ПИН-код — кружки и клавиши, как на экране блокировки iPhone; на компьютере — и с клавиатуры. Четвёртая цифра отправляет сама
+function PinPad({ title, sub, err, busy, onDone }) {
+  const [v, setV] = useState(""), cur = useRef(""), send = useRef(onDone), lock = useRef(busy);
+  send.current = onDone; lock.current = busy;
+  useEffect(() => { cur.current = ""; setV(""); }, [title, err]);
+  const put = (d) => {
+    if (lock.current || (d !== "<" && cur.current.length >= 4)) return;
+    const n = d === "<" ? cur.current.slice(0, -1) : cur.current + d; cur.current = n; setV(n);
+    if (n.length === 4) setTimeout(() => send.current(n), 120);
+  };
+  useEffect(() => {
+    const h = (e) => { if (e.ctrlKey || e.metaKey || e.altKey) return; if (/^\d$/.test(e.key)) { e.preventDefault(); put(e.key); } else if (e.key === "Backspace") { e.preventDefault(); put("<"); } };
+    window.addEventListener("keydown", h); return () => window.removeEventListener("keydown", h);
+  }, []);
+  return <div className="pin">
+    <b>{title}</b><p className={"sm " + (err ? "pin-err" : "mut")} role="status">{(err && err.m) || sub}</p>
+    <div key={err ? err.k : 0} className={"pin-dots" + (err ? " bad" : "") + (busy ? " busy" : "")} aria-label={"Введено цифр: " + v.length}>{[0, 1, 2, 3].map((i) => <i key={i} className={i < v.length ? "on" : ""} />)}</div>
+    <div className="pin-keys">{["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<"].map((k, i) => k ? <button key={i} type="button" tabIndex={-1} className={k === "<" ? "del" : ""} aria-label={k === "<" ? "Стереть" : k} onClick={() => put(k)}>{k === "<" ? "⌫" : k}</button> : <span key={i} />)}</div>
+  </div>;
+}
 function FaceIn({ uid, auto = false, onOk, onBack }) {
-  const [st, setSt] = useState({ cam: 1 }), [see, setSee] = useState(""), miss = useRef(0), on = useRef(true);
+  const [st, setSt] = useState({ cam: 1 }), [see, setSee] = useState(""), miss = useRef(0), on = useRef(true), face = useRef(null);
   useEffect(() => { on.current = true; return () => { on.current = false; }; }, []);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const quiet = async (f) => { BUSY_SILENT++; try { return await f(); } finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); } };
@@ -18156,11 +18182,11 @@ function FaceIn({ uid, auto = false, onOk, onBack }) {
     if (uid && j.user.id !== uid) { setSt({ err: "Это лицо другого сотрудника" }); return; }
     if (camSure()) fidSet(j.user);
     setSee("ok"); try { if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(12); } catch (e) {}
-    await sleep(st.wait ? 0 : 300); if (on.current) onOk(j);
+    await sleep(st.pin ? 0 : 300); if (on.current) onOk(j);
   };
   const done = async (descs) => {
     setSee("busy");
-    try { const j = await quiet(() => faceCall("login", { descs, uid, ms: Math.round(performance.now()) })); if (!on.current) return; if (j.wait) { setSee(""); setSt({ wait: j.wait, code: j.code }); } else await enter(j); }
+    try { const j = await quiet(() => faceCall("login", { descs, uid, ms: Math.round(performance.now()) })); if (!on.current) return; if (j.pin) { face.current = descs; setSee(""); setSt({ pin: true }); } else await enter(j); }
     catch (e) {
       if (!on.current) return;
       if (e.code === "nomatch" && ++miss.current < 3) { setSee("busy"); await sleep(250); return true; } // камера не гаснет — смотрит ещё раз
@@ -18168,22 +18194,14 @@ function FaceIn({ uid, auto = false, onOk, onBack }) {
     }
   };
   const camErr = (m, code) => { if (auto && (code === "idle" || code === "cam")) onBack(); else setSt({ err: m }); };
-  useEffect(() => {
-    if (!st.wait) return;
-    let go = true;
-    (async () => {
-      while (go) {
-        await sleep(1500);
-        if (!go) return;
-        try { const j = await quiet(() => faceCall("check", { id: st.wait })); if (go && j.ok) { enter(j); return; } }
-        catch (e) { if (go && e.code !== "server") { setSt({ err: e.message }); return; } }
-      }
-    })();
-    return () => { go = false; };
-  }, [st.wait]);
+  const pin = async (p) => {
+    setSt({ pin: true, busy: true });
+    try { const j = await quiet(() => faceCall("login", { descs: face.current, uid, pin: p })); if (on.current) await enter(j); }
+    catch (e) { if (on.current) setSt(e.code === "pin" || e.code === "server" ? { pin: true, err2: { m: e.message, k: Date.now() } } : { err: e.message }); }
+  };
   return <div className="face-in">
     {st.cam && <FaceCam key={st.cam} frames={1} auto={auto} onDone={done} onErr={camErr} state={see} text={see === "busy" ? "Узнаю…" : see === "ok" ? "Готово" : ""} />}
-    {st.wait && <div className="face-wait"><p>Это устройство новое. Откройте Telegram и нажмите <b>«Да, это я»</b>.</p><div className="face-code" aria-label="Код для сверки">{st.code}</div><p className="xs mut">В сообщении бота должен быть этот же код. Спросим один раз — дальше хватит лица.</p></div>}
+    {st.pin && <PinPad title="Введите ПИН-код" sub="Это устройство новое — спросим один раз" err={st.err2} busy={st.busy} onDone={pin} />}
     {st.err && <><p className="sm face-err">{st.err}</p><button type="button" className="btn pri" autoFocus onClick={() => { miss.current = 0; setSee(""); setSt({ cam: Date.now() }); }}><Ic n="faceid" s={18} /> Ещё раз</button></>}
     <button type="button" className="btn" onClick={onBack}>Войти с паролем</button>
   </div>;
@@ -18208,16 +18226,23 @@ function FidOffer({ onOpen }) {
       <div className="row" style={{ gap: 8 }}><button type="button" className="btn pri" onClick={() => { close(); onOpen(); }}>Включить</button><button type="button" className="btn" onClick={close}>Не сейчас</button></div></div>
   </div>);
 }
-function FidModal({ user, users, toast, onClose }) {
-  const [on, setOn] = useState(() => fidOn(user.id)), [d, setD] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [cam, setCam] = useState(0);
+function FidModal({ user, users, toast, onClose, askPin = false }) {
+  const [on, setOn] = useState(() => fidOn(user.id)), [d, setD] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [cam, setCam] = useState(0), [pin, setPin] = useState(askPin ? {} : null); // pin: {} — придумать, { p } — повторить
   const nameOf = (id) => (users.find((u) => u.id === id) || {}).name || "—", loginOf = (id) => (users.find((u) => u.id === id) || {}).username || id;
-  const load = async () => { try { const j = await faceCall("list"); setD(j); setOn(j.faces.some((f) => f.user_id === user.id)); } catch (e) { setD({ faces: [], devs: [], tg: true }); setErr(e.message); } };
+  const load = async () => { try { const j = await faceCall("list"); setD(j); setOn(j.faces.some((f) => f.user_id === user.id)); } catch (e) { setD({ faces: [], devs: [], pin: true }); setErr(e.message); } };
   useEffect(() => { load(); }, []);
   const save = async (descs) => {
     setCam(0); setBusy(true); setErr("");
-    try { await faceCall("enroll", { descs, consent: true }); if (camSure()) fidSet(user); tokKeep(user); await logAction("Включён вход по лицу", "user:" + user.username, "согласие на хранение слепка лица дано"); toast("Готово: теперь входите по лицу"); await load(); }
+    try { await faceCall("enroll", { descs, consent: true }); if (camSure()) fidSet(user); tokKeep(user); await logAction("Включён вход по лицу", "user:" + user.username, "согласие на хранение слепка лица дано"); toast("Готово: теперь входите по лицу"); if (d && !d.pin) setPin({}); await load(); }
     catch (e) { setErr(e.message); }
     setBusy(false);
+  };
+  const pinDone = async (p) => {
+    if (!pin.p) { setPin({ p }); return; }
+    if (p !== pin.p) { setPin({ err: { m: "Не совпало — придумайте ещё раз", k: Date.now() } }); return; }
+    setPin({ p, busy: true });
+    try { await faceCall("pin", { pin: p }); await logAction("Задан ПИН-код для входа по лицу", "user:" + user.username, ""); toast("ПИН-код сохранён"); setPin(null); if (askPin) onClose(); else await load(); }
+    catch (e) { setPin({ err: { m: e.message, k: Date.now() } }); }
   };
   const run = async (ask, f) => {
     if (!(await askConfirm({ ...ask, ok: "Удалить", cancel: "Отмена" }))) return;
@@ -18225,7 +18250,7 @@ function FidModal({ user, users, toast, onClose }) {
     try { await f(); await load(); } catch (e) { setErr(e.message); }
     setBusy(false);
   };
-  const dropDev = (x) => run({ title: "Удалить устройство?", text: (x.user_id === user.id ? "" : "«" + nameOf(x.user_id) + "»: ") + x.device + " — программа там закроется, для входа по лицу снова нужно подтверждение." }, async () => {
+  const dropDev = (x) => run({ title: "Удалить устройство?", text: (x.user_id === user.id ? "" : "«" + nameOf(x.user_id) + "»: ") + x.device + " — программа там закроется, для входа по лицу снова нужен ПИН-код." }, async () => {
     await faceCall("remove", { id: x.id }); if (x.cur) { fidDrop(user.id); tokKeep(user); } await logAction("Удалено устройство входа по лицу", "user:" + loginOf(x.user_id), x.device || ""); });
   const dropFace = (uid) => run({ title: "Удалить лицо?", text: (uid === user.id ? "Слепок вашего лица" : "Слепок лица «" + nameOf(uid) + "»") + " сотрётся из базы. Вход — только с паролем." }, async () => {
     await faceCall("forget", { uid }); if (uid === user.id) { fidDrop(uid); tokKeep(user); } await logAction("Удалён слепок лица", "user:" + loginOf(uid), ""); });
@@ -18235,13 +18260,16 @@ function FidModal({ user, users, toast, onClose }) {
   const others = d ? d.faces.filter((f) => f.user_id !== user.id) : [];
   return (
     <Modal title="Вход по лицу" onClose={onClose} w={460}>
-      {cam ? <><FaceCam key={cam} frames={6} onDone={save} onErr={(m) => { setCam(0); setErr(m); }} /><button className="btn" style={{ width: "100%", justifyContent: "center" }} onClick={() => setCam(0)}>Отмена</button></> : <>
-        <div className="fid-top"><Ic n="faceid" s={46} /><p className="sm mut">{on ? "Включено. При открытии программы посмотрите в камеру. На новом устройстве один раз спросим вас в Telegram; пароль остаётся запасным способом." : "Посмотрели в камеру — и вы в программе, без логина и паролей, на любом устройстве с камерой."}</p></div>
+      {cam ? <><FaceCam key={cam} frames={6} onDone={save} onErr={(m) => { setCam(0); setErr(m); }} /><button className="btn" style={{ width: "100%", justifyContent: "center" }} onClick={() => setCam(0)}>Отмена</button></> : pin ? <>
+        <PinPad title={pin.p ? "Повторите ПИН-код" : "Придумайте ПИН-код"} sub={pin.p ? "Ещё раз те же 4 цифры" : "4 цифры. Спросим один раз на каждом новом устройстве — после лица"} err={pin.err} busy={pin.busy} onDone={pinDone} />
+        <button className="btn" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} onClick={() => (askPin ? onClose() : setPin(null))}>Не сейчас</button></> : <>
+        <div className="fid-top"><Ic n="faceid" s={46} /><p className="sm mut">{on ? "Включено. При открытии программы посмотрите в камеру. На новом устройстве один раз спросим ПИН-код; пароль остаётся запасным способом." : "Посмотрели в камеру — и вы в программе, без логина и паролей, на любом устройстве с камерой."}</p></div>
         {err && <p className="sm" style={{ color: "var(--bad)", textAlign: "center", marginBottom: 10 }}>{err}</p>}
         {d === null ? <Skel /> : <>
           {!on && <p className="xs mut" style={{ marginBottom: 10 }}>Нажимая кнопку, вы соглашаетесь, что в базе будет храниться числовой слепок вашего лица — только для входа. Фото не сохраняется, удалить слепок можно здесь в любой момент.</p>}
           <button className={"btn" + (on ? "" : " pri")} style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={() => { setErr(""); setCam(Date.now()); }}>{busy ? "Сохраняю…" : on ? "Записать ещё раз (другой свет, очки)" : "Согласен — записать лицо"}</button>
-          {!d.tg && <p className="sm" style={{ color: "var(--warn)", marginTop: 10 }}>Telegram к вашему аккаунту не подключён: на каждом новом устройстве первый раз понадобится пароль.</p>}
+          {on && <button className="btn" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={busy} onClick={() => setPin({})}>{d.pin ? "Сменить ПИН-код" : "Задать ПИН-код"}</button>}
+          {on && !d.pin && <p className="sm" style={{ color: "var(--warn)", marginTop: 10 }}>ПИН-код не задан: на каждом новом устройстве первый раз понадобится пароль.</p>}
           {d.devs.some((x) => x.user_id === user.id) && <><div className="xs mut fid-h">Мои устройства</div>{d.devs.filter((x) => x.user_id === user.id).map(devRow)}</>}
           {on && <button className="btn xs dng" style={{ marginTop: 12 }} disabled={busy} onClick={() => dropFace(user.id)}>Удалить моё лицо</button>}
           {others.length > 0 && <><div className="xs mut fid-h">Сотрудники</div>{others.map((f) => <div key={f.user_id} style={{ marginBottom: 8 }}><div className="row fid-dev"><b style={{ marginRight: "auto" }}>{nameOf(f.user_id)}</b><button className="btn xs dng" disabled={busy} onClick={() => dropFace(f.user_id)}>Удалить лицо</button></div><div style={{ paddingLeft: 14 }}>{d.devs.filter((x) => x.user_id === f.user_id).map(devRow)}</div></div>)}</>}
@@ -18686,6 +18714,8 @@ function AppInner() {
       const sure = cam && camSure();
       if (j.on && sure && !fidOn(u.id)) { fidSet(u); tokKeep(u); } else if ((!j.on || !sure) && fidOn(u.id)) { fidDrop(u.id); tokKeep(u); }
       setFidNew(!j.on && cam);
+      // лицо записано, а ПИНа ещё нет — попросим придумать (не чаще раза в день)
+      if (j.on && !j.pin) { const day = new Date().toDateString(); try { if (localStorage.getItem("te:pin-ask") === day) return; localStorage.setItem("te:pin-ask", day); } catch (e) {} setFidOpen("pin"); }
     })();
     return () => { on = false; };
   }, [inside, currentUser ? currentUser.id : ""]);
@@ -19345,7 +19375,7 @@ function AppInner() {
         {palette && <CommandPalette tabs={realTabs} objects={role === "designer" ? [] : (perechOnly ? pWorld.objects : data.objects) || []} onTab={goTab} onObject={openObj} onClose={() => setPalette(false)} />}
         {keysHelp && <KeysHelp tabs={allTabs} onClose={() => setKeysHelp(false)} />}
         {bnavCfg && <BnavCfg tabs={allTabs} value={bnavOwn} onClose={() => setBnavCfg(false)} onSave={(v) => { setBnavOwn(v); try { localStorage.setItem("te:bnav", JSON.stringify(v)); } catch (e) {} setBnavCfg(false); }} />}
-        {fidOpen && <FidModal user={currentUser} users={data.users || []} toast={toast} onClose={() => setFidOpen(false)} />}
+        {fidOpen && <FidModal askPin={fidOpen === "pin"} user={currentUser} users={data.users || []} toast={toast} onClose={() => setFidOpen(false)} />}
         {secureMode && fidNew && isPhone() && !fidOpen && <FidOffer onOpen={() => setFidOpen(true)} />}
         {cloudChange && <CloudChange user={currentUser} toast={toast} onClose={() => setCloudChange(false)} />}
         {tab === "objects" && <ObjectsTab data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}

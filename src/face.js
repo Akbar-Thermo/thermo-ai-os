@@ -25,19 +25,20 @@ export async function hasCam() { try { return (await navigator.mediaDevices.enum
 
 const ERR = {
   session: "Сессия закончилась — войдите заново", nomatch: "Лицо не узнано. Попробуйте при хорошем свете или войдите с паролем", blur: "Кадры получились нечёткими — попробуйте ещё раз",
-  password: "Устройство новое, а Telegram к вашему аккаунту не подключён. Войдите один раз с паролем — дальше хватит лица", taken: "Это лицо уже записано в другом аккаунте. Сначала удалите его там",
-  many: "Слишком много запросов с новых устройств — войдите с паролем или попробуйте через час", locked: "Слишком много попыток — подождите 15 минут или войдите с паролем",
-  denied: "Вход запрещён в Telegram", expired: "Время ответа вышло — попробуйте ещё раз", server: "Нет связи с базой данных — попробуйте ещё раз", bad: "Не получилось — попробуйте ещё раз",
+  password: "Устройство новое, а ПИН-код у вас ещё не задан. Войдите один раз с паролем — программа попросит его придумать",
+  pin: "Неверный ПИН-код", pinlock: "ПИН-код введён неверно 5 раз. Войдите с паролем — после этого он снова заработает", weak: "Слишком простой ПИН-код — придумайте другой", taken: "Это лицо уже записано в другом аккаунте. Сначала удалите его там",
+  locked: "Слишком много попыток — подождите 15 минут или войдите с паролем",
+  server: "Нет связи с базой данных — попробуйте ещё раз", bad: "Не получилось — попробуйте ещё раз",
 };
-export class FaceError extends Error { constructor(code) { super(ERR[code] || ERR.bad); this.code = code; } }
+export class FaceError extends Error { constructor(code, left) { super((ERR[code] || ERR.bad) + (left ? ". Осталось попыток: " + left : "")); this.code = code; } }
 export async function faceCall(act, body = {}) {
   let r, j;
   try {
-    const t = getSession(), open = act === "login" || act === "check";
+    const t = getSession(), open = act === "login";
     r = await fetch(URL0, { method: "POST", headers: { "content-type": "application/json", ...(t && !open ? { "x-te-session": t } : {}) }, body: JSON.stringify({ act, dev: devKey(), device: devName(), ...body }) });
     j = await r.json();
   } catch (e) { throw new FaceError("server"); }
-  if (!j || j.error || !r.ok) throw new FaceError((j && j.error) || "server");
+  if (!j || j.error || !r.ok) throw new FaceError((j && j.error) || "server", j && j.left);
   return j;
 }
 

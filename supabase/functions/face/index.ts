@@ -15,7 +15,6 @@ async function tg(method: string, payload: any) {
   const j = await r.json().catch(() => ({}));
   if (!j.ok) throw new Error(method + ": " + (j.description || r.status));
 }
-const send = (id: string, text: string, kb: any) => tg("sendMessage", { chat_id: id, text, reply_markup: { inline_keyboard: kb } });
 const edit = async (cq: any, text: string) => { const m = cq.message; if (m) try { await tg("editMessageText", { chat_id: m.chat.id, message_id: m.message_id, text }); } catch (e) { console.error("face edit", String(e)); } };
 
 // уборка — после ответа: человек её не ждёт
@@ -48,14 +47,16 @@ const db = {
   },
   async tries(k: string, ms: number) { const r = await sb.from("te_face_try").select("id", { count: "exact", head: true }).eq("k", k).gt("at", ago(ms)); ok(r); return r.count || 0; },
   async addTry(k: string) { ok(await sb.from("te_face_try").delete().lt("at", ago(864e5))); ok(await sb.from("te_face_try").insert({ k })); },
-  async tgOf(uid: string) {
-    const r = one(await sb.from("requests").select("lines").eq("mode", "te_tgusers").limit(1)), l = (r && r.lines && r.lines.links) || {};
-    return Object.keys(l).find((id) => l[id] && l[id].user_id === uid && /^\d+$/.test(id)) || null;
+  async pin(uid: string) { return one(await sb.from("te_face_pin").select("*").eq("user_id", uid).limit(1)); },
+  async setPin(p: any) { ok(await sb.from("te_face_pin").upsert(p)); },
+  async dropPin(uid: string) { ok(await sb.from("te_face_pin").delete().eq("user_id", uid)); },
+  // +1 попытка — только если счётчик не изменился: одновременные попытки не проходят
+  async pinTry(uid: string, bad: number) { return (ok(await sb.from("te_face_pin").update({ bad: bad + 1 }).eq("user_id", uid).eq("bad", bad).select("user_id")) || []).length === 1; },
+  async pinOk(uid: string) { ok(await sb.from("te_face_pin").update({ bad: 0 }).eq("user_id", uid)); },
+  // вход паролем за последние 10 минут (не по лицу)
+  async freshPass(tok: string) {
+    if (!one(await sb.from("te_sessions").select("token").eq("token", tok).gt("created_at", ago(10 * 60e3)).limit(1))) return false;
+    return !one(await sb.from("te_face_sess").select("token").eq("token", tok).limit(1));
   },
-  async recentReqs(uid: string, ms: number) { ok(await sb.from("te_face_req").delete().lt("created_at", ago(7 * 864e5))); return ok(await sb.from("te_face_req").select("*").eq("user_id", uid).gt("created_at", ago(ms))) || []; },
-  async addReq(q: any) { return one(await sb.from("te_face_req").insert(q).select("*")); },
-  async req(id: string) { return one(await sb.from("te_face_req").select("*").eq("id", id).limit(1)); },
-  // смена состояния только из ожидаемого — одно «Да» открывает один вход
-  async setReq(id: string, from: string, to: string) { return (ok(await sb.from("te_face_req").update({ status: to }).eq("id", id).eq("status", from).select("id")) || []).length === 1; },
 };
-Deno.serve(makeHandler({ db, send, edit, botSecret, origins: ["https://thermo-ai-os.vercel.app"] }));
+Deno.serve(makeHandler({ db, edit, botSecret, pepper: createHash("sha256").update("te-face-pin:" + env("SUPABASE_SERVICE_ROLE_KEY")).digest("hex"), origins: ["https://thermo-ai-os.vercel.app"] }));
