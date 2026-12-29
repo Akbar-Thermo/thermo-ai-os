@@ -3979,6 +3979,8 @@ function xlSheetXml(rows0, cols, types, opt = {}) {
     }
     // объединение ячеек внутри строки таблицы: merge: [[с, по], …] (номера колонок с 0)
     if ((k === "head" || k === "row" || k === "sum") && row.merge) row.merge.forEach(([a, b]) => merges.push(xlCol(a) + (r + 1) + ":" + xlCol(b) + (r + 1)));
+    // vmerge: [колонки] — ячейка объединяется с такой же в следующей строке (шапка в две строки)
+    if (row.vmerge) row.vmerge.forEach((c) => merges.push(xlCol(c) + (r + 1) + ":" + xlCol(c) + (r + 2)));
     const ht = k === "brand" ? ' ht="42" customHeight="1"' : k === "title" ? ' ht="22" customHeight="1"' : "";
     return '<row r="' + (r + 1) + '"' + ht + ">" + cs + "</row>";
   }).join("");
@@ -3988,7 +3990,7 @@ function xlSheetXml(rows0, cols, types, opt = {}) {
     + "<sheetData>" + body + "</sheetData>"
     + (merges.length ? '<mergeCells count="' + merges.length + '">' + merges.map((m) => '<mergeCell ref="' + m + '"/>').join("") + "</mergeCells>" : "")
     + '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>'
-    + '<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>';
+    + '<pageSetup paperSize="9" orientation="' + (opt.landscape ? "landscape" : "portrait") + '" fitToWidth="1" fitToHeight="0"/></worksheet>';
 }
 // несколько листов: sheets = [{ name, rows, cols, types, opt }]
 function styledXlsxBook(sheets) {
@@ -8337,6 +8339,93 @@ function clientSheetRowsUzs(obj, ops, products) {
   if (pc.debt > 0.004) ftot("Долг клиента :", pc.debt, true); else ftot("Баланс :", Math.abs(pc.debt));
   return rows;
 }
+/* «Import Didox» (объект перечисления → «Документы»): порядок «Excel клиенту» (объект, клиент, поставки, возвраты)
+   + таблица из договора Didox: Цена без НДС | Стоимость поставки | НДС: ставка, сумма | Стоимость с учётом НДС, внизу — сумма прописью.
+   Цены в $ — уже с НДС: в сумах ÷ 1,12 (perechU0Calc) — те же цифры, что в счёте и накладной.
+   nos — номера поставок; rate — курс для поставок, где он ещё не зафиксирован (в базу ничего не пишется).
+   Оплаты, скидка и доп. расходы сюда не входят — это таблица товаров. */
+const DIDOX_COLS = [6, 50, 8, 9, 16, 18, 9, 17, 20], DIDOX_TYPES = ["c", "t", "c", "n", "m", "m", "c", "m", "m"];
+function didoxSheetRows(obj, ops, products, nos, rate) {
+  const cl = (obj.perech || {}).client || {}, markup = Number((obj.perech || {}).markup) || 0;
+  const all = objBatches(obj), sel = all.filter((b) => nos.includes(b.no));
+  const u0Of = (i) => { const u = perechU0(obj, i); return u != null ? u : perechU0Calc(i.price, { rate, markup }); };
+  const rows = [
+    { k: "title", v: ["ОБЪЕКТ: " + (obj.name || "")] },
+    { k: "section", v: ["Клиент: " + (cl.name || obj.client || "—") + (cl.inn ? " · ИНН " + cl.inn : "") + (obj.phone ? " · тел. " + obj.phone : "")] },
+    { k: "section", v: ["Дата: " + new Date().toLocaleDateString("ru-RU") + " · суммы в сумах"] },
+    { k: "blank" },
+  ];
+  // одинаковый товар с одинаковой ценой — одной строкой (как в «Excel клиенту»)
+  const table = (list, red) => {
+    const at = new Map();
+    list.forEach((x) => { const k = [normPName(x.name), x.unit || "шт", x.u0].join("|"), g = at.get(k); if (g) g.qty = Math.round((g.qty + x.qty) * 1000) / 1000; else at.set(k, { ...x }); });
+    rows.push({ k: "head", red, v: ["П/п", "Наименование товаров (работ, услуг)", "Ед. изм.", "Кол-во", "Цена", "Стоимость поставки", "НДС", "", "Стоимость поставки с учетом НДС"], merge: [[6, 7]], vmerge: [0, 1, 2, 3, 4, 5, 8] });
+    rows.push({ k: "head", red, v: ["", "", "", "", "", "", "Ставка", "Сумма", ""] });
+    const lines = [...at.values()].map((x) => ({ ...x, ...uzsLine(x.qty, x.u0) }));
+    lines.forEach((l, k) => rows.push({ k: "row", red, v: [k + 1, l.name, l.unit || "шт", l.qty, l.u0, l.noVat, PERECH_VAT, l.vat, l.sum] }));
+    return linesTotal(lines);
+  };
+  const totRow = (label, t, sg = 1, red) => rows.push({ k: "sum", red, v: [label, "", "", "", "", sg * t.noVat, " ", sg * t.vat, sg * t.sum], merge: [[0, 4]] });
+  let T = { noVat: 0, vat: 0, sum: 0 };
+  const add = (t, sg) => { T = { noVat: round2(T.noVat + sg * t.noVat), vat: round2(T.vat + sg * t.vat), sum: round2(T.sum + sg * t.sum) }; };
+  sel.forEach((b) => {
+    rows.push({ k: "section", v: ["ПОСТАВКА №" + b.no + " от " + dt(b.date)] });
+    const t = table(itemsInCatalogOrder(b.items, products).map((i) => ({ name: i.name || "", unit: i.unit, qty: Number(i.qty) || 0, u0: u0Of(i) })));
+    totRow(sel.length > 1 ? "Итого по поставке №" + b.no + ":" : "ИТОГО:", t); add(t, 1);
+    rows.push({ k: "blank" });
+  });
+  // возвраты по выбранным поставкам; товар не из объекта — только когда выбраны все поставки
+  const by = new Map((obj.items || []).map((i) => [i.id, i])), lastB = all[all.length - 1];
+  const rets = opsOf(ops, obj.id).filter((o) => o.type === "return" && !o.voided).map((o) => {
+    const it = by.get(o.item_id), q = Number(o.qty) || 0;
+    if (!q || (it ? !nos.includes(it.batch_no || 1) : sel.length < all.length)) return null;
+    return { name: o.product_name || (it && it.name) || "", unit: o.unit || (it && it.unit), qty: q, u0: it ? u0Of(it) : perechU0Calc((Number(o.amount) || 0) / q, (lastB && perechBatch(obj, lastB.no)) || { rate, markup }) };
+  }).filter(Boolean);
+  if (rets.length) {
+    rows.push({ k: "section", red: true, v: ["ВОЗВРАТЫ"] });
+    const t = table(rets, true); totRow("Итого возвратов:", t, -1, true); add(t, -1);
+    rows.push({ k: "blank" });
+  }
+  if (sel.length > 1 || rets.length) { totRow("ИТОГО:", T); rows.push({ k: "blank" }); }
+  rows.push({ k: "info", v: ["Всего отпущено на сумму: " + numWordsRu(T.sum) + " сум, " + tiyin(T.sum) + " тийин. В т.ч. НДС – " + fmt2(T.vat) + " сум"] });
+  return { rows, total: T };
+}
+// окно «Import Didox»: какие поставки и курс (спрашивается, только если у выбранной поставки он не зафиксирован)
+function DidoxPick({ obj, ops, products, toast, onClose }) {
+  const bs = useMemo(() => objBatches(obj).map((b) => ({ ...b, fix: perechBatch(obj, b.no) })), [obj]);
+  const [nos, setNos] = useState(() => bs.map((b) => b.no));
+  const [rate, setRate] = useState(() => String((bs.map((b) => b.fix).filter(Boolean).pop() || {}).rate || lastRate() || ""));
+  const sel = bs.filter((b) => nos.includes(b.no)), need = sel.some((b) => !b.fix), r = parseNum(rate);
+  const ok = sel.length > 0 && (!need || rateOk(r));
+  const res = useMemo(() => (ok ? didoxSheetRows(obj, ops, products, nos, r) : null), [obj, ops, products, nos, r, ok]);
+  const noPrice = sel.reduce((a, b) => a + b.items.filter((i) => !(Number(i.price) > 0)).length, 0);
+  const go = () => {
+    if (!res) return;
+    if (need) { try { localStorage.setItem(RATE_KEY, String(r)); } catch (e) {} }
+    downloadBlob("Import_Didox_" + perechSafe(obj.name) + (sel.length < bs.length ? "_" + nos.slice().sort((a, b) => a - b).join("-") : "") + ".xlsx",
+      styledXlsxBook([{ name: "Import Didox", rows: res.rows, cols: fitTextCols(res.rows, DIDOX_COLS, DIDOX_TYPES), types: DIDOX_TYPES, opt: { noBrand: true, landscape: true } }]));
+    toast("Import Didox скачан: " + uzsText(res.total.sum) + " с НДС"); onClose();
+  };
+  return (
+    <Modal title="Import Didox" onClose={onClose} w={460}>
+      {bs.length > 1 && <div style={{ marginBottom: 12, maxHeight: 240, overflow: "auto" }}>{bs.map((b) => (
+        <label key={b.no} className="row sm" style={{ gap: 8, padding: "5px 0", cursor: "pointer", flexWrap: "nowrap" }}>
+          <input type="checkbox" checked={nos.includes(b.no)} onChange={() => setNos((l) => (l.includes(b.no) ? l.filter((x) => x !== b.no) : [...l, b.no]))} />
+          <span style={{ marginRight: "auto" }}>Поставка №{b.no} от {dt(b.date)} · {b.items.length} поз.</span>
+          <span className="xs mut">{b.fix ? "курс " + fmt(b.fix.rate) : "курс не зафиксирован"}</span>
+        </label>))}</div>}
+      {need && <Fld label="Курс, сум за $1"><input type="number" className="inp" value={rate} autoFocus onChange={(e) => setRate(e.target.value)}
+        onBlur={() => { const f = rateFix(rate); if (f !== rate) setRate(String(f)); }} onKeyDown={(e) => { if (e.key === "Enter") go(); }} style={{ borderColor: rateOk(r) ? undefined : "var(--bad)" }} /></Fld>}
+      {res && <div className="sm" style={{ marginTop: 10 }}>С НДС: <b style={{ fontSize: 16 }}>{uzsText(res.total.sum)}</b>
+        <div className="xs mut">без НДС {uzsText(res.total.noVat)} · НДС {PERECH_VAT}% {uzsText(res.total.vat)}</div></div>}
+      {noPrice > 0 && <div className="xs" style={{ color: "var(--warn)", marginTop: 6 }}>⚠ Без цены продажи: {noPrice} поз. — в сумах будет 0</div>}
+      <div className="row" style={{ justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
+        <button className="btn" onClick={onClose}>Отмена</button>
+        <button className="btn pri" disabled={!res} onClick={go}><Ic n="sheet" /> Скачать Excel</button>
+      </div>
+    </Modal>
+  );
+}
 const perechNextNo = (prev) => { const m = /^(.*?)(\d+)(\D*)$/.exec(String(prev || "").trim()); return m ? m[1] + (Number(m[2]) + 1) + m[3] : ""; };
 const perechSafe = (s) => String(s || "").replace(/[^a-zа-яё0-9_-]+/gi, "_").slice(0, 40);
 function perechDownload(name, blob, toast, what) {
@@ -9914,6 +10003,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
   const [delPick, setDelPick] = useState(false);
   const [costPick, setCostPick] = useState(false);
   const [clientPick, setClientPick] = useState(false);
+  const [didoxPick, setDidoxPick] = useState(false); // окно «Import Didox»
   const exportDelivery = () => deliverySheetStart(obj, suppliers, toast, () => setDelPick(true), data.products);
   const batches = useMemo(() => objBatches(obj), [obj]);
   const batchHead = batches.length > 1 || (obj.items || []).some((i) => i.batch_no);
@@ -10052,6 +10142,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
       : (fin ? OBJECT_OP_TYPES : MANAGER_OP_TYPES).includes("client_payment") && payLive(obj) ? { label: "+ Оплата клиента", keys: "Alt+P", code: "KeyP", run: () => setOpForm({ type: "client_payment" }) } : null,
     isLive(obj) && unshippedCnt ? { label: "Отгрузить товар", keys: "Alt+O", code: "KeyO", run: () => setShipForm(true) } : canUnship ? { label: "Отменить отгрузку", run: () => setShipForm(true) } : null,
     { label: "Excel клиенту", run: openClient },
+    isPerech(obj) && (obj.items || []).length ? { label: "Import Didox", run: () => setDidoxPick(true) } : null,
     { label: "Лист доставки", run: exportDelivery },
     { label: "Excel себестоимость", run: openCost },
     { label: "Изменить объект", run: () => setEditObj(true) },
@@ -10093,6 +10184,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         {/* все выгрузки — в одном меню «Документы», всегда в этом порядке */}
         <DropMenu label="Документы" icon="file" title="Excel клиенту, лист доставки, себестоимость, акт сверки, импорт Excel" items={[
           { label: "Excel клиенту", icon: "download", run: openClient, title: isPerech(obj) ? "Перечисление: в сумах (с НДС, по курсам поставок) или в $ — выбор при скачивании" : "В $" },
+          { label: "Import Didox", icon: "download", run: () => setDidoxPick(true), hidden: !isPerech(obj) || !(obj.items || []).length, title: "Таблица товаров для договора в Didox: в сумах, цена без НДС, НДС " + PERECH_VAT + "% и сумма с НДС" },
           { label: "Лист доставки", icon: "truck", run: exportDelivery },
           { label: "Excel себестоимость", icon: "sheet", run: openCost, sep: true, title: "Внутренний: себестоимость, цена и прибыль по каждой позиции" },
           { label: "Акт сверки по объекту", icon: "sheet", run: exportObjAkt, hidden: !(fin && objSups.length > 0), title: "Акт сверки с поставщиком только по этому объекту: " + objSups.map((x) => x.name).join(", ") },
@@ -10313,6 +10405,7 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
         </Modal>
       )}
       {delPick && <DeliverySheetPick obj={obj} suppliers={suppliers} products={data.products} toast={toast} onClose={() => setDelPick(false)} />}
+      {didoxPick && <DidoxPick obj={obj} ops={finance_ops} products={products} toast={toast} onClose={() => setDidoxPick(false)} />}
       {costPick && <CostCurPick obj={obj} onPick={(cur, rate) => { setCostPick(false); exportCost(cur, rate); }} onClose={() => setCostPick(false)} />}
       {clientPick && <CostCurPick obj={obj} title="Excel клиенту — валюта" storeKey={isPerech(obj) ? CLIENT_CUR_KEY + ":perech" : CLIENT_CUR_KEY} def={isPerech(obj) ? "uzs" : "usd"} perechUzs={isPerech(obj)} uzsNote="Оплаты в сумах (колонка «Кол-во») остаются как были внесены." onPick={(cur, rate) => { setClientPick(false); exportClient(cur, rate); }} onClose={() => setClientPick(false)} />}
       {replRet && <RetReplaceModal op={replRet} obj={obj} ops={ops} products={products} suppliers={suppliers} fin={fin}
