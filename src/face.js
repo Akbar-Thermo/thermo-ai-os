@@ -44,11 +44,14 @@ export async function faceCall(act, body = {}) {
 }
 
 // ---- распознавание: в отдельном потоке (face-core.js), библиотека и модели ~11 МБ — только когда понадобились ----
+// сколько мс от открытия программы до каждого шага: видно в логах сервера, где тормозит (faceWhy "ok-…")
+export const FT = {};
+export const faceMark = (k) => { if (!(k in FT)) FT[k] = Math.round(performance.now()); };
 let ENG = null, FREE = null, KILL = null;
 // минуту никто не смотрит в камеру — отдаём память телефона (модели лежат в кэше браузера, поднимутся снова)
 const alive = () => { clearTimeout(FREE); FREE = setTimeout(() => { if (KILL) { KILL(); KILL = null; ENG = null; } }, 60000); };
 const mainEng = async () => {
-  const c = await import("./face-core.js"); await c.load();
+  const c = await import("./face-core.js"); Object.assign(FT, { core: await c.load() }); faceMark("lib");
   return (v, fast) => c.shot(v, v.videoWidth, v.videoHeight, fast);
 };
 const workEng = async () => {
@@ -56,7 +59,7 @@ const workEng = async () => {
   const ask = (img, fast) => new Promise((ok, no) => { const id = ++n; wait.set(id, { ok, no }); w.postMessage({ id, img, fast }, img ? [img] : []); });
   w.onmessage = (e) => { const { id, r, e: x } = e.data, q = wait.get(id); wait.delete(id); if (q) x ? q.no(new Error(x)) : q.ok(r); };
   w.onerror = () => { for (const q of wait.values()) q.no(new Error("worker")); wait.clear(); };
-  try { await ask(); } catch (e) { w.terminate(); throw e; }
+  try { FT.core = await ask(); faceMark("lib"); } catch (e) { w.terminate(); throw e; }
   KILL = () => w.terminate(); alive();
   let cv = null; // старый Safari не всегда отдаёт кадр прямо из видео — тогда через холст
   const grab = async (v) => {
@@ -72,11 +75,12 @@ export const faceLib = () => ENG || (ENG = (typeof Worker !== "undefined" && typ
 export const faceWake = () => { fetch(URL0, { method: "POST", headers: { "content-type": "application/json" }, body: '{"act":"ping"}' }).catch(() => {}); };
 
 // почему не получилось: короткий код в адресе запроса — виден в логах сервера (function_edge_logs), без имени и картинки
-export const faceWhy = (w) => { try { fetch(URL0 + "?why=" + encodeURIComponent(String(w).slice(0, 80)), { method: "POST", headers: { "content-type": "application/json" }, body: '{"act":"ping"}' }).catch(() => {}); } catch (e) {} };
+export const faceWhy = (w) => { try { fetch(URL0 + "?why=" + encodeURIComponent(String(w).slice(0, 200)), { method: "POST", headers: { "content-type": "application/json" }, body: '{"act":"ping"}' }).catch(() => {}); } catch (e) {} };
 
 // Камера «не своя»: телефон через «Связь с Windows» (Windows Virtual Camera), OBS и т.п. — берём последней
 const VIRT = /virtual|виртуальн|phone|телефон|droidcam|iriun|ivcam|epoccam|manycam|\bobs\b/i, CAM = "te:face-cam";
 export const touchDev = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+export const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 export const camVirt = (label) => VIRT.test(label || "");
 // своя камера на этом устройстве уже хоть раз показала лицо (телефон — всегда своя): только тогда вход держится на лице
 export const camLast = () => { try { return localStorage.getItem(CAM) || ""; } catch (e) { return ""; } };
@@ -90,7 +94,8 @@ export function camNext(list, cur, tried) {
   return rest.find((c) => c.id === last) || rest.find((c) => !camVirt(c.label)) || rest[0] || null;
 }
 // Программа открывается, а входа на устройстве нет — камеру и распознавание включаем сразу, не дожидаясь экрана входа.
-// Камеру — только если она уже разрешена (иначе запрос всплыл бы поверх заставки); не понадобилась за 12 с — гаснет.
+// Камеру — если она уже разрешена или на этом телефоне уже входят по лицу (Safari спрашивает разрешение каждый раз — пусть спросит сразу,
+// пока грузится остальное); не понадобилась за 12 с — гаснет.
 let EARLY = null;
 export function faceEarly() {
   try { if (TEST || sessionStorage.getItem("te:token") || localStorage.getItem("te:token") || localStorage.getItem("te:session")) return; } catch (e) { return; }
@@ -99,17 +104,18 @@ export function faceEarly() {
     if (!has) return;
     faceLib().catch(() => {});
     if (!touchDev()) return; // на компьютере камеру выбирает FaceCam
-    const p = await navigator.permissions.query({ name: "camera" });
-    if (p.state !== "granted" || EARLY === 0) return;
-    const st = camOpen(); EARLY = st;
+    if (!Object.keys(fidAll()).length && (await navigator.permissions.query({ name: "camera" })).state !== "granted") return;
+    if (EARLY === 0) return;
+    const st = camOpen(); EARLY = st; await st;
     setTimeout(() => { if (EARLY === st) { EARLY = null; st.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {}); } }, 12000);
   }).catch(() => {});
 }
 export async function camOpen(id) {
-  if (!id && EARLY) { const st = EARLY; EARLY = 0; try { const s = await st; if (s.getVideoTracks()[0].readyState === "live") return s; } catch (e) {} }
+  if (!id && EARLY) { const st = EARLY; EARLY = 0; try { const s = await st; if (s.getVideoTracks()[0].readyState === "live") return s; } catch (e) { if (e.why === "NotAllowedError") throw e; } } // запретили — второй раз подряд не спрашиваем
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error("Браузер не даёт доступ к камере — войдите с паролем"), { code: "cam" });
   const size = { width: { ideal: 640 }, height: { ideal: 480 } };
-  try { return await navigator.mediaDevices.getUserMedia({ audio: false, video: id ? { deviceId: { exact: id }, ...size } : { facingMode: "user", ...size } }); }
+  faceMark("ask");
+  try { const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: id ? { deviceId: { exact: id }, ...size } : { facingMode: "user", ...size } }); faceMark("cam"); return s; }
   catch (e) {
     throw Object.assign(new Error(e.name === "NotAllowedError" ? "Камера запрещена. Разрешите её для этого сайта: значок слева от адреса → «Камера» → «Разрешить»" : e.name === "NotFoundError" || e.name === "OverconstrainedError" ? "На этом устройстве нет камеры — войдите с паролем"
       : e.name === "NotReadableError" ? "Камера занята другой программой — закройте её и попробуйте ещё раз" : "Камера не включилась — войдите с паролем"), { code: "cam", why: e.name });
@@ -119,7 +125,7 @@ export async function camOpen(id) {
 export async function camFrame(v, st, ms, on) {
   if (!v) return false;
   v.muted = true; v.srcObject = st; try { const p = v.play(); if (p) p.catch(() => {}); } catch (e) {}
-  for (const t = Date.now(); on() && Date.now() - t < ms; ) { if (v.readyState >= 2 && v.videoWidth) return true; await new Promise((r) => setTimeout(r, 40)); }
+  for (const t = Date.now(); on() && Date.now() - t < ms; ) { if (v.readyState >= 2 && v.videoWidth) { faceMark("pic"); return true; } await new Promise((r) => setTimeout(r, 40)); }
   return false;
 }
 // сколько мс картинка стоит на месте: у живой камеры кадры всегда чуть разные, у заставки (телефон не подключён, шторка) — одинаковые

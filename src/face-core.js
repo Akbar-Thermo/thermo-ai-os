@@ -8,9 +8,17 @@ const canvas = (w, h) => { if (inWorker) return new OffscreenCanvas(w, h); const
 let F, tf, net, C = {};
 const ctx = (k, w, h) => { if (!C[k]) { const c = canvas(w, h); C[k] = c.getContext("2d", { willReadFrequently: k !== "det" }); } return C[k]; };
 
-async function sfLoad() {
-  const get = async (u) => { const r = await fetch("/face/v2/" + u); if (!r.ok) throw new Error(u); return r; };
-  const [L, buf] = await Promise.all([get("sface.json").then((r) => r.json()), get("sface.bin").then((r) => r.arrayBuffer())]);
+// файлы сети (8 МБ) держим в своём хранилище: обычный кэш телефона может их выбросить, и каждый вход качал бы заново
+const BOX = "te-face-v2";
+async function sfGet(u) {
+  let box = null; try { box = await caches.open(BOX); const r = await box.match("/face/v2/" + u); if (r) return r; } catch (e) {}
+  const r = await fetch("/face/v2/" + u); if (!r.ok) throw new Error(u);
+  if (box) { try { box.put("/face/v2/" + u, r.clone()).catch(() => {}); } catch (e) {} }
+  return r;
+}
+const sfFiles = () => Promise.all([sfGet("sface.json").then((r) => r.json()), sfGet("sface.bin").then((r) => r.arrayBuffer())]);
+async function sfLoad(files) {
+  const [L, buf] = await files;
   return tf.tidy(() => L.map((l) => {
     const ch = l.t === "d" ? l.shape[2] : l.shape[l.shape.length - 1], v = (o) => tf.keep(tf.tensor1d(new Float32Array(buf.slice(o, o + ch * 4))));
     const x = { t: l.t, s: l.s, p: l.p, b: v(l.b) };
@@ -42,7 +50,9 @@ async function embed(c, fast) { const o = sfNet(c, fast); try { return Array.fro
 
 let READY = null;
 export const load = () => READY || (READY = (async () => {
-  F = await import("@vladmandic/face-api"); tf = F.tf;
+  const t0 = performance.now(), T = {}, mark = (k) => { T[k] = Math.round(performance.now() - t0); };
+  const files = sfFiles(); files.then(() => mark("bin"), () => {}); // качаем сразу, не дожидаясь библиотеки
+  F = await import("@vladmandic/face-api"); tf = F.tf; mark("js");
   if (inWorker) {
     const none = class {};
     F.env.setEnv({ Canvas: OffscreenCanvas, CanvasRenderingContext2D: OffscreenCanvasRenderingContext2D, Image: none, ImageData, Video: none, createCanvasElement: () => new OffscreenCanvas(1, 1), createImageElement: () => new none(), createVideoElement: () => new none(), fetch: (...a) => fetch(...a), readFile: () => { throw new Error("fs"); } });
@@ -50,8 +60,9 @@ export const load = () => READY || (READY = (async () => {
   // считаем на процессоре (WASM): видеокарта телефона каждый раз готовится 8–15 секунд (замерено 29.12.2026), процессор — сразу
   tf.setWasmPaths("/face/wasm/");
   if (!(await tf.setBackend("wasm").catch(() => false))) await tf.setBackend("webgl");
-  await tf.ready();
-  [net] = await Promise.all([sfLoad(), F.nets.tinyFaceDetector.loadFromUri("/face/v1"), F.nets.faceLandmark68Net.loadFromUri("/face/v1")]);
+  await tf.ready(); mark("wasm");
+  [net] = await Promise.all([sfLoad(files), F.nets.tinyFaceDetector.loadFromUri("/face/v1"), F.nets.faceLandmark68Net.loadFromUri("/face/v1")]);
+  mark("nets");
   // прогрев, пока человек только открывает камеру: первый проход всегда вдвое дольше
   const a = ctx("det", DET, DET), b = ctx("lm", 112, 112), c = ctx("al", 112, 112);
   for (const g of [a, b, c]) { g.fillStyle = "#777"; g.fillRect(0, 0, g.canvas.width, g.canvas.height); }
@@ -66,7 +77,8 @@ export const load = () => READY || (READY = (async () => {
     finally { tf.env().set("ENGINE_COMPILE_ONLY", false); kill.forEach((t) => { try { t.dispose(); } catch (e) {} }); }
   }
   await faces(a.canvas); await marks(b.canvas); await embed(c.canvas, true);
-  return true;
+  mark("warm"); T.be = tf.getBackend();
+  return T;
 })().catch((e) => { READY = null; throw e; }));
 
 // один кадр (картинка, W×H): { desc } — годится, { hint, dark } — что не так

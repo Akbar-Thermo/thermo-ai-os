@@ -4,7 +4,7 @@ let XLSX_MOD = null;
 const loadXLSX = async () => XLSX_MOD || (XLSX_MOD = await import("xlsx"));
 import * as dbModule from "./db.js";
 import * as ATT from "./att.mjs";
-import { fidAll, fidOn, fidSet, fidDrop, hasCam, faceCall, faceLib, camOpen, camOf, camList, camNext, camStill, camFrame, faceWhy, camGood, camSure, camVirt, camLast, touchDev } from "./face.js";
+import { fidAll, fidOn, fidSet, fidDrop, hasCam, faceCall, faceLib, camOpen, camOf, camList, camNext, camStill, camFrame, faceWhy, faceMark, FT, isIos, camGood, camSure, camVirt, camLast, touchDev } from "./face.js";
 import QRCode from "qrcode";
 import { createPortal, flushSync } from "react-dom";
 // «сырой» клиент Supabase (db.js экспортирует его рядом с db) — нужен для постраничной загрузки (.range) и массового удаления (.in)
@@ -18143,7 +18143,8 @@ function useFaceCam({ frames, onDone, onErr, auto = false }) {
             else if (desk && Date.now() - look > 2000) { look = Date.now(); list = await camList(); if (!alive) return; if (camNext(list, cur, tried) && (await swap())) { stop = null; setDead(null); t0 = Date.now(); } } // подключили веб-камеру
           } else if (stop) { stop = null; setDead(null); t0 = Date.now(); }
           pic = Date.now();
-          if (x.desc) { out.push(x.desc); setN(out.length); setHint("Не двигайтесь…"); } else if (!stop) setHint(x.hint);
+          if (!x.none) faceMark("face");
+          if (x.desc) { faceMark("desc"); out.push(x.desc); setN(out.length); setHint("Не двигайтесь…"); } else if (!stop) setHint(x.hint);
         }
         await new Promise((r) => setTimeout(r, stop ? 300 : x0 ? 120 : 30));
       }
@@ -18191,6 +18192,7 @@ function FaceIn({ uid, auto = false, onOk, onBack }) {
   const enter = async (j) => {
     if (uid && j.user.id !== uid) { setSt({ err: "Это лицо другого сотрудника" }); return; }
     if (camSure()) fidSet(j.user);
+    faceMark("in"); if (!FT.sent) { FT.sent = 1; faceWhy("ok-" + Object.entries({ ...FT, sent: undefined, core: undefined, ...(FT.core || {}) }).filter((x) => x[1] !== undefined).map((x) => x.join("")).join("-")); }
     setSee("ok"); try { if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(12); } catch (e) {}
     await sleep(st.ask ? 0 : 300); if (on.current) onOk(j);
   };
@@ -18270,6 +18272,7 @@ function FidModal({ user, users, toast, onClose }) {
           {!on && <p className="xs mut" style={{ marginBottom: 10 }}>Нажимая кнопку, вы соглашаетесь, что в базе будет храниться числовой слепок вашего лица — только для входа. Фото не сохраняется, удалить слепок можно здесь в любой момент.</p>}
           <button className={"btn" + (on ? "" : " pri")} style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={() => { setErr(""); setCam(Date.now()); }}>{busy ? "Сохраняю…" : on ? "Записать ещё раз (другой свет, очки)" : "Согласен — записать лицо"}</button>
           {d.devs.some((x) => x.user_id === user.id) && <><div className="xs mut fid-h">Мои устройства</div>{d.devs.filter((x) => x.user_id === user.id).map(devRow)}</>}
+          {on && isIos() && <p className="xs mut" style={{ marginTop: 12 }}>Чтобы Safari не спрашивал камеру при каждом входе: значок «аА» в строке адреса → «Настройки веб-сайта» → «Камера» → «Разрешить».</p>}
           {on && <button className="btn xs dng" style={{ marginTop: 12 }} disabled={busy} onClick={() => dropFace(user.id)}>Удалить моё лицо</button>}
           {others.length > 0 && <><div className="xs mut fid-h">Сотрудники</div>{others.map((f) => <div key={f.user_id} style={{ marginBottom: 8 }}><div className="row fid-dev"><b style={{ marginRight: "auto" }}>{nameOf(f.user_id)}</b><button className="btn xs dng" disabled={busy} onClick={() => dropFace(f.user_id)}>Удалить лицо</button></div><div style={{ paddingLeft: 14 }}>{d.devs.filter((x) => x.user_id === f.user_id).map(devRow)}</div></div>)}</>}
         </>}
