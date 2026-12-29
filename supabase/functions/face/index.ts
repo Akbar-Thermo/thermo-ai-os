@@ -47,16 +47,15 @@ const db = {
   },
   async tries(k: string, ms: number) { const r = await sb.from("te_face_try").select("id", { count: "exact", head: true }).eq("k", k).gt("at", ago(ms)); ok(r); return r.count || 0; },
   async addTry(k: string) { ok(await sb.from("te_face_try").delete().lt("at", ago(864e5))); ok(await sb.from("te_face_try").insert({ k })); },
-  async pin(uid: string) { return one(await sb.from("te_face_pin").select("*").eq("user_id", uid).limit(1)); },
-  async setPin(p: any) { ok(await sb.from("te_face_pin").upsert(p)); },
-  async dropPin(uid: string) { ok(await sb.from("te_face_pin").delete().eq("user_id", uid)); },
-  // +1 попытка — только если счётчик не изменился: одновременные попытки не проходят
-  async pinTry(uid: string, bad: number) { return (ok(await sb.from("te_face_pin").update({ bad: bad + 1 }).eq("user_id", uid).eq("bad", bad).select("user_id")) || []).length === 1; },
-  async pinOk(uid: string) { ok(await sb.from("te_face_pin").update({ bad: 0 }).eq("user_id", uid)); },
+  // своя копия хэша облачного пароля и сколько неверных подряд; +1 — только если счётчик не изменился: одновременные попытки не проходят
+  async cloud(uid: string) { return one(await sb.from("te_face_pin").select("hash,bad").eq("user_id", uid).limit(1)); },
+  async setCloud(uid: string, hash: string) { ok(await sb.from("te_face_pin").upsert({ user_id: uid, hash, salt: "", bad: 0, updated_at: new Date().toISOString() })); },
+  async badAdd(uid: string, bad: number) { return (ok(await sb.from("te_face_pin").update({ bad: bad + 1 }).eq("user_id", uid).eq("bad", bad).select("user_id")) || []).length === 1; },
+  async badReset(uid: string) { ok(await sb.from("te_face_pin").update({ bad: 0 }).eq("user_id", uid)); },
   // вход паролем за последние 10 минут (не по лицу)
   async freshPass(tok: string) {
     if (!one(await sb.from("te_sessions").select("token").eq("token", tok).gt("created_at", ago(10 * 60e3)).limit(1))) return false;
     return !one(await sb.from("te_face_sess").select("token").eq("token", tok).limit(1));
   },
 };
-Deno.serve(makeHandler({ db, edit, botSecret, pepper: createHash("sha256").update("te-face-pin:" + env("SUPABASE_SERVICE_ROLE_KEY")).digest("hex"), origins: ["https://thermo-ai-os.vercel.app"] }));
+Deno.serve(makeHandler({ db, edit, botSecret, origins: ["https://thermo-ai-os.vercel.app"] }));

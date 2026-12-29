@@ -1,9 +1,9 @@
 /* Вход по лицу. Лицо сравнивает сервер, но одного лица мало: слепок можно снять и с чужой фотографии.
-   Поэтому вход открывается только на устройстве, которое этот человек уже подтвердил: вошёл там паролем или один раз набрал свой ПИН-код
-   (просьба руководителя 29.12.2026: ПИН на месте вместо сообщения в Telegram). 5 неверных ПИН подряд — дальше только пароль.
+   Поэтому вход открывается только на устройстве, которое этот человек уже подтвердил: вошёл там паролем или один раз набрал свой облачный пароль
+   (просьба руководителя 29.12.2026: облачный пароль на месте вместо Telegram и отдельного ПИНа). 5 неверных подряд — дальше только обычный вход.
    db — см. index.ts; edit(cq, text) — старые кнопки «Да / Нет» в Telegram. */
 // расстояния — для слепков SFace (длина вектора 1). Проверено на 455 тыс. пар чужих лиц: ближе 1.0 — ни одной, свои — 95% даже по одному случайному фото.
-export const PIN_BAD = 5, SESS_TTL = 30 * 864e5, MAX_DIST = 1.0, MARGIN = 0.08, SAME = 0.9, SPREAD = 0.7, TRY_WIN = 15 * 60e3, TRY_MAX = 20, IP_MAX = 80; // в офисе у всех один адрес, а камера включается сама — на адрес запас больше
+export const CLOUD_BAD = 5, SESS_TTL = 30 * 864e5, MAX_DIST = 1.0, MARGIN = 0.08, SAME = 0.9, SPREAD = 0.7, TRY_WIN = 15 * 60e3, TRY_MAX = 20, IP_MAX = 80; // в офисе у всех один адрес, а камера включается сама — на адрес запас больше
 const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
 const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const sha = async (s) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
@@ -17,20 +17,15 @@ const mean = (l) => l[0].map((_, i) => l.reduce((a, d) => a + d[i], 0) / l.lengt
 const spread = (l) => { const m = mean(l); return Math.max(...l.map((d) => dist(d, m))); };
 // расстояние до человека: среднее по кадрам, от каждого кадра — до ближайшего из записанных
 const toFace = (descs, face) => descs.reduce((a, d) => a + Math.min(...face.map((f) => dist(d, f))), 0) / descs.length;
-const isPin = (s) => typeof s === "string" && /^\d{4}$/.test(s);
-const weakPin = (s) => /^(\d)\1{3}$/.test(s) || "01234567890".includes(s) || "09876543210".includes(s);
 const real = (l) => l.map((f) => ({ ...f, descs: (f.descs || []).filter(isDesc) })).filter((f) => f.descs.length); // записанные прежней сетью — как будто лица нет, запишут заново
 export const nearest = (descs, faces) => faces.map((f) => ({ user_id: f.user_id, d: toFace(descs, f.descs) })).sort((a, b) => a.d - b.d);
 
-export function makeHandler({ db: db0, edit, origins, botSecret, pepper = "" }) {
+export function makeHandler({ db: db0, edit, origins, botSecret }) {
   const db = { ...db0, faces: async () => real(await db0.faces()) };
   const cors = (origin) => ({ "access-control-allow-origin": origins.includes(origin) ? origin : origins[0], "access-control-allow-headers": "content-type, x-te-session", "access-control-allow-methods": "POST, OPTIONS", "vary": "origin", "content-type": "application/json", "cache-control": "no-store" });
   const dv = (b) => String(b.device || "Устройство").replace(/[<>&\n]/g, " ").slice(0, 60);
-  // ПИН в базе — только хэш: своя соль и секрет сервера, по копии базы его не подобрать
-  const pinHash = async (pin, salt) => {
-    const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin + ":" + pepper), "PBKDF2", false, ["deriveBits"]);
-    return hex(new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 100000 }, k, 256)));
-  };
+  // тот же хэш, что считает программа (cloudHash в App.jsx)
+  const cloudHash = (uid, pw) => sha("thermo:te2fa:" + uid + ":" + pw);
   const open = async (u, dev) => {
     const token = rnd(32);
     await db.addSession({ token, user_id: u.id, role: u.role, expires_at: new Date(Date.now() + SESS_TTL).toISOString() }, dev.id);
@@ -67,24 +62,32 @@ export function makeHandler({ db: db0, edit, origins, botSecret, pepper = "" }) 
       const [u, dev] = await Promise.all([db.user(best.user_id), db.dev(best.user_id, hash)]);
       if (!okUser(u)) return fail("nomatch");
       if (dev) { console.log("face ok", dv(b), Number(b.ms) || 0, "ms"); return { ...(await open(u, dev)), ok: true }; } // мс от открытия программы до лица — видно, где медленно
-      // новое устройство — лица мало, нужен ПИН этого человека; имя до ответа не говорим
-      const p = await db.pin(u.id);
-      if (!p) return { error: "password" };
-      if (p.bad >= PIN_BAD) return { error: "pinlock" };
-      if (b.pin === undefined) return { pin: true };
-      if (!isPin(b.pin)) return { error: "bad" };
-      if (!(await db.pinTry(u.id, p.bad))) return { error: "server" }; // попытка засчитывается до проверки: разом много вариантов не проверить
-      if ((await pinHash(b.pin, p.salt)) !== p.hash) { await fail("pin"); const left = PIN_BAD - p.bad - 1; return left > 0 ? { error: "pin", left } : { error: "pinlock" }; }
-      await db.pinOk(u.id);
+      // новое устройство — лица мало, нужен облачный пароль этого человека; имя до ответа не говорим
+      // хэши облачных паролей в requests (te_2fa) видит любой вошедший сотрудник, поэтому руководителю на новом устройстве — только обычный пароль
+      if (u.role === "boss") return { error: "boss" };
+      const { hash: hash0 = "", bad = 0 } = (await db.cloud(u.id)) || {};
+      if (!hash0) return { error: "password" };
+      if (bad >= CLOUD_BAD) return { error: "cloudlock" };
+      if (b.pass === undefined) return { cloud: true };
+      if (typeof b.pass !== "string" || !b.pass || b.pass.length > 200) return { error: "bad" };
+      if (!(await db.badAdd(u.id, bad))) return { error: "server" }; // попытка засчитывается до проверки: разом много вариантов не проверить
+      if ((await cloudHash(u.id, b.pass)) !== hash0) { await fail("cloud"); const left = CLOUD_BAD - bad - 1; return left > 0 ? { error: "cloud", left } : { error: "cloudlock" }; }
+      await db.badReset(u.id);
       return { ...(await open(u, await db.addDev({ user_id: u.id, hash, device: dv(b) }))), ok: true };
     },
-    // задать или сменить свой ПИН — только из открытой программы
-    async pin(b, me) {
+    // человек ввёл, создал или сменил облачный пароль в программе — запоминаем и здесь (своя закрытая копия: te_2fa могут менять другие)
+    async cloud(b, me, tok) {
       if (!me) return { error: "session" };
-      if (!isPin(b.pin)) return { error: "bad" };
-      if (weakPin(b.pin)) return { error: "weak" };
-      const salt = rnd(16);
-      await db.setPin({ user_id: me.id, salt, hash: await pinHash(b.pin, salt), bad: 0, updated_at: new Date().toISOString() });
+      if (typeof b.pass !== "string" || b.pass.length < 4 || b.pass.length > 200) return { error: "bad" };
+      const c = await db.cloud(me.id), h = await cloudHash(me.id, b.pass);
+      if (c && c.hash && c.hash !== h && !(typeof b.old === "string" && (await cloudHash(me.id, b.old)) === c.hash) && !(await db.freshPass(tok))) return { error: "cloud" };
+      if (!c || c.hash !== h) await db.setCloud(me.id, h);
+      return { ok: true };
+    },
+    // руководитель сбросил сотруднику облачный пароль
+    async cloudreset(b, me) {
+      if (!me || !isUuid(b.uid) || (b.uid !== me.id && me.role !== "boss")) return { error: "session" };
+      await db.setCloud(b.uid, "");
       return { ok: true };
     },
     // вошли паролем: записано ли лицо; если да и есть камера — это устройство теперь своё
@@ -92,15 +95,14 @@ export function makeHandler({ db: db0, edit, origins, botSecret, pepper = "" }) 
       if (!me) return { error: "session" };
       const on = (await db.faces()).some((f) => f.user_id === me.id);
       if (on && isDev(b.dev) && b.cam === true) { const h = await sha(b.dev); if (!(await db.dev(me.id, h))) await db.addDev({ user_id: me.id, hash: h, device: dv(b) }); }
-      const p = await db.pin(me.id);
-      if (p && p.bad && (await db.freshPass(tok))) await db.pinOk(me.id); // только что вошёл паролем — ПИН снова работает
-      return { ok: true, on, pin: !!p };
+      if (((await db.cloud(me.id)) || {}).bad && (await db.freshPass(tok))) await db.badReset(me.id); // только что вошёл паролем — счётчик неверных облачных паролей с нуля
+      return { ok: true, on };
     },
     async list(b, me) {
       if (!me) return { error: "session" };
       const boss = me.role === "boss", hash = isDev(b.dev) ? await sha(b.dev) : "";
       const devs = await db.devs(boss ? null : me.id), faces = (await db.faces()).filter((f) => boss || f.user_id === me.id);
-      return { faces: faces.map((f) => ({ user_id: f.user_id, created_at: f.created_at })), pin: !!(await db.pin(me.id)),
+      return { faces: faces.map((f) => ({ user_id: f.user_id, created_at: f.created_at })), 
         devs: devs.map((d) => ({ id: d.id, user_id: d.user_id, device: d.device, created_at: d.created_at, last_used_at: d.last_used_at, cur: d.user_id === me.id && d.hash === hash })) };
     },
     async remove(b, me, tok) {
@@ -115,13 +117,13 @@ export function makeHandler({ db: db0, edit, origins, botSecret, pepper = "" }) 
       if (!me) return { error: "session" };
       const uid = isUuid(b.uid) ? b.uid : me.id;
       if (uid !== me.id && me.role !== "boss") return { error: "bad" };
-      await db.dropFace(uid); await db.dropPin(uid);
+      await db.dropFace(uid);
       await db.dropDevs((await db.devs(uid)).map((d) => d.id), tok);
       return { ok: true };
     },
   };
   // кнопки «Да / Нет» в старых сообщениях Telegram: больше не нужны
-  const fromBot = async (b) => { await edit(b.cq || {}, "Вход на новом устройстве теперь подтверждается ПИН-кодом прямо в программе."); return { text: "Теперь нужен ПИН-код" }; };
+  const fromBot = async (b) => { await edit(b.cq || {}, "Вход на новом устройстве теперь подтверждается облачным паролем прямо в программе."); return { text: "Теперь нужен облачный пароль" }; };
   return async (req) => {
     const origin = req.headers.get("origin") || "", H = cors(origin);
     const out = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: H });
