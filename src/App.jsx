@@ -4,7 +4,7 @@ let XLSX_MOD = null;
 const loadXLSX = async () => XLSX_MOD || (XLSX_MOD = await import("xlsx"));
 import * as dbModule from "./db.js";
 import * as ATT from "./att.mjs";
-import { fidAll, fidOn, fidDrop, fidName, fidSupported, fidEnable, fidLogin, fidList, fidRemove } from "./passkey.js";
+import { fidAll, fidOn, fidSet, fidDrop, hasCam, faceCall, faceLib, faceShot, camOpen } from "./face.js";
 import QRCode from "qrcode";
 import { createPortal, flushSync } from "react-dom";
 // «сырой» клиент Supabase (db.js экспортирует его рядом с db) — нужен для постраничной загрузки (.range) и массового удаления (.in)
@@ -209,13 +209,15 @@ const cloudOkKey = (uid) => "te:cloud:" + uid;
 const isPhone = () => { try { const ua = navigator.userAgent || ""; return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); } catch (e) { return false; } };
 const cloudOkGet = (uid) => { try { return sessionStorage.getItem(cloudOkKey(uid)) === "1" || (isPhone() && localStorage.getItem(cloudOkKey(uid)) === "1"); } catch (e) { return false; } };
 const cloudOkSet = (uid) => { try { sessionStorage.setItem(cloudOkKey(uid), "1"); if (isPhone()) localStorage.setItem(cloudOkKey(uid), "1"); } catch (e) {} };
-/* Токен входа. Включён Face ID — токен живёт только пока программа открыта (sessionStorage) и в списке аккаунтов не хранится:
-   закрыли и открыли — нужен Face ID или пароль. Без Face ID — как раньше, в localStorage. */
+/* Токен входа. Включён вход по лицу — токен живёт только пока программа открыта (sessionStorage) и в списке аккаунтов не хранится:
+   закрыли и открыли — нужно лицо или пароль. Без него — как раньше, в localStorage. */
 const tokGet = () => { try { return sessionStorage.getItem("te:token") || localStorage.getItem("te:token"); } catch (e) { return null; } };
 const tokDrop = () => { try { sessionStorage.removeItem("te:token"); localStorage.removeItem("te:token"); } catch (e) {} };
 const tokPut = (uid, t) => { tokDrop(); if (!t) return; try { (fidOn(uid) ? sessionStorage : localStorage).setItem("te:token", t); } catch (e) {} };
-// телефон: программа была свёрнута дольше 10 минут — снова Face ID
+// телефон: программа была свёрнута дольше 10 минут — снова лицо
 const FID_LOCK_MS = 10 * 60e3, HID_KEY = "te:hid";
+// отметку «вход по лицу» включили или сняли — токен переезжает туда, где ему теперь место
+const tokKeep = (u) => { const t = tokGet(); tokPut(u.id, t); accUpsert(u, t); };
 const hidAt = () => { try { return Number(sessionStorage.getItem(HID_KEY)) || 0; } catch (e) { return 0; } };
 const hidSet = (v) => { try { if (v) sessionStorage.setItem(HID_KEY, String(v)); else sessionStorage.removeItem(HID_KEY); } catch (e) {} };
 const fidStale = () => isPhone() && hidAt() > 0 && Date.now() - hidAt() > FID_LOCK_MS;
@@ -227,22 +229,18 @@ const accUpsert = (u, token) => { if (!u || !u.id) return; const a = accList().f
 const accRemove = (id) => accSave(accList().filter((x) => x.id !== id));
 const accDropToken = (tok) => { if (tok) accSave(accList().filter((x) => x.token !== tok)); };
 // переключиться: кладём вход выбранного аккаунта и перезапускаем страницу (данные прошлого аккаунта не остаются в памяти)
-// у аккаунта включён Face ID — сначала Face ID (отказ — остаёмся, где были)
-const accSwitchTo = async (a) => {
-  let tok = a.token;
-  if (fidOn(a.id)) {
-    try { tok = (await fidLogin(a.id)).token; } catch (e) { if (_noteSet) _noteSet(e.message); return false; }
-    cloudOkSet(a.id); hidSet(0);
-  }
+// у аккаунта включён вход по лицу — после перезапуска экран входа сразу включает камеру (te:face-uid — чьё лицо ждём)
+const accSwitchTo = (a) => {
+  const tok = fidOn(a.id) ? null : a.token;
   placeClear();
   try {
-    if (tok) { tokPut(a.id, tok); localStorage.removeItem("te:session"); }
+    if (fidOn(a.id)) { tokDrop(); localStorage.removeItem("te:session"); sessionStorage.setItem("te:face-uid", a.id); }
+    else if (tok) { tokPut(a.id, tok); localStorage.removeItem("te:session"); }
     else { localStorage.setItem("te:session", a.id); tokDrop(); }
     sessionStorage.setItem("te:acc-switch", a.name || a.username || "");
   } catch (e) {}
   window.location.reload();
 };
-let _noteSet = null; // куда показать отказ Face ID при переходе между аккаунтами (тост программы)
 const cloudOkDrop = (uid) => { try { sessionStorage.removeItem(cloudOkKey(uid)); localStorage.removeItem(cloudOkKey(uid)); } catch (e) {} };
 async function cloudRow() {
   const r = await db.from("requests").select().eq("mode", CLOUD_MODE);
@@ -2613,14 +2611,21 @@ tr.akt-grp:hover{background:var(--hover)!important}
   table.ph-l td.sup-age{align-self:end;text-align:right!important}
   .vt th:first-child,.vt td:first-child{padding-left:0!important;padding-right:0!important;text-overflow:clip!important}
 }
-/* Face ID */
+/* Вход по лицу */
+.fcam{display:flex;flex-direction:column;align-items:center;gap:10px;margin:4px 0 12px}
+.fcam-v{width:200px;height:200px;border-radius:50%;padding:5px;background:conic-gradient(var(--acc) calc(var(--p,0)*360deg),var(--fill) 0);display:grid;place-items:center;color:var(--acc)}
+.fcam-v video{width:190px;height:190px;border-radius:50%;object-fit:cover;transform:scaleX(-1);background:#000;display:block}
+.fcam-v>.ic{width:190px;height:190px;padding:60px;border-radius:50%;background:var(--panel)}
+.fcam p{min-height:20px;margin:0}
+.face-in{display:flex;flex-direction:column;gap:10px}.face-in>.btn,.fid-btn{justify-content:center;width:100%}.fid-btn{margin:0 0 14px;height:42px;color:var(--acc);font-weight:600}
+.face-wait{text-align:center}.face-code{font-size:44px;font-weight:700;letter-spacing:4px;margin:10px 0}.face-err{color:var(--bad);text-align:center}
+.fid-lock .face-in{width:min(320px,100%)}
 .acc-saved .acc-row .btn{min-width:0}.fid-tag{white-space:nowrap;margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--acc);font-weight:500}
 .fid-lock{position:fixed;inset:0;z-index:3000;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
 .fid-lock .btn{min-width:240px;justify-content:center;height:46px;font-size:16px}
 .fid-offer>.ic{color:var(--acc);flex:none}
 .te.touch .fid-offer{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 .fid-top{display:flex;gap:14px;align-items:center;margin-bottom:14px}.fid-top>.ic{color:var(--acc);flex:none}
-.fid-ext{display:flex;flex-direction:column;gap:8px}.fid-ext .btn{justify-content:center;text-decoration:none}
 .fid-h{margin:16px 0 2px}.fid-dev{gap:8px;padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap}
 `;
 
@@ -17547,18 +17552,17 @@ function RunBtn({ ready, watch = "", busy, onClick, tip, children }) {
     {fine && tip && <p className={"xs mut lg-run-tip" + (teased && runOn && !ready ? " show" : "")}>{tip}</p>}
   </>;
 }
-function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = false, note = "" }) {
+function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = false, note = "", autoFace = false }) {
   // аккаунты с Face ID видны и после «Выйти»: без лица или пароля их не открыть
   const savedNow = () => { const a = accList(), f = fidAll(); return secure ? [...a.filter((x) => x.token || fidOn(x.id)), ...Object.keys(f).filter((id) => !a.some((x) => x.id === id)).map((id) => ({ id, name: f[id].name, username: f[id].username }))] : a; };
   const [saved, setSaved] = useState(savedNow);
-  const openSaved = async (a) => {
-    if (!secure || !fidOn(a.id)) { accSwitchTo(a); return; }
-    if (busy) return;
-    setBusy(true); setErr("");
-    try { const j = await fidLogin(a.id); await onLogin(j.user, j.token, true); return; }
-    catch (e) { setErr(e.message); setUsername(a.username || ""); setSaved(savedNow()); }
-    setBusy(false);
-  };
+  // камера: сама — если на этом устройстве уже входят по лицу (и человек не нажимал «Выйти»), иначе по кнопке
+  const [face, setFace] = useState(() => {
+    if (!secure) return null;
+    let uid = null; try { uid = sessionStorage.getItem("te:face-uid"); sessionStorage.removeItem("te:face-uid"); } catch (e) {}
+    return uid ? { uid } : autoFace && Object.keys(fidAll()).length ? {} : null;
+  });
+  const openSaved = (a) => { if (secure && fidOn(a.id)) { setErr(""); setFace({ uid: a.id }); } else accSwitchTo(a); };
   const [username, setUsername] = useState("");
   const [pw, setPw] = useState("");
   const [show, setShow] = useState(false);
@@ -17612,6 +17616,7 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
         )}
         {note && !err && <p className="sm" style={{ color: "var(--warn)", textAlign: "center", marginBottom: 10 }}>{note}</p>}
         {err && <p className="sm" style={{ color: "var(--bad)", textAlign: "center", marginBottom: 10 }}>{err}</p>}
+        {face ? <FaceIn uid={face.uid} onOk={(j) => onLogin(j.user, j.token, true)} onBack={() => { setFace(null); setSaved(savedNow()); }} /> : <>
         {saved.length > 0 && <div className="acc-saved" style={{ marginBottom: 14 }}>
           <div className="xs mut" style={{ marginBottom: 6 }}>{saved.some((a) => fidOn(a.id)) ? "Аккаунты на этом устройстве:" : "Аккаунты на этом устройстве — вход без пароля:"}</div>
           {saved.map((a) => <div key={a.id} className="row acc-row" style={{ gap: 6, flexWrap: "nowrap", marginBottom: 6 }}>
@@ -17624,6 +17629,7 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
           </div>)}
           <div className="xs mut" style={{ textAlign: "center", margin: "10px 0 0" }}>{saved.some((a) => fidOn(a.id)) ? "или с паролем:" : "или войдите в другой аккаунт:"}</div>
         </div>}
+        {secure && <button type="button" className="btn fid-btn" disabled={busy} onClick={() => { setErr(""); setFace({}); }}><Ic n="faceid" s={18} /> Войти по лицу</button>}
         <div className="grid" style={{ gridTemplateColumns: "1fr" }}>
           <Fld label="Логин"><input className="inp mono" value={username} onChange={(e) => setUsername(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} autoFocus={!saved.some((a) => fidOn(a.id))} /></Fld>
           <Fld label="Пароль"><div style={{ position: "relative" }}>
@@ -17633,7 +17639,8 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
           </div></Fld>
         </div>
         <RunBtn ready={ready} watch={pw} busy={busy} onClick={submit} tip="Сначала введите логин и пароль">{busy ? "Проверка…" : "Войти"}</RunBtn>
-        {(secure ? seed : users.some((u) => u.need_seed_pass)) && <p className="xs mut" style={{ textAlign: "center", marginTop: 12 }}>Первый вход: <b className="mono">admin</b> / <b className="mono">admin123</b> — затем смените пароль в «Аккаунты».</p>}
+        </>}
+        {!face && (secure ? seed : users.some((u) => u.need_seed_pass)) && <p className="xs mut" style={{ textAlign: "center", marginTop: 12 }}>Первый вход: <b className="mono">admin</b> / <b className="mono">admin123</b> — затем смените пароль в «Аккаунты».</p>}
       </div>
     </div>
   );
@@ -18054,77 +18061,126 @@ function CloudGate({ user, onOk, onLogout }) {
     </div>
   );
 }
-/* ============ FACE ID (29.12.2026) ============ вход по Face ID / отпечатку / Windows Hello: src/passkey.js */
+/* ============ ВХОД ПО ЛИЦУ (29.12.2026) ============ камера и распознавание — src/face.js, сервер — supabase/functions/face */
+// камера: снимает frames годных кадров подряд и отдаёт слепки; двигать головой не нужно (решение руководителя)
+function FaceCam({ frames = 3, onDone, onErr }) {
+  const vRef = useRef(null), [hint, setHint] = useState("Включаю камеру…"), [n, setN] = useState(0);
+  useEffect(() => {
+    let alive = true, st = null;
+    (async () => {
+      const quiet = async (p) => { BUSY_SILENT++; try { return await p; } finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); } };
+      const lib = quiet(faceLib()); lib.catch(() => {});
+      st = await camOpen();
+      if (!alive) { st.getTracks().forEach((t) => t.stop()); return; }
+      const v = vRef.current; v.srcObject = st; try { await v.play(); } catch (e) {}
+      setHint("Загружаю распознавание…");
+      let F; try { F = await lib; } catch (e) { throw new Error("Распознавание не загрузилось — проверьте интернет"); }
+      const out = [], t0 = Date.now();
+      while (alive && out.length < frames) {
+        if (Date.now() - t0 > 40000) throw new Error("Лицо не видно. Встаньте к свету и попробуйте ещё раз");
+        if (v.readyState >= 2 && v.videoWidth) {
+          const x = await faceShot(F, v);
+          if (!alive) return;
+          if (x.desc) { out.push(x.desc); setN(out.length); setHint("Не двигайтесь…"); } else setHint(x.hint);
+        }
+        await new Promise((r) => setTimeout(r, 90));
+      }
+      if (alive) onDone(out);
+    })().catch((e) => { if (alive) onErr(e.message || String(e)); }).finally(() => { if (st) st.getTracks().forEach((t) => t.stop()); });
+    return () => { alive = false; if (st) st.getTracks().forEach((t) => t.stop()); };
+  }, []);
+  return <div className="fcam"><div className="fcam-v" style={{ "--p": n / frames }}><video ref={vRef} playsInline muted autoPlay /></div><p className="sm" role="status">{hint}</p></div>;
+}
+// вход: камера → сервер → (новое устройство) «Да» в Telegram
+function FaceIn({ uid, onOk, onBack, backText = "Войти с паролем" }) {
+  const [st, setSt] = useState({ cam: 1 }), miss = useRef(0), live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const enter = (j) => { if (uid && j.user.id !== uid) { setSt({ err: "Это лицо другого сотрудника" }); return; } fidSet(j.user); onOk(j); };
+  const bad = (e) => { if (!live.current) return; if (e.code === "nomatch" && ++miss.current < 3) setSt({ cam: miss.current + 1 }); else { miss.current = 0; setSt({ err: e.message }); } };
+  const done = async (descs) => {
+    setSt((s) => ({ ...s, busy: true }));
+    try { const j = await faceCall("login", { descs, uid }); if (!live.current) return; if (j.wait) setSt({ wait: j.wait, code: j.code }); else enter(j); } catch (e) { bad(e); }
+  };
+  useEffect(() => {
+    if (!st.wait) return;
+    let on = true;
+    (async () => {
+      while (on) {
+        await new Promise((r) => setTimeout(r, 2000));
+        if (!on) return;
+        BUSY_SILENT++;
+        try { const j = await faceCall("check", { id: st.wait }); if (on && j.ok) { enter(j); return; } }
+        catch (e) { if (on && e.code !== "server") { setSt({ err: e.message }); return; } }
+        finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); }
+      }
+    })();
+    return () => { on = false; };
+  }, [st.wait]);
+  return <div className="face-in">
+    {st.cam && (st.busy ? <div className="fcam"><div className="fcam-v" style={{ "--p": 1 }}><Ic n="faceid" s={64} /></div><p className="sm">Узнаю…</p></div> : <FaceCam key={st.cam} frames={3} onDone={done} onErr={(m) => setSt({ err: m })} />)}
+    {st.wait && <div className="face-wait"><p>Это устройство новое. Откройте Telegram и нажмите <b>«Да, это я»</b>.</p><div className="face-code" aria-label="Код для сверки">{st.code}</div><p className="xs mut">В сообщении бота должен быть этот же код. Спросим один раз — дальше хватит лица.</p></div>}
+    {st.err && <><p className="sm face-err">{st.err}</p><button type="button" className="btn pri" autoFocus onClick={() => setSt({ cam: Date.now() })}><Ic n="faceid" s={18} /> Ещё раз</button></>}
+    <button type="button" className="btn" onClick={onBack}>{backText}</button>
+  </div>;
+}
 // замок поверх программы: телефон лежал свёрнутым дольше 10 минут
 function FidLock({ user, onOk, onOut }) {
-  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
-  const go = async () => { if (busy) return; setBusy(true); setErr(""); try { onOk((await fidLogin(user.id)).token); return; } catch (e) { setErr(e.message); } setBusy(false); };
   return createPortal(<div className="te dark fid-lock" role="dialog" aria-modal="true" aria-label="Программа закрыта" data-wheel-trap="1">
-    <svg viewBox="0 0 1247 1240" width="64" fill="#fff" aria-hidden="true"><TESignPaths /></svg>
+    <svg viewBox="0 0 1247 1240" width="44" fill="#fff" aria-hidden="true"><TESignPaths /></svg>
     <b>{user.name || user.username}</b>
-    {err && <p className="sm" style={{ color: "var(--bad)" }}>{err}</p>}
-    <button className="btn pri" autoFocus disabled={busy} onClick={go}><Ic n="faceid" s={20} /> {busy ? "Проверка…" : "Открыть по " + fidName()}</button>
-    <button className="btn" disabled={busy} title="Несохранённое на экране пропадёт" onClick={onOut}>Войти с паролем</button>
+    <FaceIn uid={user.id} onOk={(j) => onOk(j.token)} onBack={onOut} />
   </div>, document.body);
 }
 // одно предложение на телефоне; «Не сейчас» — больше не показывается на этом устройстве
-function FidOffer({ user, onOpen }) {
-  const K = "te:fid-no";
-  const [off, setOff] = useState(() => { try { return fidOn(user.id) || localStorage.getItem(K) === "1"; } catch (e) { return true; } });
+function FidOffer({ onOpen }) {
+  const K = "te:face-no";
+  const [off, setOff] = useState(() => { try { return localStorage.getItem(K) === "1"; } catch (e) { return true; } });
   if (off) return null;
   const close = () => { try { localStorage.setItem(K, "1"); } catch (e) {} setOff(true); };
   return (<div className="ioshint fid-offer" role="note">
     <Ic n="faceid" s={34} />
-    <div className="ioshint-t"><b>Входить по {fidName()}?</b><div>Вместо логина и паролей — при каждом открытии программы.</div>
+    <div className="ioshint-t"><b>Входить по лицу?</b><div>Посмотрели в камеру — и вы в программе, на любом устройстве.</div>
       <div className="row" style={{ gap: 8 }}><button type="button" className="btn pri" onClick={() => { close(); onOpen(); }}>Включить</button><button type="button" className="btn" onClick={close}>Не сейчас</button></div></div>
   </div>);
 }
-function FidModal({ user, users, can, onCheck, toast, onClose }) {
-  const win = /Windows/.test(navigator.userAgent || "");
-  const [on, setOn] = useState(() => fidOn(user.id)), [list, setList] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
-  const load = async () => { try { setList(await fidList()); } catch (e) { setList([]); setErr(e.message); } };
+function FidModal({ user, users, toast, onClose }) {
+  const [on, setOn] = useState(() => fidOn(user.id)), [d, setD] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false), [cam, setCam] = useState(0);
+  const nameOf = (id) => (users.find((u) => u.id === id) || {}).name || "—", loginOf = (id) => (users.find((u) => u.id === id) || {}).username || id;
+  const load = async () => { try { const j = await faceCall("list"); setD(j); setOn(j.faces.some((f) => f.user_id === user.id)); } catch (e) { setD({ faces: [], devs: [], tg: true }); setErr(e.message); } };
   useEffect(() => { load(); }, []);
-  const keepTok = () => { const t = tokGet(); tokPut(user.id, t); accUpsert(user, t); }; // включили — токен уходит из постоянной памяти, выключили — возвращается
-  // настроили Windows Hello в соседнем окне и вернулись — кнопка «Включить» появляется сама
-  useEffect(() => { if (can !== "ext") return; const h = () => { onCheck(); }; window.addEventListener("focus", h); return () => window.removeEventListener("focus", h); }, [can]);
-  const enable = async (any) => {
-    setBusy(true); setErr("");
-    try { await fidEnable(user, any === true); keepTok(); setOn(true); await logAction("Включён вход по лицу / отпечатку", "user:" + user.username, ""); toast(any === true ? "Готово: вход подтверждается телефоном" : "Готово: теперь вход по " + fidName()); await load(); }
+  const save = async (descs) => {
+    setCam(0); setBusy(true); setErr("");
+    try { await faceCall("enroll", { descs, consent: true }); fidSet(user); tokKeep(user); await logAction("Включён вход по лицу", "user:" + user.username, "согласие на хранение слепка лица дано"); toast("Готово: теперь входите по лицу"); await load(); }
     catch (e) { setErr(e.message); }
     setBusy(false);
   };
-  const drop = async (d) => {
-    const nm = (users.find((u) => u.id === d.user_id) || {}).name || "";
-    if (!(await askConfirm({ title: "Удалить устройство?", text: (d.user_id === user.id ? "" : "«" + nm + "»: ") + (d.device || "устройство") + " — войти с него можно будет только с паролем.", ok: "Удалить", cancel: "Отмена" }))) return;
+  const run = async (ask, f) => {
+    if (!(await askConfirm({ ...ask, ok: "Удалить", cancel: "Отмена" }))) return;
     setBusy(true); setErr("");
-    try {
-      await fidRemove(d.id);
-      if ((fidAll()[user.id] || {}).cred === d.id) { fidDrop(user.id); keepTok(); setOn(false); }
-      await logAction("Удалено устройство входа по лицу / отпечатку", "user:" + ((users.find((u) => u.id === d.user_id) || {}).username || d.user_id), d.device || ""); await load();
-    } catch (e) { setErr(e.message); }
+    try { await f(); await load(); } catch (e) { setErr(e.message); }
     setBusy(false);
   };
-  const cur = (fidAll()[user.id] || {}).cred;
-  const row = (d, who) => <div key={d.id} className="row fid-dev"><div style={{ marginRight: "auto", minWidth: 0 }}><b>{who ? who + " · " : ""}{d.device || "Устройство"}</b>{d.id === cur && <span className="xs" style={{ color: "var(--ok)" }}> · это устройство</span>}
-    <div className="xs mut">включено {dt(d.created_at)}{d.last_used_at ? " · последний вход " + dt(d.last_used_at) : ""}</div></div>
-    <button className="btn xs dng" disabled={busy} onClick={() => drop(d)}>Удалить</button></div>;
-  const mine = (list || []).filter((d) => d.user_id === user.id), other = (list || []).filter((d) => d.user_id !== user.id);
+  const dropDev = (x) => run({ title: "Удалить устройство?", text: (x.user_id === user.id ? "" : "«" + nameOf(x.user_id) + "»: ") + x.device + " — программа там закроется, для входа по лицу снова нужно подтверждение." }, async () => {
+    await faceCall("remove", { id: x.id }); if (x.cur) { fidDrop(user.id); tokKeep(user); } await logAction("Удалено устройство входа по лицу", "user:" + loginOf(x.user_id), x.device || ""); });
+  const dropFace = (uid) => run({ title: "Удалить лицо?", text: (uid === user.id ? "Слепок вашего лица" : "Слепок лица «" + nameOf(uid) + "»") + " сотрётся из базы. Вход — только с паролем." }, async () => {
+    await faceCall("forget", { uid }); if (uid === user.id) { fidDrop(uid); tokKeep(user); } await logAction("Удалён слепок лица", "user:" + loginOf(uid), ""); });
+  const devRow = (x) => <div key={x.id} className="row fid-dev"><div style={{ marginRight: "auto", minWidth: 0 }}><b>{x.device || "Устройство"}</b>{x.cur && <span className="xs" style={{ color: "var(--ok)" }}> · это устройство</span>}
+    <div className="xs mut">добавлено {dt(x.created_at)}{x.last_used_at ? " · последний вход " + dt(x.last_used_at) : ""}</div></div>
+    <button className="btn xs dng" disabled={busy} onClick={() => dropDev(x)}>Удалить</button></div>;
+  const others = d ? d.faces.filter((f) => f.user_id !== user.id) : [];
   return (
-    <Modal title={"Вход по " + fidName()} onClose={onClose} w={460}>
-      <div className="fid-top"><Ic n="faceid" s={46} />
-        <p className="sm mut">{on ? "Включено на этом устройстве. При каждом открытии программы нужно подтвердить вход; пароль остаётся запасным способом." : "Вместо логина и обоих паролей. Лицо и отпечаток не покидают устройство — программа их не видит. Подтверждать нужно при каждом открытии."}</p></div>
-      {err && <p className="sm" style={{ color: "var(--bad)", textAlign: "center", marginBottom: 10 }}>{err}</p>}
-      {!on && can === "own" && <button className="btn pri" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={enable}>{busy ? "Подтвердите на устройстве…" : "Включить на этом устройстве"}</button>}
-      {!on && can === "ext" && <div className="fid-ext">
-        <b>{win ? "На этом компьютере не настроен Windows Hello" : "На этом устройстве не настроена блокировка по лицу, отпечатку или ПИН-коду"}</b>
-        {win && <><p className="sm mut">Камера и сканер не нужны, хватит ПИН-кода: Параметры → Учётные записи → Варианты входа → «ПИН-код (Windows Hello)» → «Настроить». Потом вернитесь сюда.</p>
-          <a className="btn pri" href="ms-settings:signinoptions">Открыть параметры Windows</a></>}
-        <button className="btn" disabled={busy} onClick={() => enable(true)}>{busy ? "Подтвердите на телефоне…" : "Подтверждать телефоном (QR-код)"}</button>
-        <p className="xs mut">Для QR-кода на компьютере и телефоне должен быть включён Bluetooth.</p>
-      </div>}
-      {list === null ? <Skel /> : <>
-        {mine.length > 0 && <><div className="xs mut fid-h">Мои устройства</div>{mine.map((d) => row(d))}</>}
-        {other.length > 0 && <><div className="xs mut fid-h">Устройства сотрудников</div>{other.map((d) => row(d, (users.find((u) => u.id === d.user_id) || {}).name || "—"))}</>}
+    <Modal title="Вход по лицу" onClose={onClose} w={460}>
+      {cam ? <><FaceCam key={cam} frames={6} onDone={save} onErr={(m) => { setCam(0); setErr(m); }} /><button className="btn" style={{ width: "100%", justifyContent: "center" }} onClick={() => setCam(0)}>Отмена</button></> : <>
+        <div className="fid-top"><Ic n="faceid" s={46} /><p className="sm mut">{on ? "Включено. При открытии программы посмотрите в камеру. На новом устройстве один раз спросим вас в Telegram; пароль остаётся запасным способом." : "Посмотрели в камеру — и вы в программе, без логина и паролей, на любом устройстве с камерой."}</p></div>
+        {err && <p className="sm" style={{ color: "var(--bad)", textAlign: "center", marginBottom: 10 }}>{err}</p>}
+        {d === null ? <Skel /> : <>
+          {!on && <p className="xs mut" style={{ marginBottom: 10 }}>Нажимая кнопку, вы соглашаетесь, что в базе будет храниться числовой слепок вашего лица — только для входа. Фото не сохраняется, удалить слепок можно здесь в любой момент.</p>}
+          <button className={"btn" + (on ? "" : " pri")} style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={() => { setErr(""); setCam(Date.now()); }}>{busy ? "Сохраняю…" : on ? "Записать ещё раз (другой свет, очки)" : "Согласен — записать лицо"}</button>
+          {!d.tg && <p className="sm" style={{ color: "var(--warn)", marginTop: 10 }}>Telegram к вашему аккаунту не подключён: на каждом новом устройстве первый раз понадобится пароль.</p>}
+          {d.devs.some((x) => x.user_id === user.id) && <><div className="xs mut fid-h">Мои устройства</div>{d.devs.filter((x) => x.user_id === user.id).map(devRow)}</>}
+          {on && <button className="btn xs dng" style={{ marginTop: 12 }} disabled={busy} onClick={() => dropFace(user.id)}>Удалить моё лицо</button>}
+          {others.length > 0 && <><div className="xs mut fid-h">Сотрудники</div>{others.map((f) => <div key={f.user_id} style={{ marginBottom: 8 }}><div className="row fid-dev"><b style={{ marginRight: "auto" }}>{nameOf(f.user_id)}</b><button className="btn xs dng" disabled={busy} onClick={() => dropFace(f.user_id)}>Удалить лицо</button></div><div style={{ paddingLeft: 14 }}>{d.devs.filter((x) => x.user_id === f.user_id).map(devRow)}</div></div>)}</>}
+        </>}
       </>}
     </Modal>
   );
@@ -18409,7 +18465,7 @@ function AppInner() {
       try { localStorage.removeItem("te:session"); } catch (e) {}
       let tok = null;
       tok = tokGet();
-      // Face ID включён, а токен остался от прежнего входа — или телефон долго лежал свёрнутым: без лица не открываем
+      // телефон долго лежал свёрнутым: без лица не открываем
       if (tok && (() => { try { return sessionStorage.getItem("te:token") && fidStale(); } catch (e) { return false; } })()) { tokDrop(); tok = null; }
       if (tok && !CURRENT_USER) {
         setDbSession(tok);
@@ -18506,7 +18562,7 @@ function AppInner() {
   }, [data.users]);
   const doLogin = async (u, token, byFace = false) => {
     // обычный вход — дальше облачный пароль (на этом устройстве после входа больше не спрашивается до выхода)
-    // Face ID включают только после облачного пароля и на своём устройстве — он заменяет оба пароля
+    // вход по лицу включают только после облачного пароля — он заменяет оба пароля
     if (byFace) cloudOkSet(u.id); else cloudOkDrop(u.id);
     setCloudOk(byFace); hidSet(0);
     if (token) { setDbSession(token); tokPut(u.id, token); }
@@ -18515,13 +18571,14 @@ function AppInner() {
     setCurrentUser(u); CURRENT_USER = u;
     accUpsert(u, token || null);
     if (!token) { try { localStorage.setItem("te:session", u.id); } catch (e) {} }
-    await logAction("Вход в систему", "user:" + u.username, byFace ? "по " + fidName() : "");
+    await logAction("Вход в систему", "user:" + u.username, byFace ? "по лицу" : "");
     await reload(BOOT_TABLES);
     await beforeShow();
     bootRest();
   };
   // выход: в защищённом режиме сессия закрывается и на сервере, данные стираются из памяти страницы
   const endSession = (note) => {
+    setAutoFace(false); // нажали «Выйти» — камера сама не включается
     placeClear();
     if (CURRENT_USER) { cloudOkDrop(CURRENT_USER.id); tcacheDropUser(CURRENT_USER.id); }
     setCurrentUser(null); CURRENT_USER = null;
@@ -18540,6 +18597,7 @@ function AppInner() {
   };
   // «+ Добавить аккаунт»: текущий вход остаётся сохранённым (без выхода на сервере), открывается экран входа
   const addAccount = () => {
+    setAutoFace(false);
     placeClear();
     setCurrentUser(null); CURRENT_USER = null;
     try { localStorage.removeItem("te:session"); } catch (e) {} tokDrop();
@@ -18547,8 +18605,23 @@ function AppInner() {
     setLoginNote("");
   };
   const [accOpen, setAccOpen] = useState(false);
-  const [fidOpen, setFidOpen] = useState(false), [fidCan, setFidCan] = useState(""), [fidLock, setFidLock] = useState(false);
-  useEffect(() => { fidSupported().then(setFidCan); _noteSet = (m) => toast(m); return () => { _noteSet = null; }; }, []);
+  const [fidOpen, setFidOpen] = useState(false), [fidNew, setFidNew] = useState(false), [autoFace, setAutoFace] = useState(true), [fidLock, setFidLock] = useState(false);
+  // вошли (паролем или по сохранённому входу): лицо у аккаунта записано и камера есть — это устройство тоже переходит на лицо;
+  // лицо удалили — отметка снимается
+  const inside = !!currentUser && secureMode && (cloudOk || noCloud);
+  useEffect(() => {
+    try { localStorage.removeItem("te:fid"); } catch (e) {} // прежние ключи (отпечаток / Windows Hello)
+    if (!inside) return;
+    let on = true; const u = currentUser;
+    (async () => {
+      const cam = await hasCam(); let j; BUSY_SILENT++;
+      try { j = await faceCall("trust", { cam }); } catch (e) { return; } finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); }
+      if (!on) return;
+      if (j.on && cam && !fidOn(u.id)) { fidSet(u); tokKeep(u); } else if (!j.on && fidOn(u.id)) { fidDrop(u.id); tokKeep(u); }
+      setFidNew(!j.on && cam);
+    })();
+    return () => { on = false; };
+  }, [inside, currentUser ? currentUser.id : ""]);
   // телефон свернули: через 10 минут при возвращении — снова Face ID; введённое под замком не теряется
   useEffect(() => {
     const h = () => {
@@ -19007,7 +19080,7 @@ function AppInner() {
   useEffect(() => { const h = () => { if (PLACE.tab) placeSave({ y: Math.round(window.scrollY) }); }; window.addEventListener("pagehide", h); return () => window.removeEventListener("pagehide", h); }, []);
   // права роли изменили — открытый раздел стал недоступен: переходим в первый доступный
   useEffect(() => { if (currentUser && roleTabs.length && !roleTabs.includes(tab)) setTab(homeTab); }, [roleTabs.join(","), tab]);
-  useHotActions(() => (currentUser && secureMode && fidCan ? [{ label: "Вход по " + fidName() + " — включить / устройства", run: () => setFidOpen(true) }] : []));
+  useHotActions(() => (currentUser && secureMode ? [{ label: "Вход по лицу — включить / устройства", run: () => setFidOpen(true) }] : []));
   useHotActions(() => (currentUser && !noCloud ? [{ label: "Сменить облачный пароль", run: () => setCloudChange(true) }] : []));
   // ---- работа с клавиатуры ----
   const [palette, setPalette] = useState(false);
@@ -19076,7 +19149,7 @@ function AppInner() {
   // заставка всегда второй элемент верхнего уровня — один и тот же экземпляр, анимация не начинается заново
   const intro = !ready ? <Intro /> : introGone ? null : <Intro out={introOut} onDone={() => setIntroGone(true)} />;
   if (!ready) return <>{null}{intro}</>;
-  if (!currentUser) return <>{<LoginScreen users={data.users || []} onLogin={doLogin} bootErr={bootErr} onRetry={() => { setReady(false); boot(); }} secure={secureMode} seed={secureSeed} note={loginNote} />}{intro}<IosInstallHint /></>;
+  if (!currentUser) return <>{<LoginScreen users={data.users || []} onLogin={doLogin} bootErr={bootErr} onRetry={() => { setReady(false); boot(); }} secure={secureMode} seed={secureSeed} note={loginNote} autoFace={autoFace} />}{intro}<IosInstallHint /></>;
   if (!cloudOk && !noCloud) return <>{<CloudGate user={currentUser} onOk={() => { cloudOkSet(currentUser.id); setCloudOk(true); }}
     onLogout={(note) => { (async () => { if (SECURE && sb) { try { await sb.rpc("te_logout"); } catch (e) {} } endSession(note); })(); }} />}{intro}</>;
   return (<>
@@ -19135,7 +19208,7 @@ function AppInner() {
           <div className="srail-acc-b">
             <button type="button" className="srail-ib" onClick={toggleLang} title={lang === "ru" ? "Весь экран — латиницей (узбекская латиница)" : "Kirill yozuviga qaytish"}><b>{lang === "ru" ? "UZ" : "RU"}</b></button>
             <button type="button" className="srail-ib" onClick={toggleDark} title={darkMode ? "Светлая тема" : "Тёмная тема"}>{darkMode ? <Ic n="sun" s={15} /> : <Ic n="moon" s={15} />}</button>
-            {secureMode && fidCan && <button type="button" className="srail-ib" onClick={() => setFidOpen(true)} title={"Вход по " + fidName()} aria-label={"Вход по " + fidName()}><Ic n="faceid" s={15} /></button>}
+            {secureMode && <button type="button" className="srail-ib" onClick={() => setFidOpen(true)} title="Вход по лицу" aria-label="Вход по лицу"><Ic n="faceid" s={15} /></button>}
             <button type="button" className="srail-ib out" onClick={doLogout} title={lang === "uz" ? "Chiqish" : "Выйти"}>{lang === "uz" ? "Chiqish" : "Выйти"}</button>
           </div>
         </div>
@@ -19147,7 +19220,7 @@ function AppInner() {
           <AccMini cur={currentUser} role={lang === "uz" && ({ boss: "Rahbar", manager: "Menejer", driver: "Yetkazuvchi", designer: "Loyihachi", accountant: "Buxgalter" })[acc.id] || acc.label} onAdd={() => { setMobileMenuOpen(false); setHdrPeek(false); addAccount(); }} />
           <button className="btn xs" onClick={toggleLang} title={lang === "ru" ? "Весь экран — латиницей (узбекская латиница)" : "Kirill yozuviga qaytish"} style={{ fontWeight: 800 }}>{lang === "ru" ? "UZ" : "RU"}</button>
           <button className="btn xs" onClick={toggleDark} title={darkMode ? "Светлая тема" : "Тёмная тема"}>{darkMode ? <Ic n="sun" s={15} /> : <Ic n="moon" s={15} />}</button>
-          {secureMode && fidCan && <button className="btn xs" onClick={() => { setMobileMenuOpen(false); setHdrPeek(false); setFidOpen(true); }} title={"Вход по " + fidName()} aria-label={"Вход по " + fidName()}><Ic n="faceid" s={15} /></button>}
+          {secureMode && <button className="btn xs" onClick={() => { setMobileMenuOpen(false); setHdrPeek(false); setFidOpen(true); }} title="Вход по лицу" aria-label="Вход по лицу"><Ic n="faceid" s={15} /></button>}
           <button className="btn xs" onClick={doLogout} title={lang === "uz" ? "Chiqish" : "Выйти"}>{lang === "uz" ? "Chiqish" : "Выйти"}</button>
         </div>
         <div className={"tabs" + (mobileMenuOpen ? " open" : "")}>
@@ -19205,8 +19278,8 @@ function AppInner() {
         {palette && <CommandPalette tabs={realTabs} objects={role === "designer" ? [] : (perechOnly ? pWorld.objects : data.objects) || []} onTab={goTab} onObject={openObj} onClose={() => setPalette(false)} />}
         {keysHelp && <KeysHelp tabs={allTabs} onClose={() => setKeysHelp(false)} />}
         {bnavCfg && <BnavCfg tabs={allTabs} value={bnavOwn} onClose={() => setBnavCfg(false)} onSave={(v) => { setBnavOwn(v); try { localStorage.setItem("te:bnav", JSON.stringify(v)); } catch (e) {} setBnavCfg(false); }} />}
-        {fidOpen && <FidModal user={currentUser} users={data.users || []} can={fidCan} onCheck={async () => { const v = await fidSupported(); setFidCan(v); return v; }} toast={toast} onClose={() => setFidOpen(false)} />}
-        {secureMode && fidCan === "own" && isPhone() && !fidOpen && <FidOffer user={currentUser} onOpen={() => setFidOpen(true)} />}
+        {fidOpen && <FidModal user={currentUser} users={data.users || []} toast={toast} onClose={() => setFidOpen(false)} />}
+        {secureMode && fidNew && isPhone() && !fidOpen && <FidOffer onOpen={() => setFidOpen(true)} />}
         {cloudChange && <CloudChange user={currentUser} toast={toast} onClose={() => setCloudChange(false)} />}
         {tab === "objects" && <ObjectsTab data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
         {tab === "archive" && <ObjectsTab archive data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}

@@ -1,0 +1,141 @@
+/* Вход по лицу. Лицо сравнивает сервер, но одного лица мало: слепок можно снять и с чужой фотографии.
+   Поэтому вход открывается только на устройстве, которое этот человек уже подтвердил — паролем или кнопкой «Да» в своём Telegram.
+   db — см. index.ts; send(tgId, text, buttons) / edit(cq, text) — Telegram. */
+export const REQ_TTL = 5 * 60e3, SESS_TTL = 30 * 864e5, MAX_DIST = 0.52, MARGIN = 0.05, TRY_WIN = 15 * 60e3, TRY_MAX = 20;
+const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
+const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha = async (s) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
+const okUser = (u) => !!u && u.status === "active" && u.role !== "staff";
+const isDesc = (d) => Array.isArray(d) && d.length === 128 && d.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) < 3);
+const isDescs = (a, min, max) => Array.isArray(a) && a.length >= min && a.length <= max && a.every(isDesc);
+const isDev = (s) => typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
+const isUuid = (s) => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
+export const dist = (a, b) => { let s = 0; for (let i = 0; i < 128; i++) { const d = a[i] - b[i]; s += d * d; } return Math.sqrt(s); };
+const mean = (l) => l[0].map((_, i) => l.reduce((a, d) => a + d[i], 0) / l.length);
+const spread = (l) => { const m = mean(l); return Math.max(...l.map((d) => dist(d, m))); };
+// расстояние до человека: среднее по кадрам, от каждого кадра — до ближайшего из записанных
+const toFace = (descs, face) => descs.reduce((a, d) => a + Math.min(...face.map((f) => dist(d, f))), 0) / descs.length;
+export const nearest = (descs, faces) => faces.map((f) => ({ user_id: f.user_id, d: toFace(descs, f.descs) })).sort((a, b) => a.d - b.d);
+
+export function makeHandler({ db, send, edit, origins, botSecret }) {
+  const cors = (origin) => ({ "access-control-allow-origin": origins.includes(origin) ? origin : origins[0], "access-control-allow-headers": "content-type, x-te-session", "access-control-allow-methods": "POST, OPTIONS", "vary": "origin", "content-type": "application/json", "cache-control": "no-store" });
+  const dv = (b) => String(b.device || "Устройство").replace(/[<>&\n]/g, " ").slice(0, 60);
+  const open = async (u, dev) => {
+    const token = rnd(32);
+    await db.addSession({ token, user_id: u.id, role: u.role, expires_at: new Date(Date.now() + SESS_TTL).toISOString() }, dev.id);
+    const { pass_hash, need_seed_pass, ...user } = u;
+    return { token, user };
+  };
+  const acts = {
+    // записать своё лицо: только из открытой программы
+    async enroll(b, me) {
+      if (!me) return { error: "session" };
+      if (b.consent !== true || !isDescs(b.descs, 4, 8) || !isDev(b.dev)) return { error: "bad" };
+      if (spread(b.descs) > 0.4) return { error: "blur" };
+      const all = await db.faces(), mine = all.find((f) => f.user_id === me.id);
+      const near = nearest(b.descs, all.filter((f) => f.user_id !== me.id))[0];
+      if (near && near.d < MAX_DIST) return { error: "taken" };
+      // тот же человек записывается ещё раз (другой свет, очки) — снимки добавляются, узнаёт надёжнее
+      const add = b.descs.map((d) => d.map((x) => Math.round(x * 1e5) / 1e5));
+      await db.setFace(me.id, mine && toFace(b.descs, mine.descs) < 0.6 ? [...mine.descs, ...add].slice(-18) : add);
+      await db.addDev({ user_id: me.id, hash: await sha(b.dev), device: dv(b) });
+      return { ok: true };
+    },
+    async login(b, me, tok, ip) {
+      if (!isDescs(b.descs, 2, 6) || !isDev(b.dev)) return { error: "bad" };
+      const hash = await sha(b.dev), keys = ["d:" + hash, "i:" + ip];
+      for (const k of keys) if ((await db.tries(k, TRY_WIN)) >= TRY_MAX) return { error: "locked" };
+      const fail = async (e) => { for (const k of keys) await db.addTry(k); return { error: e }; };
+      if (spread(b.descs) > 0.4) return { error: "blur" };
+      let l = nearest(b.descs, await db.faces());
+      if (isUuid(b.uid)) l = l.slice().sort((x, y) => (y.user_id === b.uid) - (x.user_id === b.uid)); // выбран аккаунт — сверяем с ним
+      const best = l[0], next = l.slice(1).reduce((a, x) => Math.min(a, x.d), 9);
+      if (!best || best.d > MAX_DIST || next - best.d < MARGIN) return fail("nomatch");
+      const u = await db.user(best.user_id);
+      if (!okUser(u)) return fail("nomatch");
+      const dev = await db.dev(u.id, hash);
+      if (dev) return { ...(await open(u, dev)), ok: true };
+      // новое устройство — спрашиваем человека в Telegram; имя до ответа не говорим
+      const tg = await db.tgOf(u.id);
+      if (!tg) return { error: "password" };
+      const r = await db.recentReqs(u.id, 24 * 36e5), t = Date.now(), at = (x) => new Date(x.created_at).getTime();
+      if (r.some((x) => x.status === "no" && t - at(x) < 36e5) || r.filter((x) => t - at(x) < 10 * 60e3).length >= 3 || r.length >= 12) return { error: "many" };
+      const code = String(10 + (crypto.getRandomValues(new Uint32Array(1))[0] % 90));
+      const q = await db.addReq({ user_id: u.id, hash, device: dv(b), code, tg_id: String(tg) });
+      try {
+        await send(tg, "🔐 Вход в Thermo по лицу — новое устройство\n\nУстройство: " + dv(b) + "\nКод на экране: " + code + "\n\nЭто вы и код совпадает?", [[{ text: "✅ Да, это я", callback_data: "fa:y:" + q.id }, { text: "⛔ Нет", callback_data: "fa:n:" + q.id }]]);
+      } catch (e) { await db.setReq(q.id, "wait", "no-tg"); return { error: "password" }; }
+      return { wait: q.id, code };
+    },
+    async check(b) {
+      if (!isUuid(b.id) || !isDev(b.dev)) return { error: "bad" };
+      const q = await db.req(b.id);
+      if (!q || q.hash !== (await sha(b.dev))) return { error: "bad" };
+      if (q.status === "no") return { error: "denied" };
+      if (Date.now() - new Date(q.created_at).getTime() > REQ_TTL + 30e3) return { error: "expired" };
+      if (q.status !== "yes") return q.status === "wait" ? { wait: q.id } : { error: "expired" };
+      if (!(await db.setReq(q.id, "yes", "used"))) return { error: "expired" };
+      const u = await db.user(q.user_id);
+      if (!okUser(u)) return { error: "nomatch" };
+      return { ...(await open(u, await db.addDev({ user_id: u.id, hash: q.hash, device: q.device }))), ok: true };
+    },
+    // вошли паролем: записано ли лицо; если да и есть камера — это устройство теперь своё
+    async trust(b, me) {
+      if (!me) return { error: "session" };
+      const on = (await db.faces()).some((f) => f.user_id === me.id);
+      if (on && isDev(b.dev) && b.cam === true) { const h = await sha(b.dev); if (!(await db.dev(me.id, h))) await db.addDev({ user_id: me.id, hash: h, device: dv(b) }); }
+      return { ok: true, on };
+    },
+    async list(b, me) {
+      if (!me) return { error: "session" };
+      const boss = me.role === "boss", hash = isDev(b.dev) ? await sha(b.dev) : "";
+      const devs = await db.devs(boss ? null : me.id), faces = (await db.faces()).filter((f) => boss || f.user_id === me.id);
+      return { faces: faces.map((f) => ({ user_id: f.user_id, created_at: f.created_at })), tg: !!(await db.tgOf(me.id)),
+        devs: devs.map((d) => ({ id: d.id, user_id: d.user_id, device: d.device, created_at: d.created_at, last_used_at: d.last_used_at, cur: d.user_id === me.id && d.hash === hash })) };
+    },
+    async remove(b, me, tok) {
+      if (!me || !isUuid(b.id)) return { error: "session" };
+      const d = (await db.devs(null)).find((x) => x.id === b.id);
+      if (!d || (d.user_id !== me.id && me.role !== "boss")) return { error: "bad" };
+      await db.dropDevs([d.id], tok);
+      return { ok: true };
+    },
+    // стереть слепок лица (свой; руководитель — любой) вместе с устройствами
+    async forget(b, me, tok) {
+      if (!me) return { error: "session" };
+      const uid = isUuid(b.uid) ? b.uid : me.id;
+      if (uid !== me.id && me.role !== "boss") return { error: "bad" };
+      await db.dropFace(uid);
+      await db.dropDevs((await db.devs(uid)).map((d) => d.id), tok);
+      return { ok: true };
+    },
+  };
+  // «Да» / «Нет» из Telegram: присылает бот (zakaz) — нажать может только тот, кому пришло
+  const fromBot = async (b) => {
+    const cq = b.cq || {}, m = /^fa:([yn]):([0-9a-f-]{36})$/.exec(String(cq.data || ""));
+    const q = m && (await db.req(m[2]));
+    if (!q || String(cq.from && cq.from.id) !== String(q.tg_id)) return { text: "Не для вас" };
+    if (q.status !== "wait" || Date.now() - new Date(q.created_at).getTime() > REQ_TTL) { await edit(cq, "⌛ Запрос на вход устарел (" + q.device + ")"); return { text: "Устарело" }; }
+    const yes = m[1] === "y";
+    await db.setReq(q.id, "wait", yes ? "yes" : "no");
+    await edit(cq, yes ? "✅ Вход разрешён: " + q.device + ". Дальше на этом устройстве — просто по лицу." : "⛔ Вход запрещён: " + q.device + ". Час новые устройства по лицу не пускаем.");
+    return { text: yes ? "Вход разрешён" : "Вход запрещён" };
+  };
+  return async (req) => {
+    const origin = req.headers.get("origin") || "", H = cors(origin);
+    const out = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: H });
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: H });
+    const bot = !!botSecret && req.headers.get("x-te-bot") === botSecret;
+    if (req.method !== "POST" || (!bot && !origins.includes(origin))) return out({ error: "forbidden" }, 403);
+    let b;
+    try { const t = await req.text(); if (t.length > 60000) return out({ error: "bad" }, 413); b = JSON.parse(t); } catch (e) { return out({ error: "bad" }, 400); }
+    try {
+      if (bot) return out(await fromBot(b));
+      const f = b && Object.prototype.hasOwnProperty.call(acts, b.act) ? acts[b.act] : null;
+      if (!f) return out({ error: "bad" }, 400);
+      const tok = req.headers.get("x-te-session") || "";
+      const me = tok && b.act !== "login" && b.act !== "check" ? await db.session(tok) : null;
+      return out(await f(b, okUser(me) ? me : null, tok, (req.headers.get("x-forwarded-for") || "").split(",")[0].trim().slice(0, 60)));
+    } catch (e) { console.error("face", b && b.act, e && e.message); return out({ error: "server" }, 500); }
+  };
+}

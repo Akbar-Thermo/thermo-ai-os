@@ -123,6 +123,16 @@ Deno.serve(async (req) => {
   if (!TOKEN || req.headers.get("x-telegram-bot-api-secret-token") !== SECRET) return json(401, { ok: false });
   let upd = null;
   try { upd = await req.json(); } catch (e) { upd = null; }
+  // «Да, это я» / «Нет» для входа по лицу с нового устройства — решает функция face
+  if (upd && upd.callback_query && /^fa:/.test(String(upd.callback_query.data || ""))) {
+    let text = "Не получилось, попробуйте ещё раз";
+    try {
+      const r = await fetch(env("SUPABASE_URL") + "/functions/v1/face", { method: "POST", headers: { "Content-Type": "application/json", "x-te-bot": SECRET }, body: JSON.stringify({ cq: upd.callback_query }) });
+      const j = await r.json(); if (j && j.text) text = j.text;
+    } catch (e) { console.error("zakaz face:", e && e.message); }
+    try { await tg("answerCallbackQuery", { callback_query_id: upd.callback_query.id, text }); } catch (e) {}
+    return json(200, { ok: true });
+  }
   if (upd) {
     try { await getBot().handle(upd); }
     catch (e) {

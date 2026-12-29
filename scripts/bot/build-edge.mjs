@@ -31,7 +31,7 @@ const coreFile = resolve(root, "api/_lib/core.mjs");
 await build({
   entryPoints: [entry], outfile: out,
   bundle: true, format: "esm", platform: "neutral", target: "es2022", minify: true, charset: "utf8", legalComments: "none", jsx: "automatic", logLevel: "warning",
-  external: ["node:*", "xlsx"],
+  external: ["node:*", "xlsx", "@vladmandic/face-api"],
   alias: { react: stub, "react/jsx-runtime": stub, "react-dom": stub, "react-dom/client": stub, "@supabase/supabase-js": resolve(root, "scripts/nightly/supabase-stub.js"), qrcode: resolve(root, "scripts/bot/qrcode-stub.js") },
   define: { "import.meta.env.VITE_SUPABASE_URL": '"http://localhost"', "import.meta.env.VITE_SUPABASE_ANON_KEY": '"x"', "process.env.NODE_ENV": '"production"' },
   plugins: [{ name: "core-from-source", setup(b) { b.onResolve({ filter: /\/core\.mjs$/ }, () => ({ path: resolve(root, "scripts/bot/core-entry.js") })); } },
