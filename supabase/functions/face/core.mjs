@@ -1,12 +1,13 @@
 /* Вход по лицу. Лицо сравнивает сервер, но одного лица мало: слепок можно снять и с чужой фотографии.
    Поэтому вход открывается только на устройстве, которое этот человек уже подтвердил — паролем или кнопкой «Да» в своём Telegram.
    db — см. index.ts; send(tgId, text, buttons) / edit(cq, text) — Telegram. */
-export const REQ_TTL = 5 * 60e3, SESS_TTL = 30 * 864e5, MAX_DIST = 0.52, MARGIN = 0.05, TRY_WIN = 15 * 60e3, TRY_MAX = 20;
+// расстояния — для слепков SFace (длина вектора 1). Проверено на 455 тыс. пар чужих лиц: ближе 1.0 — ни одной, свои — 95% даже по одному случайному фото.
+export const REQ_TTL = 5 * 60e3, SESS_TTL = 30 * 864e5, MAX_DIST = 1.0, MARGIN = 0.08, SAME = 0.9, SPREAD = 0.7, TRY_WIN = 15 * 60e3, TRY_MAX = 20;
 const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
 const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const sha = async (s) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
 const okUser = (u) => !!u && u.status === "active" && u.role !== "staff";
-const isDesc = (d) => Array.isArray(d) && d.length === 128 && d.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) < 3);
+const isDesc = (d) => Array.isArray(d) && d.length === 128 && d.every((x) => typeof x === "number" && Number.isFinite(x)) && Math.abs(Math.hypot(...d) - 1) < 0.01; // слепки прежней сети (длина 1.2–1.7) не принимаем
 const isDescs = (a, min, max) => Array.isArray(a) && a.length >= min && a.length <= max && a.every(isDesc);
 const isDev = (s) => typeof s === "string" && /^[0-9a-f]{64}$/.test(s);
 const isUuid = (s) => typeof s === "string" && /^[0-9a-f-]{36}$/i.test(s);
@@ -15,9 +16,11 @@ const mean = (l) => l[0].map((_, i) => l.reduce((a, d) => a + d[i], 0) / l.lengt
 const spread = (l) => { const m = mean(l); return Math.max(...l.map((d) => dist(d, m))); };
 // расстояние до человека: среднее по кадрам, от каждого кадра — до ближайшего из записанных
 const toFace = (descs, face) => descs.reduce((a, d) => a + Math.min(...face.map((f) => dist(d, f))), 0) / descs.length;
+const real = (l) => l.map((f) => ({ ...f, descs: (f.descs || []).filter(isDesc) })).filter((f) => f.descs.length); // записанные прежней сетью — как будто лица нет, запишут заново
 export const nearest = (descs, faces) => faces.map((f) => ({ user_id: f.user_id, d: toFace(descs, f.descs) })).sort((a, b) => a.d - b.d);
 
-export function makeHandler({ db, send, edit, origins, botSecret }) {
+export function makeHandler({ db: db0, send, edit, origins, botSecret }) {
+  const db = { ...db0, faces: async () => real(await db0.faces()) };
   const cors = (origin) => ({ "access-control-allow-origin": origins.includes(origin) ? origin : origins[0], "access-control-allow-headers": "content-type, x-te-session", "access-control-allow-methods": "POST, OPTIONS", "vary": "origin", "content-type": "application/json", "cache-control": "no-store" });
   const dv = (b) => String(b.device || "Устройство").replace(/[<>&\n]/g, " ").slice(0, 60);
   const open = async (u, dev) => {
@@ -31,13 +34,13 @@ export function makeHandler({ db, send, edit, origins, botSecret }) {
     async enroll(b, me) {
       if (!me) return { error: "session" };
       if (b.consent !== true || !isDescs(b.descs, 4, 8) || !isDev(b.dev)) return { error: "bad" };
-      if (spread(b.descs) > 0.4) return { error: "blur" };
+      if (spread(b.descs) > SPREAD) return { error: "blur" };
       const all = await db.faces(), mine = all.find((f) => f.user_id === me.id);
       const near = nearest(b.descs, all.filter((f) => f.user_id !== me.id))[0];
-      if (near && near.d < MAX_DIST) return { error: "taken" };
+      if (near && near.d < SAME) return { error: "taken" };
       // тот же человек записывается ещё раз (другой свет, очки) — снимки добавляются, узнаёт надёжнее
       const add = b.descs.map((d) => d.map((x) => Math.round(x * 1e5) / 1e5));
-      await db.setFace(me.id, mine && toFace(b.descs, mine.descs) < 0.6 ? [...mine.descs, ...add].slice(-18) : add);
+      await db.setFace(me.id, mine && toFace(b.descs, mine.descs) < MAX_DIST ? [...mine.descs, ...add].slice(-18) : add);
       await db.addDev({ user_id: me.id, hash: await sha(b.dev), device: dv(b) });
       return { ok: true };
     },
@@ -46,7 +49,7 @@ export function makeHandler({ db, send, edit, origins, botSecret }) {
       const hash = await sha(b.dev), keys = ["d:" + hash, "i:" + ip];
       for (const k of keys) if ((await db.tries(k, TRY_WIN)) >= TRY_MAX) return { error: "locked" };
       const fail = async (e) => { for (const k of keys) await db.addTry(k); return { error: e }; };
-      if (spread(b.descs) > 0.4) return { error: "blur" };
+      if (spread(b.descs) > SPREAD) return { error: "blur" };
       let l = nearest(b.descs, await db.faces());
       if (isUuid(b.uid)) l = l.slice().sort((x, y) => (y.user_id === b.uid) - (x.user_id === b.uid)); // выбран аккаунт — сверяем с ним
       const best = l[0], next = l.slice(1).reduce((a, x) => Math.min(a, x.d), 9);

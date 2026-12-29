@@ -41,13 +41,57 @@ export async function faceCall(act, body = {}) {
   return j;
 }
 
-// ---- камера и распознавание (библиотека и модели ~8 МБ — только когда понадобились) ----
+// ---- камера и распознавание (библиотека и модели ~11 МБ — только когда понадобились).
+// Где лицо и где глаза — face-api; кто это — SFace (OpenCV Zoo, Apache 2.0, public/face/v2, сделано scripts/face/sface_to_web.py):
+// прежняя сеть face-api путала похожих людей (29.12.2026) ----
+async function sfLoad(tf) {
+  const get = async (u) => { const r = await fetch("/face/v2/" + u); if (!r.ok) throw new Error(u); return r; };
+  const [L, buf] = await Promise.all([get("sface.json").then((r) => r.json()), get("sface.bin").then((r) => r.arrayBuffer())]);
+  return tf.tidy(() => L.map((l) => {
+    const ch = l.t === "d" ? l.shape[2] : l.shape[l.shape.length - 1], v = (o) => tf.keep(tf.tensor1d(new Float32Array(buf.slice(o, o + ch * 4))));
+    const x = { t: l.t, s: l.s, p: l.p, b: v(l.b) };
+    if (l.t === "n") x.k = v(l.q);
+    else {
+      const w = tf.tensor(Float32Array.from(new Int8Array(buf, l.w, l.shape.reduce((a, b) => a * b, 1))), l.shape), q = tf.tensor1d(new Float32Array(buf.slice(l.q, l.q + ch * 4)));
+      x.w = tf.keep(w.mul(l.t === "d" ? q.reshape([1, 1, ch, 1]) : q));
+    }
+    if (l.a != null) x.a = v(l.a);
+    return x;
+  }));
+}
+// лицо 112×112: поворот, масштаб и сдвиг так, чтобы глаза, нос и углы рта встали на места, к которым сеть приучена
+const T5 = [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]];
+let AL = null;
+function align(src, P) {
+  const m = (p, i) => p.reduce((a, q) => a + q[i], 0) / 5, ax = m(P, 0), ay = m(P, 1), bx = m(T5, 0), by = m(T5, 1);
+  let s = 0, r = 0, d = 0;
+  for (let i = 0; i < 5; i++) { const x = P[i][0] - ax, y = P[i][1] - ay, u = T5[i][0] - bx, v = T5[i][1] - by; s += x * u + y * v; r += x * v - y * u; d += x * x + y * y; }
+  s /= d; r /= d;
+  if (!AL) { AL = document.createElement("canvas"); AL.width = AL.height = 112; }
+  const g = AL.getContext("2d", { willReadFrequently: true }); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 112, 112); g.imageSmoothingQuality = "high";
+  g.setTransform(s, r, -r, s, bx - s * ax + r * ay, by - r * ax - s * ay); g.drawImage(src, 0, 0);
+  return AL;
+}
+// слепок: лицо и его зеркальная копия вместе, длина вектора = 1
+async function sfRun(tf, net, canvas) {
+  const out = tf.tidy(() => {
+    const im = tf.browser.fromPixels(canvas).toFloat().sub(127.5).mul(0.0078125);
+    let x = tf.stack([im, tf.reverse(im, 1)]);
+    for (const l of net) {
+      x = l.t === "c" ? tf.conv2d(x, l.w, l.s, l.p) : l.t === "d" ? tf.depthwiseConv2d(x, l.w, l.s, l.p) : l.t === "f" ? tf.matMul(x.reshape([2, -1]), l.w) : x.mul(l.k);
+      x = x.add(l.b); if (l.a) x = tf.prelu(x, l.a);
+    }
+    x = tf.sum(x.div(tf.norm(x, 2, 1, true)), 0);
+    return x.div(tf.norm(x));
+  });
+  try { return Array.from(await out.data()); } finally { out.dispose(); }
+}
 let LIB = null;
 export const faceLib = () => LIB || (LIB = (async () => {
   const F = await import("@vladmandic/face-api");
   await F.tf.ready();
-  await Promise.all([F.nets.tinyFaceDetector, F.nets.faceLandmark68Net, F.nets.faceRecognitionNet].map((n) => n.loadFromUri("/face/v1")));
-  return F;
+  const [net] = await Promise.all([sfLoad(F.tf), F.nets.tinyFaceDetector.loadFromUri("/face/v1"), F.nets.faceLandmark68Net.loadFromUri("/face/v1")]);
+  return { ...F, net };
 })().catch((e) => { LIB = null; throw e; }));
 // Камера «не своя»: телефон через «Связь с Windows» (Windows Virtual Camera), OBS и т.п. — берём последней
 const VIRT = /virtual|виртуальн|phone|телефон|droidcam|iriun|ivcam|epoccam|manycam|\bobs\b/i, CAM = "te:face-cam";
@@ -103,7 +147,7 @@ export async function faceShot(F, video) {
   const c = (p) => p.reduce((a, q) => ({ x: a.x + q.x / p.length, y: a.y + q.y / p.length }), { x: 0, y: 0 });
   const a = c(r.landmarks.getLeftEye()), b = c(r.landmarks.getRightEye()), n = r.landmarks.getNose()[3], eye = Math.hypot(a.x - b.x, a.y - b.y);
   if (Math.abs(n.x - (a.x + b.x) / 2) > eye * 0.33) return { hint: "Смотрите прямо" };
-  const faces = await F.extractFaces(video, [r.alignedRect]);
-  const d = await F.nets.faceRecognitionNet.computeFaceDescriptor(faces[0]);
-  return { desc: Array.from(d) };
+  const m = r.landmarks.getMouth(), pt = (p) => [p.x, p.y];
+  const d = await sfRun(F.tf, F.net, align(video, [pt(a), pt(b), pt(n), pt(m[0]), pt(m[6])]));
+  return d.every(Number.isFinite) ? { desc: d } : { hint: "Посмотрите в камеру" };
 }
