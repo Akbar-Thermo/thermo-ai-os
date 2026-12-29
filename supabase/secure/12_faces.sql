@@ -47,7 +47,7 @@ grant select, insert, update, delete on public.te_faces, public.te_face_dev, pub
 grant usage on sequence public.te_face_try_id_seq to service_role;
 
 -- Первый вход по лицу на новом устройстве — с облачным паролем. hash — закрытая копия хэша из requests (te_2fa: ту строку читает и может изменить любой вошедший),
--- обновляется, когда человек сам вводит или меняет облачный пароль; bad — неверных подряд, 5 — дальше только обычный вход; salt пустая (была для отдельного ПИНа).
+-- с 29.12.2026 — единственное место, где они хранятся (13_cloud_closed.sql); bad — неверных подряд, 5 — дальше только обычный вход; salt пустая (была для отдельного ПИНа).
 create table if not exists public.te_face_pin (
   user_id    uuid primary key,
   hash       text not null,

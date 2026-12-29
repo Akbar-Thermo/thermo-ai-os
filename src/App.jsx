@@ -4,6 +4,7 @@ let XLSX_MOD = null;
 const loadXLSX = async () => XLSX_MOD || (XLSX_MOD = await import("xlsx"));
 import * as dbModule from "./db.js";
 import * as ATT from "./att.mjs";
+import { TEST } from "./testmode.js";
 import { fidAll, fidOn, fidSet, fidDrop, hasCam, faceCall, faceLib, camOpen, camOf, camList, camNext, camStill, camFrame, faceWhy, faceMark, FT, isIos, camGood, camSure, camVirt, camLast, touchDev } from "./face.js";
 import QRCode from "qrcode";
 import { createPortal, flushSync } from "react-dom";
@@ -175,7 +176,8 @@ const ACCT_PERMS = ["fin"]; // права, которые можно дать б
    base — как работает экран: «manager» (обычный) или «driver» (доставка без цен). Руководитель — всегда всё. */
 const ROLE_CFG_MODE = "te_roles";
 /* Облачный пароль (как в Telegram): после обычного пароля — второй, свой у каждого аккаунта.
-   Хэши хранятся служебной записью requests (mode = "te_2fa", lines = { id аккаунта: хэш }). */
+   Проверяет и хранит сервер (функция face, таблица te_face_pin закрыта для сайта). До 29.12.2026 хэши лежали в requests (mode = "te_2fa"),
+   их видел любой вошедший — не возвращать; запись осталась только в синов-базе. */
 const CLOUD_MODE = "te_2fa";
 const MIGR_MODE = "te_migr"; // отметки о разовых переходах данных
 const NOTE_ORD_MODE = "te_noteord"; // свой порядок заметок у каждого сотрудника: lines = { user_id, ids }
@@ -200,9 +202,18 @@ async function cfgSetKey(mode, key, value) {
   const r = row ? await db.from("requests").update({ lines }).eq("id", row.id) : await db.from("requests").insert({ mode, source: "config", lines });
   return !r.error;
 }
-// вход по лицу на новом устройстве спрашивает облачный пароль — у сервера своя закрытая копия, обновляем её вместе
-const cloudCopy = (b) => { if (SECURE) faceCall("cloud", b).catch((e) => console.error("cloud copy", e)); };
-const cloudHash = (uid, pw) => hashPass("te2fa:" + uid + ":" + pw);
+// облачный пароль: без b — { has, ids? }; { pass, check } — проверить, { pass } — создать, { pass, old } — сменить, { uid } — сбросить чужой.
+// Неверно — ошибка с code "cloud". Синов-база и старый режим без защиты — функции face там нет, работает прежняя запись te_2fa.
+async function cloudApi(b, uid) {
+  if (SECURE) try { return await faceCall(!b ? "cloudinfo" : b.uid ? "cloudreset" : "cloud", b || {}); } catch (e) { if (!TEST || e.code !== "server") throw e; }
+  const r = await db.from("requests").select().eq("mode", CLOUD_MODE);
+  if (r.error) throw new Error(r.error.message || String(r.error));
+  const L = ((r.data || [])[0] || {}).lines || {}, h = (p) => hashPass("te2fa:" + uid + ":" + p), was = L[uid];
+  if (!b) return { has: !!was, ids: Object.keys(L) };
+  if (!b.uid && was) { if ((await h(b.old === undefined ? b.pass : b.old)) !== was) throw Object.assign(new Error("Неверный облачный пароль"), { code: "cloud" }); if (b.old === undefined) return {}; }
+  if (!(await cfgSetKey(CLOUD_MODE, b.uid || uid, b.uid ? null : await h(b.pass)))) throw new Error("не сохранено");
+  return {};
+}
 // аккаунты, которые входят без облачного пароля: «Claude» (Claude AI) — ИИ вносит данные в программу сам
 const NO_CLOUD_IDS = ["2d2fdcc5-d08f-4cd9-b369-47bea29c9a36"];
 // «облачный пароль введён» — только до закрытия вкладки/окна (sessionStorage): обновление страницы не спрашивает, закрыли (✕) и открыли — спросит снова
@@ -244,18 +255,6 @@ const accSwitchTo = (a) => {
   window.location.reload();
 };
 const cloudOkDrop = (uid) => { try { sessionStorage.removeItem(cloudOkKey(uid)); localStorage.removeItem(cloudOkKey(uid)); } catch (e) {} };
-async function cloudRow() {
-  const r = await db.from("requests").select().eq("mode", CLOUD_MODE);
-  if (r.error) throw new Error(r.error.message || String(r.error));
-  return (r.data || [])[0] || null;
-}
-async function cloudSet(uid, hash) {
-  const row = await cloudRow();
-  const lines = { ...((row && row.lines && !Array.isArray(row.lines) ? row.lines : {}) || {}) };
-  if (hash) lines[uid] = hash; else delete lines[uid];
-  const r = row ? await db.from("requests").update({ lines }).eq("id", row.id) : await db.from("requests").insert({ mode: CLOUD_MODE, source: "config", lines });
-  return !r.error;
-}
 const TAB_NAMES = { archive: "Архив", report: "Отчёт", notes: "Заметки", usta: "От мастеров", heat: "Расчёт отопления", dash: "Дашборд", request: "Новая заявка", objects: "Объекты", products: "Товары", wh: "Склад Thermo", suppliers: "Поставщики", masters: "Мастера", finance: "Финансы", log: "Журнал", delivery: "Доставка", admin: "Аккаунты", bots: "Боты" };
 const GRANT_TABS = ["dash", "report", "request", "objects", "products", "wh", "suppliers", "masters", "finance", "log", "delivery", "heat"];
 const PERMS = [
@@ -3365,6 +3364,8 @@ async function importBackup(file) {
     text = await new Response(file.stream().pipeThrough(new DecompressionStream("gzip"))).text();
   } else text = await file.text();
   const dump = JSON.parse(text);
+  // облачные пароли из старых бэкапов в общую таблицу не возвращаем: они на сервере (te_face_pin)
+  if (dump && dump.tables && Array.isArray(dump.tables.requests) && !TEST) dump.tables.requests = dump.tables.requests.filter((r) => r.mode !== CLOUD_MODE);
   await restoreFromSupabase(dump);
 }
 
@@ -16350,8 +16351,9 @@ function AdminTab({ data, reload, toast, currentUser, isBoss = true, seen = {}, 
   const [del, setDel] = useState(null);
   const roles = useMemo(() => allRoles(data), [data.requests]);
   const uperms = useMemo(() => userPermsOf(data), [data.requests]);
-  const cloud = useMemo(() => { const r = (data.requests || []).find((x) => x.mode === CLOUD_MODE); return (r && r.lines && !Array.isArray(r.lines) && r.lines) || {}; }, [data.requests]);
-  useEffect(() => { reload(["requests"]); }, []);
+  const [cloud, setCloud] = useState(null); // у кого есть облачный пароль; null — ещё не знаем
+  const loadCloud = () => cloudApi(null, currentUser.id).then((j) => setCloud(j.ids || []), (e) => { console.error("cloud", e); setCloud(null); });
+  useEffect(() => { reload(["requests"]); loadCloud(); }, []);
   return (
     <div>
       <div className="row sect ph">
@@ -16381,12 +16383,11 @@ function AdminTab({ data, reload, toast, currentUser, isBoss = true, seen = {}, 
           </tbody>
         </table>
       </div>
-      {edit && <UserForm u={edit} users={users} data={data} uperms={uperms} self={currentUser} isBoss={isBoss} hasCloud={!!(edit.id && cloud[edit.id])}
+      {edit && <UserForm u={edit} users={users} data={data} uperms={uperms} self={currentUser} isBoss={isBoss} hasCloud={!edit.id ? false : cloud ? cloud.includes(edit.id) : null}
         onCloudReset={async () => {
           if (!(await askConfirm({ title: "Сбросить облачный пароль?", text: "«" + (edit.name || edit.username) + "» при следующем входе создаст новый облачный пароль.", ok: "Да, сбросить", cancel: "Нет" }))) return false;
-          if (!(await cloudSet(edit.id, null))) return false;
-          if (SECURE) faceCall("cloudreset", { uid: edit.id }).catch((e) => console.error(e));
-          await logAction("Сброшен облачный пароль", "user:" + edit.username, ""); await reload(["requests"]); toast("Облачный пароль сброшен"); return true;
+          try { await cloudApi({ uid: edit.id }, currentUser.id); } catch (e) { toast("Не сброшен: " + e.message); return false; }
+          await logAction("Сброшен облачный пароль", "user:" + edit.username, ""); loadCloud(); toast("Облачный пароль сброшен"); return true;
         }} onClose={() => setEdit(null)} onSave={async (vals, own) => {
         const { id, created_at, ...rest } = vals;
         const r = id ? await db.from("users").update(rest).eq("id", id) : await db.from("users").insert(rest);
@@ -17297,7 +17298,8 @@ function TelegramCard({ data, reload, toast, users = [], roles = [], uperms = {}
   );
 }
 function UserForm({ u, users, self, onClose, onSave, data = null, uperms = {}, hasCloud = false, onCloudReset = null, isBoss = true }) {
-  const [cloudHas, setCloudHas] = useState(hasCloud);
+  const [cloudHas, setCloudHas] = useState(hasCloud); // null — ещё не знаем
+  useEffect(() => { setCloudHas(hasCloud); }, [hasCloud]);
   const [v, setV] = useState({ role: "manager", status: "active", ...u });
   // роли (с правами) — правятся прямо здесь; права роли общие для всех аккаунтов с этой ролью
   const [roles, setRoles] = useState(() => allRoles(data).map((r) => ({ ...r, tabs: [...r.tabs], perms: { ...r.perms } })));
@@ -17364,7 +17366,7 @@ function UserForm({ u, users, self, onClose, onSave, data = null, uperms = {}, h
         <span className="sm mut" style={{ marginRight: "auto" }}><Ic n="cloud" /> Входит без облачного пароля ({cur.acct ? "роль «" + cur.label + "»" : "аккаунт Claude"})</span>
       </div>}
       {u.id && !NO_CLOUD_IDS.includes(u.id) && !cur.acct && <div className="row cloud-row">
-        <span className="sm" style={{ marginRight: "auto", color: cloudHas ? "var(--ok)" : "var(--warn)" }}><Ic n="cloud" /> {cloudHas ? "Облачный пароль есть" : "Облачного пароля нет — создаст при входе"}</span>
+        <span className="sm" style={{ marginRight: "auto", color: cloudHas === null ? "var(--mut)" : cloudHas ? "var(--ok)" : "var(--warn)" }}><Ic n="cloud" /> {cloudHas === null ? "Облачный пароль" : cloudHas ? "Облачный пароль есть" : "Облачного пароля нет — создаст при входе"}</span>
         {cloudHas && onCloudReset && <button type="button" className="btn xs" onClick={async () => { if (await onCloudReset()) setCloudHas(false); }}>Сбросить</button>}
       </div>}
       <div className="role-perms">
@@ -18032,7 +18034,7 @@ function CloudGate({ user, onOk, onLogout }) {
   const [fails, setFails] = useState(0);
   const load = async () => {
     setSt({ load: true, has: false, err: "" });
-    try { const row = await cloudRow(); const h = row && row.lines && row.lines[user.id]; setSt({ load: false, has: !!h, hash: h || null, err: "" }); }
+    try { const j = await cloudApi(null, user.id); setSt({ load: false, has: !!j.has, err: "" }); }
     catch (e) { setSt({ load: false, has: false, err: "Нет связи с базой: " + e.message, net: true }); }
   };
   useEffect(() => { load(); }, [user.id]);
@@ -18041,7 +18043,11 @@ function CloudGate({ user, onOk, onLogout }) {
     if (!pw) { setSt({ ...st, err: "Введите облачный пароль" }); return; }
     setBusy(true);
     if (st.has) {
-      if ((await cloudHash(user.id, pw)) === st.hash) { cloudCopy({ pass: pw }); await logAction("Облачный пароль введён", "user:" + user.username, ""); onOk(); return; }
+      try { await cloudApi({ pass: pw, check: true }, user.id); await logAction("Облачный пароль введён", "user:" + user.username, ""); onOk(); return; }
+      catch (e) {
+        if (e.code === "nocloud") { setPw(""); setBusy(false); setSt({ load: false, has: false, err: e.message }); return; }
+        if (e.code !== "cloud") { setBusy(false); setSt({ ...st, err: e.message }); return; } // нет связи, слишком часто — это не «неверный пароль»
+      }
       const n = fails + 1; setFails(n); setPw(""); setBusy(false);
       await logAction("Неверный облачный пароль", "user:" + user.username, "попытка " + n);
       if (n >= 5) { onLogout("Облачный пароль введён неверно 5 раз — войдите заново"); return; }
@@ -18050,8 +18056,7 @@ function CloudGate({ user, onOk, onLogout }) {
     }
     if (pw.length < 4) { setBusy(false); setSt({ ...st, err: "Облачный пароль — минимум 4 символа" }); return; }
     if (pw !== pw2) { setBusy(false); setSt({ ...st, err: "Пароли не совпадают" }); return; }
-    if (!(await cloudSet(user.id, await cloudHash(user.id, pw)))) { setBusy(false); setSt({ ...st, err: "Не удалось сохранить — проверьте интернет" }); return; }
-    cloudCopy({ pass: pw });
+    try { await cloudApi({ pass: pw }, user.id); } catch (e) { setBusy(false); setSt({ ...st, err: "Не удалось сохранить: " + e.message }); return; }
     await logAction("Создан облачный пароль", "user:" + user.username, "");
     onOk();
   };
@@ -18290,13 +18295,10 @@ function CloudChange({ user, onClose, toast }) {
     if (pw !== pw2) return setErr("Пароли не совпадают");
     setBusy(true);
     try {
-      const row = await cloudRow(); const h = row && row.lines && row.lines[user.id];
-      if (h && (await cloudHash(user.id, old)) !== h) { setBusy(false); return setErr("Текущий облачный пароль неверный"); }
-      if (!(await cloudSet(user.id, await cloudHash(user.id, pw)))) throw new Error("не сохранено");
-      cloudCopy({ pass: pw, old });
+      await cloudApi({ pass: pw, old }, user.id);
       await logAction("Изменён облачный пароль", "user:" + user.username, "");
       toast("Облачный пароль изменён"); onClose();
-    } catch (e) { setBusy(false); setErr("Не удалось: " + e.message); }
+    } catch (e) { setBusy(false); setErr(e.code === "cloud" ? "Текущий облачный пароль неверный" : "Не удалось: " + e.message); }
   };
   return (
     <Modal title="Сменить облачный пароль" onClose={onClose} w={400}>

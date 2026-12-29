@@ -47,8 +47,16 @@ const db = {
   },
   async tries(k: string, ms: number) { const r = await sb.from("te_face_try").select("id", { count: "exact", head: true }).eq("k", k).gt("at", ago(ms)); ok(r); return r.count || 0; },
   async addTry(k: string) { ok(await sb.from("te_face_try").delete().lt("at", ago(864e5))); ok(await sb.from("te_face_try").insert({ k })); },
-  // своя копия хэша облачного пароля и сколько неверных подряд; +1 — только если счётчик не изменился: одновременные попытки не проходят
+  async clearTry(k: string) { ok(await sb.from("te_face_try").delete().eq("k", k)); },
+  // облачные пароли (хэш) — только здесь; bad — сколько неверных подряд при входе по лицу; +1 — только если счётчик не изменился: одновременные попытки не проходят
   async cloud(uid: string) { return one(await sb.from("te_face_pin").select("hash,bad").eq("user_id", uid).limit(1)); },
+  async cloudIds() { return (ok(await sb.from("te_face_pin").select("user_id").neq("hash", "")) || []).map((x: any) => x.user_id); },
+  // full — руководитель или «как руководитель», acc — право «Аккаунты» (как te_user_full / te_session_accounts в базе)
+  async rights(uid: string) {
+    const [u, r] = await Promise.all([db.user(uid), sb.from("requests").select("lines").eq("mode", "te_perms").limit(1).then(one)]);
+    const p = (r && r.lines && r.lines[uid] && r.lines[uid].perms) || {}, on = !!u && u.role !== "staff";
+    return { full: on && (u.role === "boss" || p.boss === true || p.boss === "true"), acc: on && (p.accounts === true || p.accounts === "true") };
+  },
   async setCloud(uid: string, hash: string) { ok(await sb.from("te_face_pin").upsert({ user_id: uid, hash, salt: "", bad: 0, updated_at: new Date().toISOString() })); },
   async badAdd(uid: string, bad: number) { return (ok(await sb.from("te_face_pin").update({ bad: bad + 1 }).eq("user_id", uid).eq("bad", bad).select("user_id")) || []).length === 1; },
   async badReset(uid: string) { ok(await sb.from("te_face_pin").update({ bad: 0 }).eq("user_id", uid)); },

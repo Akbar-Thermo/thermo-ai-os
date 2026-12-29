@@ -3,7 +3,7 @@
    (просьба руководителя 29.12.2026: облачный пароль на месте вместо Telegram и отдельного ПИНа). 5 неверных подряд — дальше только обычный вход.
    db — см. index.ts; edit(cq, text) — старые кнопки «Да / Нет» в Telegram. */
 // расстояния — для слепков SFace (длина вектора 1). Проверено на 455 тыс. пар чужих лиц: ближе 1.0 — ни одной, свои — 95% даже по одному случайному фото.
-export const CLOUD_BAD = 5, SESS_TTL = 30 * 864e5, MAX_DIST = 1.0, MARGIN = 0.08, SAME = 0.9, SPREAD = 0.7, TRY_WIN = 15 * 60e3, TRY_MAX = 20, IP_MAX = 80; // в офисе у всех один адрес, а камера включается сама — на адрес запас больше
+export const CLOUD_TRY = 10, CLOUD_BAD = 5, SESS_TTL = 30 * 864e5, MAX_DIST = 1.0, MARGIN = 0.08, SAME = 0.9, SPREAD = 0.7, TRY_WIN = 15 * 60e3, TRY_MAX = 20, IP_MAX = 80; // в офисе у всех один адрес, а камера включается сама — на адрес запас больше
 const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
 const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const sha = async (s) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
@@ -24,13 +24,22 @@ export function makeHandler({ db: db0, edit, origins, botSecret }) {
   const db = { ...db0, faces: async () => real(await db0.faces()) };
   const cors = (origin) => ({ "access-control-allow-origin": origins.includes(origin) ? origin : origins[0], "access-control-allow-headers": "content-type, x-te-session", "access-control-allow-methods": "POST, OPTIONS", "vary": "origin", "content-type": "application/json", "cache-control": "no-store" });
   const dv = (b) => String(b.device || "Устройство").replace(/[<>&\n]/g, " ").slice(0, 60);
-  // тот же хэш, что считает программа (cloudHash в App.jsx)
+  // Облачные пароли живут только здесь (te_face_pin), сайт их хэшей не видит (29.12.2026; раньше — requests te_2fa, читал любой вошедший)
   const cloudHash = (uid, pw) => sha("thermo:te2fa:" + uid + ":" + pw);
   const open = async (u, dev) => {
     const token = rnd(32);
     await db.addSession({ token, user_id: u.id, role: u.role, expires_at: new Date(Date.now() + SESS_TTL).toISOString() }, dev.id);
     const { pass_hash, need_seed_pass, ...user } = u;
     return { token, user };
+  };
+  // облачный пароль вошедшего человека: 10 проверок за 15 минут; попытка засчитывается до проверки — разом много не перебрать
+  const cloudTry = async (me, pass, hash) => {
+    const k = "c:" + me.id;
+    await db.addTry(k);
+    if ((await db.tries(k, TRY_WIN)) > CLOUD_TRY) return "cloudwait";
+    if (typeof pass !== "string" || pass.length > 200 || (await cloudHash(me.id, pass)) !== hash) return "cloud";
+    await db.clearTry(k);
+    return "";
   };
   const acts = {
     async ping() { return { ok: true }; }, // разбудить функцию заранее
@@ -63,8 +72,6 @@ export function makeHandler({ db: db0, edit, origins, botSecret }) {
       if (!okUser(u)) return fail("nomatch");
       if (dev) { console.log("face ok", dv(b), Number(b.ms) || 0, "ms"); return { ...(await open(u, dev)), ok: true }; } // мс от открытия программы до лица — видно, где медленно
       // новое устройство — лица мало, нужен облачный пароль этого человека; имя до ответа не говорим
-      // хэши облачных паролей в requests (te_2fa) видит любой вошедший сотрудник, поэтому руководителю на новом устройстве — только обычный пароль
-      if (u.role === "boss") return { error: "boss" };
       const { hash: hash0 = "", bad = 0 } = (await db.cloud(u.id)) || {};
       if (!hash0) return { error: "password" };
       if (bad >= CLOUD_BAD) return { error: "cloudlock" };
@@ -75,18 +82,32 @@ export function makeHandler({ db: db0, edit, origins, botSecret }) {
       await db.badReset(u.id);
       return { ...(await open(u, await db.addDev({ user_id: u.id, hash, device: dv(b) }))), ok: true };
     },
-    // человек ввёл, создал или сменил облачный пароль в программе — запоминаем и здесь (своя закрытая копия: te_2fa могут менять другие)
-    async cloud(b, me, tok) {
+    // есть ли у меня облачный пароль; кто ведёт аккаунты — у кого он вообще есть (без хэшей)
+    async cloudinfo(b, me) {
       if (!me) return { error: "session" };
+      const [c, r] = await Promise.all([db.cloud(me.id), db.rights(me.id)]);
+      return { ok: true, has: !!(c && c.hash), ...(r.full || r.acc ? { ids: await db.cloudIds() } : {}) };
+    },
+    // { pass, check } — проверить; { pass, old } — сменить; { pass } — создать, если ещё нет (есть — только проверить)
+    async cloud(b, me) {
+      if (!me) return { error: "session" };
+      const c = await db.cloud(me.id), has = !!(c && c.hash);
+      if (!has && b.check) return { error: "nocloud" }; // сбросили, пока человек вводил
+      if (has) {
+        const e = await cloudTry(me, b.old === undefined ? b.pass : b.old, c.hash);
+        if (e) return { error: e };
+        if (b.old === undefined) return { ok: true };
+      }
       if (typeof b.pass !== "string" || b.pass.length < 4 || b.pass.length > 200) return { error: "bad" };
-      const c = await db.cloud(me.id), h = await cloudHash(me.id, b.pass);
-      if (c && c.hash && c.hash !== h && !(typeof b.old === "string" && (await cloudHash(me.id, b.old)) === c.hash) && !(await db.freshPass(tok))) return { error: "cloud" };
-      if (!c || c.hash !== h) await db.setCloud(me.id, h);
+      await db.setCloud(me.id, await cloudHash(me.id, b.pass));
       return { ok: true };
     },
-    // руководитель сбросил сотруднику облачный пароль
+    // сбросить облачный пароль: руководитель — любой; право «Аккаунты» — любой, кроме руководителей
     async cloudreset(b, me) {
-      if (!me || !isUuid(b.uid) || (b.uid !== me.id && me.role !== "boss")) return { error: "session" };
+      if (!me) return { error: "session" };
+      if (!isUuid(b.uid)) return { error: "bad" };
+      const [r, t] = await Promise.all([db.rights(me.id), db.rights(b.uid)]);
+      if (!(r.full || (r.acc && !t.full))) return { error: "rights" };
       await db.setCloud(b.uid, "");
       return { ok: true };
     },
