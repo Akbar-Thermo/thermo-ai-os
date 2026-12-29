@@ -2620,6 +2620,7 @@ tr.akt-grp:hover{background:var(--hover)!important}
 .fid-offer>.ic{color:var(--acc);flex:none}
 .te.touch .fid-offer{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 .fid-top{display:flex;gap:14px;align-items:center;margin-bottom:14px}.fid-top>.ic{color:var(--acc);flex:none}
+.fid-ext{display:flex;flex-direction:column;gap:8px}.fid-ext .btn{justify-content:center;text-decoration:none}
 .fid-h{margin:16px 0 2px}.fid-dev{gap:8px;padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap}
 `;
 
@@ -18078,14 +18079,17 @@ function FidOffer({ user, onOpen }) {
       <div className="row" style={{ gap: 8 }}><button type="button" className="btn pri" onClick={() => { close(); onOpen(); }}>Включить</button><button type="button" className="btn" onClick={close}>Не сейчас</button></div></div>
   </div>);
 }
-function FidModal({ user, users, can, toast, onClose }) {
+function FidModal({ user, users, can, onCheck, toast, onClose }) {
+  const win = /Windows/.test(navigator.userAgent || "");
   const [on, setOn] = useState(() => fidOn(user.id)), [list, setList] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
   const load = async () => { try { setList(await fidList()); } catch (e) { setList([]); setErr(e.message); } };
   useEffect(() => { load(); }, []);
   const keepTok = () => { const t = tokGet(); tokPut(user.id, t); accUpsert(user, t); }; // включили — токен уходит из постоянной памяти, выключили — возвращается
-  const enable = async () => {
+  // настроили Windows Hello в соседнем окне и вернулись — кнопка «Включить» появляется сама
+  useEffect(() => { if (can !== "ext") return; const h = () => { onCheck(); }; window.addEventListener("focus", h); return () => window.removeEventListener("focus", h); }, [can]);
+  const enable = async (any) => {
     setBusy(true); setErr("");
-    try { await fidEnable(user); keepTok(); setOn(true); await logAction("Включён вход по лицу / отпечатку", "user:" + user.username, ""); toast("Готово: теперь вход по " + fidName()); await load(); }
+    try { await fidEnable(user, any === true); keepTok(); setOn(true); await logAction("Включён вход по лицу / отпечатку", "user:" + user.username, ""); toast(any === true ? "Готово: вход подтверждается телефоном" : "Готово: теперь вход по " + fidName()); await load(); }
     catch (e) { setErr(e.message); }
     setBusy(false);
   };
@@ -18110,7 +18114,14 @@ function FidModal({ user, users, can, toast, onClose }) {
       <div className="fid-top"><Ic n="faceid" s={46} />
         <p className="sm mut">{on ? "Включено на этом устройстве. При каждом открытии программы нужно подтвердить вход; пароль остаётся запасным способом." : "Вместо логина и обоих паролей. Лицо и отпечаток не покидают устройство — программа их не видит. Подтверждать нужно при каждом открытии."}</p></div>
       {err && <p className="sm" style={{ color: "var(--bad)", textAlign: "center", marginBottom: 10 }}>{err}</p>}
-      {!on && can && <button className="btn pri" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={enable}>{busy ? "Подтвердите на устройстве…" : "Включить на этом устройстве"}</button>}
+      {!on && can === "own" && <button className="btn pri" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={enable}>{busy ? "Подтвердите на устройстве…" : "Включить на этом устройстве"}</button>}
+      {!on && can === "ext" && <div className="fid-ext">
+        <b>{win ? "На этом компьютере не настроен Windows Hello" : "На этом устройстве не настроена блокировка по лицу, отпечатку или ПИН-коду"}</b>
+        {win && <><p className="sm mut">Камера и сканер не нужны, хватит ПИН-кода: Параметры → Учётные записи → Варианты входа → «ПИН-код (Windows Hello)» → «Настроить». Потом вернитесь сюда.</p>
+          <a className="btn pri" href="ms-settings:signinoptions">Открыть параметры Windows</a></>}
+        <button className="btn" disabled={busy} onClick={() => enable(true)}>{busy ? "Подтвердите на телефоне…" : "Подтверждать телефоном (QR-код)"}</button>
+        <p className="xs mut">Для QR-кода на компьютере и телефоне должен быть включён Bluetooth.</p>
+      </div>}
       {list === null ? <Skel /> : <>
         {mine.length > 0 && <><div className="xs mut fid-h">Мои устройства</div>{mine.map((d) => row(d))}</>}
         {other.length > 0 && <><div className="xs mut fid-h">Устройства сотрудников</div>{other.map((d) => row(d, (users.find((u) => u.id === d.user_id) || {}).name || "—"))}</>}
@@ -18536,7 +18547,7 @@ function AppInner() {
     setLoginNote("");
   };
   const [accOpen, setAccOpen] = useState(false);
-  const [fidOpen, setFidOpen] = useState(false), [fidCan, setFidCan] = useState(false), [fidLock, setFidLock] = useState(false);
+  const [fidOpen, setFidOpen] = useState(false), [fidCan, setFidCan] = useState(""), [fidLock, setFidLock] = useState(false);
   useEffect(() => { fidSupported().then(setFidCan); _noteSet = (m) => toast(m); return () => { _noteSet = null; }; }, []);
   // телефон свернули: через 10 минут при возвращении — снова Face ID; введённое под замком не теряется
   useEffect(() => {
@@ -19194,8 +19205,8 @@ function AppInner() {
         {palette && <CommandPalette tabs={realTabs} objects={role === "designer" ? [] : (perechOnly ? pWorld.objects : data.objects) || []} onTab={goTab} onObject={openObj} onClose={() => setPalette(false)} />}
         {keysHelp && <KeysHelp tabs={allTabs} onClose={() => setKeysHelp(false)} />}
         {bnavCfg && <BnavCfg tabs={allTabs} value={bnavOwn} onClose={() => setBnavCfg(false)} onSave={(v) => { setBnavOwn(v); try { localStorage.setItem("te:bnav", JSON.stringify(v)); } catch (e) {} setBnavCfg(false); }} />}
-        {fidOpen && <FidModal user={currentUser} users={data.users || []} can={fidCan} toast={toast} onClose={() => setFidOpen(false)} />}
-        {secureMode && fidCan && isPhone() && !fidOpen && <FidOffer user={currentUser} onOpen={() => setFidOpen(true)} />}
+        {fidOpen && <FidModal user={currentUser} users={data.users || []} can={fidCan} onCheck={async () => { const v = await fidSupported(); setFidCan(v); return v; }} toast={toast} onClose={() => setFidOpen(false)} />}
+        {secureMode && fidCan === "own" && isPhone() && !fidOpen && <FidOffer user={currentUser} onOpen={() => setFidOpen(true)} />}
         {cloudChange && <CloudChange user={currentUser} toast={toast} onClose={() => setCloudChange(false)} />}
         {tab === "objects" && <ObjectsTab data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
         {tab === "archive" && <ObjectsTab archive data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}

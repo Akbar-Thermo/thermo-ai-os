@@ -17,7 +17,7 @@ export function makeHandler({ db, lib, rpID, origins, rpName = "Thermo Engineeri
       if (mine.length >= 10) return { error: "limit" };
       const o = await lib.generateRegistrationOptions({
         rpName, rpID, userID: new TextEncoder().encode(me.id), userName: me.username, userDisplayName: me.name || me.username,
-        attestationType: "none", authenticatorSelection: { authenticatorAttachment: "platform", residentKey: "required", userVerification: "required" },
+        attestationType: "none", authenticatorSelection: { ...(b.any ? {} : { authenticatorAttachment: "platform" }), residentKey: "required", userVerification: "required" },
       });
       await db.addChal(o.challenge, "reg", me.id);
       return { options: o };
