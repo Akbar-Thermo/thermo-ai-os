@@ -2613,42 +2613,25 @@ tr.akt-grp:hover{background:var(--hover)!important}
 }
 /* Вход по лицу */
 .fcam{display:flex;flex-direction:column;align-items:center;gap:10px;margin:4px 0 12px}
-.fcam-v{width:200px;height:200px;border-radius:50%;padding:5px;background:conic-gradient(var(--acc) calc(var(--p,0)*360deg),var(--fill) 0);display:grid;place-items:center;color:var(--acc)}
-.fcam-v video{width:190px;height:190px;border-radius:50%;object-fit:cover;transform:scaleX(-1);background:#000;display:block}
-.fcam-v>.ic{width:190px;height:190px;padding:60px;border-radius:50%;background:var(--panel)}
+.fcam-v{position:relative;width:200px;height:200px;border-radius:50%;display:grid;place-items:center;color:var(--acc)}
+.fcam-v>*{grid-area:1/1}
+.fcam-v video{width:186px;height:186px;border-radius:50%;object-fit:cover;transform:scaleX(-1);display:block;opacity:0;transition:opacity .25s}.fcam-v video.on{opacity:1}
+.fcam-v>.ic{width:186px;height:186px;padding:58px;border-radius:50%;background:var(--fill)}
+.fcam-r{position:absolute;inset:0;transform:rotate(-90deg)}.fcam-r circle{fill:none;stroke-width:5;stroke-linecap:round}
+.fr-t{stroke:var(--fill)}.fr-p{stroke:var(--acc);stroke-dasharray:100;transition:stroke-dashoffset .3s cubic-bezier(.3,0,.2,1),stroke .2s,opacity .15s}
+.fr-s{stroke:var(--acc);stroke-dasharray:26 74;opacity:0;transform-origin:50% 50%;transition:opacity .2s}
+.fcam.load .fr-s,.fcam.busy .fr-s{opacity:1;animation:frSpin .9s linear infinite}.fcam.load .fr-p,.fcam.busy .fr-p{opacity:0}
+.fcam.ok .fr-p{stroke:var(--ok)}
+.fcam-ok{position:relative;width:186px;height:186px;padding:50px;border-radius:50%;background:rgba(0,0,0,.42);opacity:0;transition:opacity .15s;overflow:visible}
+.fcam-ok path{fill:none;stroke:#fff;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .24s .06s cubic-bezier(.3,0,.2,1)}
+.fcam.ok .fcam-ok{opacity:1}.fcam.ok .fcam-ok path{stroke-dashoffset:0}
+@keyframes frSpin{to{transform:rotate(360deg)}}@keyframes faceShow{from{opacity:0;transform:translateY(6px)}}
+.face-in,.face-form{animation:faceShow .24s cubic-bezier(.2,0,0,1)}
 .fcam p{min-height:20px;margin:0;text-align:center;max-width:340px}.fcam-n{display:flex;align-items:center;gap:8px;max-width:100%}.fcam-n>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.btn.fid-btn{justify-content:center;width:100%;margin:0 0 14px;height:42px;color:var(--acc);font-weight:600}
-.fisl-w.te{position:fixed;left:0;right:0;top:calc(10px + env(safe-area-inset-top,0px));z-index:5200;display:flex;justify-content:center;min-height:0;background:none;pointer-events:none}
-.fisl-cam{position:absolute;width:2px;height:2px;opacity:.01;pointer-events:none}
-.fisl{--sp:linear(0,.009,.035 2.1%,.141 4.4%,.723 12.9%,.938 16.7%,1.017 19.4%,1.067 22.4%,1.089 25.8%,1.086 29.6%,1.014 43%,.995 52.5%,1);position:relative;overflow:hidden;contain:layout paint;pointer-events:auto;color:#fff;background:#000;box-shadow:0 0 0 1px rgba(255,255,255,.09),0 12px 40px rgba(0,0,0,.35);
-  width:156px;height:156px;border-radius:44px;transition:width .7s var(--sp),height .7s var(--sp),border-radius .7s var(--sp),opacity .25s,transform .7s var(--sp)}
-.fisl.pill{width:120px;height:34px;border-radius:17px;opacity:0;transform:scale(.7);transition:width .38s cubic-bezier(.4,0,.2,1),height .38s cubic-bezier(.4,0,.2,1),border-radius .38s,opacity .16s .24s,transform .38s cubic-bezier(.4,0,.2,1)}
-.fisl.note{width:min(350px,calc(100vw - 20px));height:88px}
-.fisl.tall{height:132px}.fisl.tall .fisl-g{transform:translate(8px,30px) scale(.56)}
-.fisl.code{width:min(350px,calc(100vw - 20px));height:172px}
-.fisl-g{position:absolute;left:0;top:0;width:72px;height:72px;transform:translate(42px,42px);transition:transform .7s var(--sp),opacity .2s}
-.fisl-g svg{width:100%;height:100%;display:block;overflow:visible}
-.fisl.pill .fisl-g{transform:translate(24px,-19px) scale(.3);opacity:0}
-.fisl.note .fisl-g{transform:translate(8px,8px) scale(.56)}
-.fisl.code .fisl-g{transform:translate(8px,2px) scale(.4);opacity:0}
-.fisl-t{position:absolute;left:78px;top:0;bottom:0;width:calc(min(350px,100vw - 20px) - 118px);display:flex;flex-direction:column;justify-content:center;font-size:14px;line-height:1.3;font-weight:500;opacity:0;transition:opacity .15s}
-.fisl.note .fisl-t{opacity:1;transition:opacity .3s .12s}.fisl-t small{display:block;margin-top:3px;font-size:12px;font-weight:400;color:rgba(255,255,255,.6)}
-.fisl-c{position:absolute;inset:0;padding:16px 26px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;font-size:13.5px;line-height:1.35;color:rgba(255,255,255,.72);animation:fislIn .4s .15s both}
-.fisl-c b{font-size:46px;line-height:1.15;font-weight:700;letter-spacing:5px;color:#fff}
-.fisl-b{position:absolute;inset:0;border:0;background:none;cursor:pointer}.fisl-x{position:absolute;right:10px;top:10px;width:24px;height:24px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;display:grid;place-items:center;cursor:pointer;padding:0}
-.fg-c,.fg-f,.fg-o,.fg-v{transform-box:view-box;transform-origin:50% 50%}
-.fisl .fg-c{animation:fgPulse 1.5s ease-in-out infinite;transition:opacity .2s}.fisl .fg-f{animation:fgLook 2.6s ease-in-out infinite;transition:opacity .2s}
-.fisl.busy .fg-c{animation:fgSpin .9s linear infinite}.fisl.busy .fg-f{animation:none}
-.fg-o,.fg-v{stroke:var(--ok);stroke-dasharray:100;stroke-dashoffset:100;opacity:0}
-.fisl.ok .fg-c,.fisl.ok .fg-f{opacity:0;animation:none}
-.fisl.ok .fg-o{opacity:1;transform:rotate(-90deg);stroke-dashoffset:0;transition:stroke-dashoffset .4s cubic-bezier(.3,0,.2,1)}.fisl.ok .fg-v{opacity:1;stroke-dashoffset:0;transition:stroke-dashoffset .26s .2s cubic-bezier(.3,0,.2,1)}
-.fisl.err{animation:fislShake .45s}.fisl.err .fg-c,.fisl.err .fg-f{animation:none}
-.fisl-w.bye .fisl{animation:fislBye .5s .3s cubic-bezier(.4,0,.2,1) forwards}.fisl-w.bye .fg-o,.fisl-w.bye .fg-v{transition:none}
-@keyframes fgPulse{50%{transform:scale(1.07)}}@keyframes fgSpin{to{transform:rotate(360deg)}}
-@keyframes fgLook{0%,100%{transform:none}25%{transform:translate(-4px,1px) scaleX(.93)}60%{transform:translate(4px,-1px) scaleX(.93)}}
-@keyframes fislIn{from{opacity:0;transform:translateY(6px)}}@keyframes fislShake{20%{transform:translateX(-8px)}45%{transform:translateX(7px)}70%{transform:translateX(-4px)}88%{transform:translateX(2px)}}
-@keyframes fislBye{60%{opacity:1}to{opacity:0;transform:translateY(-61px) scale(.76,.22)}}
-@media (prefers-reduced-motion:reduce){.fisl,.fisl *{animation:none!important;transition:opacity .2s!important}}
+.face-in{display:flex;flex-direction:column;gap:10px}.face-in>.btn,.btn.fid-btn{justify-content:center;width:100%}.btn.fid-btn{margin:0 0 14px;height:42px;color:var(--acc);font-weight:600}
+.face-wait{text-align:center}.face-code{font-size:44px;font-weight:700;letter-spacing:4px;margin:10px 0}.face-err{color:var(--bad);text-align:center}
+.fid-lock .face-in{width:min(320px,100%)}
+@media (prefers-reduced-motion:reduce){.face-in,.face-form{animation:none}}
 .acc-saved .acc-row .btn{min-width:0}.fid-tag{white-space:nowrap;margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--acc);font-weight:500}
 .fid-lock{position:fixed;inset:0;z-index:3000;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
 .fid-lock .btn{min-width:240px;justify-content:center;height:46px;font-size:16px}
@@ -17591,7 +17574,6 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
     let uid = null; try { uid = sessionStorage.getItem("te:face-uid"); sessionStorage.removeItem("te:face-uid"); } catch (e) {}
     return uid ? { uid } : autoFace ? { auto: true } : null;
   });
-  const typing = () => { if (face && face.auto) setFace(null); }; // начал вводить пароль — камера не мешает
   const openSaved = (a) => { if (secure && fidOn(a.id)) { setErr(""); setFace({ uid: a.id, k: Date.now() }); } else accSwitchTo(a); };
   const [username, setUsername] = useState("");
   const [pw, setPw] = useState("");
@@ -17646,8 +17628,7 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
         )}
         {note && !err && <p className="sm" style={{ color: "var(--warn)", textAlign: "center", marginBottom: 10 }}>{note}</p>}
         {err && <p className="sm" style={{ color: "var(--bad)", textAlign: "center", marginBottom: 10 }}>{err}</p>}
-        {face && <FaceIsland key={face.k || 1} uid={face.uid} auto={!!face.auto} onOk={(j) => onLogin(j.user, j.token, true)} onClose={(m, c) => { setFace(null); if (m && c !== "nomatch") setErr(m); }} />}
-        <>
+        {face ? <FaceIn key={face.k || 1} uid={face.uid} auto={!!face.auto} onOk={(j) => onLogin(j.user, j.token, true)} onBack={() => { setFace(null); setSaved(savedNow()); }} /> : <div className="face-form">
         {saved.length > 0 && <div className="acc-saved" style={{ marginBottom: 14 }}>
           <div className="xs mut" style={{ marginBottom: 6 }}>{saved.some((a) => fidOn(a.id)) ? "Аккаунты на этом устройстве:" : "Аккаунты на этом устройстве — вход без пароля:"}</div>
           {saved.map((a) => <div key={a.id} className="row acc-row" style={{ gap: 6, flexWrap: "nowrap", marginBottom: 6 }}>
@@ -17662,16 +17643,16 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
         </div>}
         {secure && <button type="button" className="btn fid-btn" disabled={busy} onClick={() => { setErr(""); setFace({ k: Date.now() }); }}><Ic n="faceid" s={18} /> Войти по лицу</button>}
         <div className="grid" style={{ gridTemplateColumns: "1fr" }}>
-          <Fld label="Логин"><input className="inp mono" value={username} onChange={(e) => { typing(); setUsername(e.target.value); }} onKeyDown={(e) => e.key === "Enter" && submit()} autoFocus={!isPhone() && !saved.some((a) => fidOn(a.id))} /></Fld>
+          <Fld label="Логин"><input className="inp mono" value={username} onChange={(e) => setUsername(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} autoFocus={!isPhone() && !saved.some((a) => fidOn(a.id))} /></Fld>
           <Fld label="Пароль"><div style={{ position: "relative" }}>
-            <input type={show ? "text" : "password"} className="inp mono" style={{ paddingRight: 38 }} value={pw} onChange={(e) => { typing(); setPw(e.target.value); }} onKeyDown={(e) => e.key === "Enter" && submit()} />
+            <input type={show ? "text" : "password"} className="inp mono" style={{ paddingRight: 38 }} value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
             <button type="button" onClick={() => setShow(!show)} title={show ? "Скрыть" : "Показать"}
               style={{ position: "absolute", right: 6, top: "50%", transform: "translateY(-50%)", background: "none", border: "none", cursor: "pointer", fontSize: 15, color: "var(--mut)", padding: 4 }}>{show ? <Ic n="eyeoff" s={18} /> : <Ic n="eye" s={18} />}</button>
           </div></Fld>
         </div>
         <RunBtn ready={ready} watch={pw} busy={busy} onClick={submit} tip="Сначала введите логин и пароль">{busy ? "Проверка…" : "Войти"}</RunBtn>
-        </>
-        {(secure ? seed : users.some((u) => u.need_seed_pass)) && <p className="xs mut" style={{ textAlign: "center", marginTop: 12 }}>Первый вход: <b className="mono">admin</b> / <b className="mono">admin123</b> — затем смените пароль в «Аккаунты».</p>}
+        </div>}
+        {!face && (secure ? seed : users.some((u) => u.need_seed_pass)) && <p className="xs mut" style={{ textAlign: "center", marginTop: 12 }}>Первый вход: <b className="mono">admin</b> / <b className="mono">admin123</b> — затем смените пароль в «Аккаунты».</p>}
       </div>
     </div>
   );
@@ -18125,9 +18106,10 @@ function useFaceCam({ frames, onDone, onErr, auto = false }) {
       if (desk) { const c = camNext(list, cur, tried), last = camLast(); if (c && cur.id !== last && (c.id === last || (camVirt(cur.label) && !camVirt(c.label)))) await swap(); }
       if (alive) setHint("Готовлю распознавание…");
       let look1; try { look1 = await lib; } catch (e) { throw new Error("Распознавание не загрузилось — проверьте интернет"); }
-      const out = []; let t0 = Date.now(), stop = null, look = 0, seen = false;
+      const out = []; let t0 = Date.now(), stop = null, look = 0, seen = false, more = true;
       const idle = () => Object.assign(new Error("Лицо не видно. Встаньте к свету и попробуйте ещё раз"), { code: "idle" });
-      while (alive && out.length < frames) {
+      while (alive && more) {
+        if (out.length >= frames) { camGood(cur); more = (await onDone(out.slice())) === true; if (more) { out.length = 0; setN(0); t0 = Date.now(); } continue; }
         if (Date.now() - t0 > (stop ? 120000 : auto && !seen ? 25000 : 40000)) throw stop ? new Error(CAM_DEAD[stop].join(". ")) : idle();
         const v = vRef.current; let x0 = true;
         if (want.current) { want.current = false; if (!camNext(list, cur, tried)) tried.clear(); await swap(); if (!alive) return; out.length = 0; setN(0); stop = null; setDead(null); t0 = Date.now(); }
@@ -18144,98 +18126,74 @@ function useFaceCam({ frames, onDone, onErr, auto = false }) {
         }
         await new Promise((r) => setTimeout(r, stop ? 300 : x0 ? 120 : 30));
       }
-      if (alive) { camGood(cur); onDone(out); }
     })().catch((e) => { if (alive) onErr(e.message || String(e), e.code || ""); }).finally(off);
     return () => { alive = false; off(); };
   }, []);
   return { vRef, live, hint, n, dead, cam, other: () => { want.current = true; } };
 }
-function FaceCam({ frames = 3, onDone, onErr }) {
-  const { vRef, hint, n, dead, cam, other } = useFaceCam({ frames, onDone, onErr });
-  return <div className="fcam"><div className="fcam-v" style={{ "--p": n / frames }}><video ref={vRef} playsInline muted autoPlay /></div>
-    <p className="sm" role="status">{dead ? <><b>{CAM_DEAD[dead][0]}</b><br /><span className="mut">{CAM_DEAD[dead][1]}</span></> : hint}</p>
+// круг с камерой: кольцо бежит, пока готовится или узнаёт; узнал — зелёное с галочкой. Двигаются только поворот и прозрачность — не дёргается
+function FaceCam({ frames = 3, onDone, onErr, auto = false, state = "", text = "" }) {
+  const { vRef, live, hint, n, dead, cam, other } = useFaceCam({ frames, onDone, onErr, auto });
+  const mode = state || (!live || /^Готовлю/.test(hint) ? "load" : "");
+  return <div className={"fcam " + mode}><div className="fcam-v">
+      <Ic n="faceid" s={64} /><video ref={vRef} className={live ? "on" : ""} playsInline muted autoPlay />
+      <svg className="fcam-r" viewBox="0 0 200 200" aria-hidden="true"><circle className="fr-t" cx="100" cy="100" r="97" /><circle className="fr-p" cx="100" cy="100" r="97" pathLength="100" style={{ strokeDashoffset: 100 - 100 * (n / frames), opacity: n ? undefined : 0 }} /><circle className="fr-s" cx="100" cy="100" r="97" pathLength="100" /></svg>
+      <svg className="fcam-ok" viewBox="0 0 72 72" aria-hidden="true"><path d="M20 37l11 11 22-23" pathLength="100" /></svg>
+    </div>
+    <p className="sm" role="status">{text || (dead ? <><b>{CAM_DEAD[dead][0]}</b><br /><span className="mut">{CAM_DEAD[dead][1]}</span></> : /^Готовлю/.test(hint) ? "Посмотрите в камеру" : hint)}</p>
     {cam && cam.label && (dead || cam.many) && <div className="xs mut fcam-n"><span>{cam.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, "")}</span>{cam.many && <button type="button" className="btn xs" onClick={other}>Другая камера</button>}</div>}
   </div>;
 }
-// Вход по лицу — как Dynamic Island: чёрная капля вверху экрана растёт, внутри значок Face ID, узнали — галочка, и капля уходит.
-// Аккаунт выбирать не нужно: сервер сам находит, чьё это лицо (uid — только если человек нажал конкретный аккаунт или это замок)
-const FaceGlyph = () => <svg viewBox="0 0 72 72" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-  <path className="fg-c" d="M6 21V15a9 9 0 0 1 9-9h6M51 6h6a9 9 0 0 1 9 9v6M66 51v6a9 9 0 0 1-9 9h-6M21 66h-6a9 9 0 0 1-9-9v-6" />
-  <g className="fg-f"><path d="M24 26v6M48 26v6M37 26v13h-4M25 48c6 5.4 16 5.4 22 0" /></g>
-  <circle className="fg-o" cx="36" cy="36" r="30" pathLength="100" /><path className="fg-v" d="M23 37l9 9 18-19" pathLength="100" />
-</svg>;
-function FaceScan({ auto, onDone, onErr, onLive, onHint }) { // сама камера: картинки не видно, как у Apple
-  const c = useFaceCam({ frames: 1, onDone, onErr, auto }); // одного кадра хватает; не узнал — сам смотрит ещё раз
-  useEffect(() => { if (c.live) onLive(); }, [c.live]);
-  useEffect(() => { onHint(c.dead ? CAM_DEAD[c.dead].join(". ") : c.hint); }, [c.hint, c.dead]);
-  return <video ref={c.vRef} className="fisl-cam" playsInline muted autoPlay aria-hidden="true" />;
-}
-function FaceIsland({ uid, auto = false, onOk, onClose }) {
-  const [st, setSt] = useState({ cam: 1 }), [up, setUp] = useState(false), [note, setNote] = useState("");
-  const el = useRef(null), miss = useRef(0), on = useRef(true), hintT = useRef(null);
-  useEffect(() => { on.current = true; faceWake(); if (!auto) setTimeout(() => on.current && setUp(true), 30); return () => { on.current = false; clearTimeout(hintT.current); }; }, []);
-  const close = (msg = "", code = "") => { setUp(false); clearTimeout(hintT.current); setTimeout(() => { if (on.current) onClose(msg, code); }, up ? 420 : 0); };
+// Вход по лицу: камера → сервер → (новое устройство) «Да, это я» в Telegram → программа.
+// Аккаунт выбирать не нужно: сервер сам находит, чьё это лицо (uid — только если нажали конкретный аккаунт или это замок).
+// auto — включилась сама: нет камеры, запретили или никого нет — молча уходим к паролю
+function FaceIn({ uid, auto = false, onOk, onBack }) {
+  const [st, setSt] = useState({ cam: 1 }), [see, setSee] = useState(""), miss = useRef(0), on = useRef(true);
+  useEffect(() => { on.current = true; faceWake(); return () => { on.current = false; }; }, []);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const quiet = async (f) => { BUSY_SILENT++; try { return await f(); } finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); } };
-  const enter = (j) => {
+  const enter = async (j) => {
     if (uid && j.user.id !== uid) { setSt({ err: "Это лицо другого сотрудника" }); return; }
     if (camSure()) fidSet(j.user);
-    setSt({ ok: true }); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
-    setTimeout(() => {
-      // галочка доигрывает поверх уже открывающейся программы
-      const w = el.current && el.current.parentNode;
-      if (w) { const g = w.cloneNode(true); g.classList.add("bye"); g.querySelectorAll("video").forEach((v) => v.remove()); document.body.appendChild(g); setTimeout(() => g.remove(), 900); }
-      onOk(j);
-    }, 480);
-  };
-  const again = () => { miss.current = 0; setNote(""); setSt({ cam: Date.now() }); };
-  const bad = (m, code) => {
-    if (!on.current) return;
-    if (code === "nomatch" && ++miss.current < (auto ? 2 : 3)) { setSt({ cam: miss.current + 1 }); return; }
-    if (auto && (code === "idle" || code === "cam")) { close(); return; }
-    setSt({ err: m, code });
+    setSee("ok"); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+    await sleep(st.wait ? 0 : 380); if (on.current) onOk(j);
   };
   const done = async (descs) => {
-    setSt((s) => ({ ...s, busy: true })); clearTimeout(hintT.current); setNote("");
-    try { const j = await quiet(() => faceCall("login", { descs, uid })); if (!on.current) return; if (j.wait) setSt({ wait: j.wait, code: j.code }); else enter(j); } catch (e) { bad(e.message, e.code); }
+    setSee("busy");
+    try { const j = await quiet(() => faceCall("login", { descs, uid })); if (!on.current) return; if (j.wait) { setSee(""); setSt({ wait: j.wait, code: j.code }); } else await enter(j); }
+    catch (e) {
+      if (!on.current) return;
+      if (e.code === "nomatch" && ++miss.current < 3) { setSee("busy"); await sleep(250); return true; } // камера не гаснет — смотрит ещё раз
+      setSee(""); setSt({ err: e.message });
+    }
   };
-  // подсказка — только если держится дольше секунды: остров не прыгает туда-сюда
-  const hint = (t) => { clearTimeout(hintT.current); if (t === "Не двигайтесь…") { setNote(""); return; } hintT.current = setTimeout(() => setNote(t), t.length > 60 ? 0 : /^(Готовлю|Включаю)/.test(t) ? 5000 : 1300); };
+  const camErr = (m, code) => { if (auto && (code === "idle" || code === "cam")) onBack(); else setSt({ err: m }); };
   useEffect(() => {
     if (!st.wait) return;
     let go = true;
     (async () => {
       while (go) {
-        await new Promise((r) => setTimeout(r, 1500));
+        await sleep(1500);
         if (!go) return;
         try { const j = await quiet(() => faceCall("check", { id: st.wait })); if (go && j.ok) { enter(j); return; } }
-        catch (e) { if (go && e.code !== "server") { bad(e.message, e.code); return; } }
+        catch (e) { if (go && e.code !== "server") { setSt({ err: e.message }); return; } }
       }
     })();
     return () => { go = false; };
   }, [st.wait]);
-  useEffect(() => { if (!st.err || !auto) return; const t = setTimeout(() => close(st.err, st.code), 6000); return () => clearTimeout(t); }, [st.err]);
-  const text = st.code === "nomatch" && st.err ? "Лицо не узнано" : st.err || (st.cam && !st.busy ? note : ""), mode = !up ? "pill" : st.ok ? "big ok" : st.wait ? "code" : text ? "note" + (text.length > 70 ? " tall" : "") + (st.err ? " err" : "") : "big";
-  return createPortal(<div className="te dark fisl-w" data-touch-free="1">
-    {st.cam && !st.busy && <FaceScan key={st.cam} auto={auto} onDone={done} onErr={bad} onLive={() => setUp(true)} onHint={hint} />}
-    <div ref={el} className={"fisl " + mode + (st.busy ? " busy" : "")} role="status" aria-live="polite">
-      <span className="fisl-g"><FaceGlyph /></span>
-      <span className="fisl-t">{text}{st.err && <small>Нажмите, чтобы повторить</small>}</span>
-      {st.wait && <span className="fisl-c"><b>{st.code}</b>Новое устройство. Откройте Telegram, сверьте код и нажмите «Да, это я»</span>}
-      {up && !st.ok && <button type="button" className="fisl-b" aria-label={st.err ? "Ещё раз" : "Закрыть"} title={st.err ? "Ещё раз" : "Закрыть"} onClick={() => (st.err ? again() : close())}></button>}
-      {st.err && <button type="button" className="fisl-x" aria-label="Закрыть" onClick={() => close(st.err, st.code)}><Ic n="xmark" s={14} /></button>}
-    </div>
-  </div>, document.body);
+  return <div className="face-in">
+    {st.cam && <FaceCam key={st.cam} frames={1} auto={auto} onDone={done} onErr={camErr} state={see} text={see === "busy" ? "Узнаю…" : see === "ok" ? "Готово" : ""} />}
+    {st.wait && <div className="face-wait"><p>Это устройство новое. Откройте Telegram и нажмите <b>«Да, это я»</b>.</p><div className="face-code" aria-label="Код для сверки">{st.code}</div><p className="xs mut">В сообщении бота должен быть этот же код. Спросим один раз — дальше хватит лица.</p></div>}
+    {st.err && <><p className="sm face-err">{st.err}</p><button type="button" className="btn pri" autoFocus onClick={() => { miss.current = 0; setSee(""); setSt({ cam: Date.now() }); }}><Ic n="faceid" s={18} /> Ещё раз</button></>}
+    <button type="button" className="btn" onClick={onBack}>Войти с паролем</button>
+  </div>;
 }
 // замок поверх программы: телефон лежал свёрнутым дольше 10 минут
 function FidLock({ user, onOk, onOut }) {
-  const [isl, setIsl] = useState(1), [err, setErr] = useState("");
   return createPortal(<div className="te dark fid-lock" role="dialog" aria-modal="true" aria-label="Программа закрыта" data-wheel-trap="1">
     <svg viewBox="0 0 1247 1240" width="44" fill="#fff" aria-hidden="true"><TESignPaths /></svg>
     <b>{user.name || user.username}</b>
-    {isl ? <FaceIsland key={isl} uid={user.id} onOk={(j) => onOk(j.token)} onClose={(m) => { setErr(m); setIsl(0); }} /> : <>
-      {err && <p className="sm">{err}</p>}
-      <button type="button" className="btn pri" onClick={() => { setErr(""); setIsl(Date.now()); }}><Ic n="faceid" s={18} /> Войти по лицу</button></>}
-    <button type="button" className="btn" onClick={onOut}>Войти с паролем</button>
+    <FaceIn uid={user.id} onOk={(j) => onOk(j.token)} onBack={onOut} />
   </div>, document.body);
 }
 // одно предложение на телефоне; «Не сейчас» — больше не показывается на этом устройстве
