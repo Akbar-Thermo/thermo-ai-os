@@ -4,7 +4,7 @@ let XLSX_MOD = null;
 const loadXLSX = async () => XLSX_MOD || (XLSX_MOD = await import("xlsx"));
 import * as dbModule from "./db.js";
 import * as ATT from "./att.mjs";
-import { fidAll, fidOn, fidSet, fidDrop, hasCam, faceCall, faceLib, camOpen, camOf, camList, camNext, camStill, camGood, camSure, camVirt, camLast, touchDev } from "./face.js";
+import { fidAll, fidOn, fidSet, fidDrop, hasCam, faceCall, faceLib, camOpen, camOf, camList, camNext, camStill, camFrame, faceWhy, camGood, camSure, camVirt, camLast, touchDev } from "./face.js";
 import QRCode from "qrcode";
 import { createPortal, flushSync } from "react-dom";
 // «сырой» клиент Supabase (db.js экспортирует его рядом с db) — нужен для постраничной загрузки (.range) и массового удаления (.in)
@@ -18086,18 +18086,28 @@ const CAM_DEAD = { phone: ["Телефон не подключён к компь
   own: ["Камера не показывает картинку", "Откройте шторку камеры или включите её клавишей на клавиатуре."] };
 // камера + распознавание. auto — включилась сама: нет камеры, запретили, никого нет — тихо, без ошибок (code "idle" / "cam")
 function useFaceCam({ frames, onDone, onErr, auto = false }) {
-  const vRef = useRef(null), [live, setLive] = useState(false), [hint, setHint] = useState("Включаю камеру…"), [n, setN] = useState(0), [dead, setDead] = useState(null), [cam, setCam] = useState(null), want = useRef(false);
+  const vRef = useRef(null), [live, setLive] = useState(false), [hint, setHint] = useState("Включаю камеру…"), [n, setN] = useState(0), [dead, setDead] = useState(null), [cam, setCam] = useState(null), [vk, setVk] = useState(0), want = useRef(false);
   useEffect(() => {
-    let alive = true, st = null;
-    const off = () => { if (st) st.getTracks().forEach((t) => t.stop()); st = null; };
+    let alive = true, st = null, vn = 0;
+    const off = () => { const v = vRef.current; if (v) { try { v.pause(); v.srcObject = null; } catch (e) {} } if (st) st.getTracks().forEach((t) => t.stop()); st = null; };
     (async () => {
       const quiet = async (p) => { BUSY_SILENT++; try { return await p; } finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); } };
       const lib = quiet(faceLib()); lib.catch(() => {});
       const desk = !touchDev(), tried = new Set();
       let cur, still, list = [];
       const start = async (id) => {
-        off(); const x = await camOpen(id); if (!alive) { x.getTracks().forEach((t) => t.stop()); return; }
-        st = x; cur = camOf(x); still = camStill(); const v = vRef.current; v.srcObject = x; try { await v.play(); } catch (e) {}
+        off();
+        // iPhone (Safari): камера «включилась», а картинки нет, и play() молчит вечно — чаще при втором включении подряд
+        // (вход → запись лица; 29.12.2026, бухгалтер). Ждём кадр недолго, потом — заново, с новым <video>.
+        for (let k = 0; ; k++) {
+          const x = await camOpen(id); if (!alive) { x.getTracks().forEach((t) => t.stop()); return; }
+          st = x; cur = camOf(x); still = camStill();
+          if (await camFrame(vRef.current, x, 3500 + k * 1500, () => alive)) break;
+          if (!alive) return;
+          faceWhy("noframe" + k); off(); setLive(false);
+          if (k >= (id ? 1 : 2)) throw Object.assign(new Error("Камера включилась, но картинки нет. Закройте программу полностью и откройте заново"), { code: "cam" });
+          setVk(++vn); await new Promise((r) => setTimeout(r, 500)); if (!alive) return;
+        }
         if (alive) setLive(true);
         if (desk) { list = await camList(); if (alive) setCam({ label: cur.label, many: list.length > 1 }); }
       };
@@ -18113,14 +18123,17 @@ function useFaceCam({ frames, onDone, onErr, auto = false }) {
       if (desk) { const c = camNext(list, cur, tried), last = camLast(); if (c && cur.id !== last && (c.id === last || (camVirt(cur.label) && !camVirt(c.label)))) await swap(); }
       if (alive) setHint("Готовлю распознавание…");
       let look1; try { look1 = await lib; } catch (e) { throw new Error("Распознавание не загрузилось — проверьте интернет"); }
-      const out = []; let t0 = Date.now(), stop = null, look = 0, seen = false, more = true;
+      const out = []; let t0 = Date.now(), stop = null, look = 0, seen = false, more = true, pic = Date.now();
       const idle = () => Object.assign(new Error("Лицо не видно. Встаньте к свету и попробуйте ещё раз"), { code: "idle" });
       while (alive && more) {
-        if (out.length >= frames) { camGood(cur); more = (await onDone(out.slice())) === true; if (more) { out.length = 0; setN(0); t0 = Date.now(); } continue; }
+        if (out.length >= frames) { camGood(cur); more = (await onDone(out.slice())) === true; pic = Date.now(); if (more) { out.length = 0; setN(0); t0 = Date.now(); } continue; }
         if (Date.now() - t0 > (stop ? 120000 : auto && !seen ? 25000 : 40000)) throw stop ? new Error(CAM_DEAD[stop].join(". ")) : idle();
         const v = vRef.current; let x0 = true;
         if (want.current) { want.current = false; if (!camNext(list, cur, tried)) tried.clear(); await swap(); if (!alive) return; out.length = 0; setN(0); stop = null; setDead(null); t0 = Date.now(); }
+        if (document.hidden) pic = Date.now();
+        if ((st && st.getVideoTracks()[0].readyState === "ended") || Date.now() - pic > 4000) { faceWhy("lost"); await start(desk ? cur.id : undefined); if (!alive) return; pic = Date.now(); continue; } // камеру забрали (звонок, другая программа)
         if (v.readyState >= 2 && v.videoWidth) {
+          pic = Date.now();
           const x = await look1(v, frames === 1);
           if (!alive) return;
           if (!x.none) { seen = true; x0 = false; } // никого нет — смотрим реже, телефон не греется
@@ -18129,21 +18142,22 @@ function useFaceCam({ frames, onDone, onErr, auto = false }) {
             if (!stop) { if (desk && (await swap())) { out.length = 0; setN(0); t0 = Date.now(); continue; } if (!alive) return; if (auto) throw idle(); stop = camVirt(cur.label) ? "phone" : "own"; setDead(stop); t0 = Date.now(); }
             else if (desk && Date.now() - look > 2000) { look = Date.now(); list = await camList(); if (!alive) return; if (camNext(list, cur, tried) && (await swap())) { stop = null; setDead(null); t0 = Date.now(); } } // подключили веб-камеру
           } else if (stop) { stop = null; setDead(null); t0 = Date.now(); }
+          pic = Date.now();
           if (x.desc) { out.push(x.desc); setN(out.length); setHint("Не двигайтесь…"); } else if (!stop) setHint(x.hint);
         }
         await new Promise((r) => setTimeout(r, stop ? 300 : x0 ? 120 : 30));
       }
-    })().catch((e) => { if (alive) onErr(e.message || String(e), e.code || ""); }).finally(off);
+    })().catch((e) => { faceWhy((e.code || "err") + "-" + (e.name || "") + "-" + String(e.why || (e.code ? "" : e.message)).slice(0, 60)); if (alive) onErr(e.message || String(e), e.code || ""); }).finally(off);
     return () => { alive = false; off(); };
   }, []);
-  return { vRef, live, hint, n, dead, cam, other: () => { want.current = true; } };
+  return { vRef, vk, live, hint, n, dead, cam, other: () => { want.current = true; } };
 }
 // круг с камерой: кольцо бежит, пока готовится или узнаёт; узнал — зелёное с галочкой. Двигаются только поворот и прозрачность — не дёргается
 function FaceCam({ frames = 3, onDone, onErr, auto = false, state = "", text = "" }) {
-  const { vRef, live, hint, n, dead, cam, other } = useFaceCam({ frames, onDone, onErr, auto });
+  const { vRef, vk, live, hint, n, dead, cam, other } = useFaceCam({ frames, onDone, onErr, auto });
   const mode = state || (!live || /^Готовлю/.test(hint) ? "load" : "");
   return <div className={"fcam " + mode}><div className="fcam-v">
-      <Ic n="faceid" s={64} /><video ref={vRef} className={live ? "on" : ""} playsInline muted autoPlay />
+      <Ic n="faceid" s={64} /><video key={vk} ref={vRef} className={live ? "on" : ""} playsInline muted autoPlay />
       <svg className="fcam-r" viewBox="0 0 200 200" aria-hidden="true"><circle className="fr-t" cx="100" cy="100" r="97" /><circle className="fr-p" cx="100" cy="100" r="97" pathLength="100" style={{ strokeDashoffset: 100 - 100 * (n / frames), opacity: n ? undefined : 0 }} /><circle className="fr-s" cx="100" cy="100" r="97" pathLength="100" /></svg>
       <svg className="fcam-ok" viewBox="0 0 72 72" aria-hidden="true"><path d="M20 37l11 11 22-23" pathLength="100" /></svg>
     </div>

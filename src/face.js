@@ -58,12 +58,21 @@ const workEng = async () => {
   w.onerror = () => { for (const q of wait.values()) q.no(new Error("worker")); wait.clear(); };
   try { await ask(); } catch (e) { w.terminate(); throw e; }
   KILL = () => w.terminate(); alive();
-  return async (v, fast) => { alive(); return ask(await createImageBitmap(v), fast); };
+  let cv = null; // старый Safari не всегда отдаёт кадр прямо из видео — тогда через холст
+  const grab = async (v) => {
+    if (!cv) try { const b = await createImageBitmap(v); if (b.width) return b; } catch (e) {}
+    if (!cv) { cv = document.createElement("canvas"); }
+    cv.width = v.videoWidth; cv.height = v.videoHeight; cv.getContext("2d").drawImage(v, 0, 0); return createImageBitmap(cv);
+  };
+  return async (v, fast) => { alive(); return ask(await grab(v), fast); };
 };
 // видео → { desc } | { hint }; вызвать заранее = прогреть
 export const faceLib = () => ENG || (ENG = (typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined" && typeof createImageBitmap !== "undefined" ? workEng().catch(mainEng) : mainEng()).catch((e) => { ENG = null; throw e; }));
 // разбудить сервер входа, пока человек подносит лицо
 export const faceWake = () => { fetch(URL0, { method: "POST", headers: { "content-type": "application/json" }, body: '{"act":"ping"}' }).catch(() => {}); };
+
+// почему не получилось: короткий код в адресе запроса — виден в логах сервера (function_edge_logs), без имени и картинки
+export const faceWhy = (w) => { try { fetch(URL0 + "?why=" + encodeURIComponent(String(w).slice(0, 80)), { method: "POST", headers: { "content-type": "application/json" }, body: '{"act":"ping"}' }).catch(() => {}); } catch (e) {} };
 
 // Камера «не своя»: телефон через «Связь с Windows» (Windows Virtual Camera), OBS и т.п. — берём последней
 const VIRT = /virtual|виртуальн|phone|телефон|droidcam|iriun|ivcam|epoccam|manycam|\bobs\b/i, CAM = "te:face-cam";
@@ -103,8 +112,15 @@ export async function camOpen(id) {
   try { return await navigator.mediaDevices.getUserMedia({ audio: false, video: id ? { deviceId: { exact: id }, ...size } : { facingMode: "user", ...size } }); }
   catch (e) {
     throw Object.assign(new Error(e.name === "NotAllowedError" ? "Камера запрещена. Разрешите её для этого сайта: значок слева от адреса → «Камера» → «Разрешить»" : e.name === "NotFoundError" || e.name === "OverconstrainedError" ? "На этом устройстве нет камеры — войдите с паролем"
-      : e.name === "NotReadableError" ? "Камера занята другой программой — закройте её и попробуйте ещё раз" : "Камера не включилась — войдите с паролем"), { code: "cam" });
+      : e.name === "NotReadableError" ? "Камера занята другой программой — закройте её и попробуйте ещё раз" : "Камера не включилась — войдите с паролем"), { code: "cam", why: e.name });
   }
+}
+// поток → <video>; true — пошли кадры, false — за ms ни одного
+export async function camFrame(v, st, ms, on) {
+  if (!v) return false;
+  v.muted = true; v.srcObject = st; try { const p = v.play(); if (p) p.catch(() => {}); } catch (e) {}
+  for (const t = Date.now(); on() && Date.now() - t < ms; ) { if (v.readyState >= 2 && v.videoWidth) return true; await new Promise((r) => setTimeout(r, 40)); }
+  return false;
 }
 // сколько мс картинка стоит на месте: у живой камеры кадры всегда чуть разные, у заставки (телефон не подключён, шторка) — одинаковые
 export function camStill() {
