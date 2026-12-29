@@ -4,6 +4,7 @@ let XLSX_MOD = null;
 const loadXLSX = async () => XLSX_MOD || (XLSX_MOD = await import("xlsx"));
 import * as dbModule from "./db.js";
 import * as ATT from "./att.mjs";
+import { fidAll, fidOn, fidDrop, fidName, fidSupported, fidEnable, fidLogin, fidList, fidRemove } from "./passkey.js";
 import QRCode from "qrcode";
 import { createPortal, flushSync } from "react-dom";
 // «сырой» клиент Supabase (db.js экспортирует его рядом с db) — нужен для постраничной загрузки (.range) и массового удаления (.in)
@@ -208,23 +209,40 @@ const cloudOkKey = (uid) => "te:cloud:" + uid;
 const isPhone = () => { try { const ua = navigator.userAgent || ""; return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); } catch (e) { return false; } };
 const cloudOkGet = (uid) => { try { return sessionStorage.getItem(cloudOkKey(uid)) === "1" || (isPhone() && localStorage.getItem(cloudOkKey(uid)) === "1"); } catch (e) { return false; } };
 const cloudOkSet = (uid) => { try { sessionStorage.setItem(cloudOkKey(uid), "1"); if (isPhone()) localStorage.setItem(cloudOkKey(uid), "1"); } catch (e) {} };
+/* Токен входа. Включён Face ID — токен живёт только пока программа открыта (sessionStorage) и в списке аккаунтов не хранится:
+   закрыли и открыли — нужен Face ID или пароль. Без Face ID — как раньше, в localStorage. */
+const tokGet = () => { try { return sessionStorage.getItem("te:token") || localStorage.getItem("te:token"); } catch (e) { return null; } };
+const tokDrop = () => { try { sessionStorage.removeItem("te:token"); localStorage.removeItem("te:token"); } catch (e) {} };
+const tokPut = (uid, t) => { tokDrop(); if (!t) return; try { (fidOn(uid) ? sessionStorage : localStorage).setItem("te:token", t); } catch (e) {} };
+// телефон: программа была свёрнута дольше 10 минут — снова Face ID
+const FID_LOCK_MS = 10 * 60e3, HID_KEY = "te:hid";
+const hidAt = () => { try { return Number(sessionStorage.getItem(HID_KEY)) || 0; } catch (e) { return 0; } };
+const hidSet = (v) => { try { if (v) sessionStorage.setItem(HID_KEY, String(v)); else sessionStorage.removeItem(HID_KEY); } catch (e) {} };
+const fidStale = () => isPhone() && hidAt() > 0 && Date.now() - hidAt() > FID_LOCK_MS;
 // несколько аккаунтов на одном устройстве (как в Telegram): вход в каждый сохраняется, переключение — без пароля
 const ACC_KEY = "te:accounts", ACC_MAX = 5;
 const accList = () => { try { const a = JSON.parse(localStorage.getItem(ACC_KEY) || "[]"); return Array.isArray(a) ? a.filter((x) => x && x.id) : []; } catch (e) { return []; } };
 const accSave = (a) => { try { localStorage.setItem(ACC_KEY, JSON.stringify(a.slice(0, ACC_MAX))); } catch (e) {} };
-const accUpsert = (u, token) => { if (!u || !u.id) return; const a = accList().filter((x) => x.id !== u.id); const old = accList().find((x) => x.id === u.id); accSave([{ id: u.id, name: u.name || "", username: u.username || "", role: u.role || "", token: token || (old && old.token) || null, at: Date.now() }, ...a]); };
+const accUpsert = (u, token) => { if (!u || !u.id) return; const a = accList().filter((x) => x.id !== u.id); const old = accList().find((x) => x.id === u.id); accSave([{ id: u.id, name: u.name || "", username: u.username || "", role: u.role || "", token: fidOn(u.id) ? null : token || (old && old.token) || null, at: Date.now() }, ...a]); };
 const accRemove = (id) => accSave(accList().filter((x) => x.id !== id));
 const accDropToken = (tok) => { if (tok) accSave(accList().filter((x) => x.token !== tok)); };
 // переключиться: кладём вход выбранного аккаунта и перезапускаем страницу (данные прошлого аккаунта не остаются в памяти)
-const accSwitchTo = (a) => {
+// у аккаунта включён Face ID — сначала Face ID (отказ — остаёмся, где были)
+const accSwitchTo = async (a) => {
+  let tok = a.token;
+  if (fidOn(a.id)) {
+    try { tok = (await fidLogin(a.id)).token; } catch (e) { if (_noteSet) _noteSet(e.message); return false; }
+    cloudOkSet(a.id); hidSet(0);
+  }
   placeClear();
   try {
-    if (a.token) { localStorage.setItem("te:token", a.token); localStorage.removeItem("te:session"); }
-    else { localStorage.setItem("te:session", a.id); localStorage.removeItem("te:token"); }
+    if (tok) { tokPut(a.id, tok); localStorage.removeItem("te:session"); }
+    else { localStorage.setItem("te:session", a.id); tokDrop(); }
     sessionStorage.setItem("te:acc-switch", a.name || a.username || "");
   } catch (e) {}
   window.location.reload();
 };
+let _noteSet = null; // куда показать отказ Face ID при переходе между аккаунтами (тост программы)
 const cloudOkDrop = (uid) => { try { sessionStorage.removeItem(cloudOkKey(uid)); localStorage.removeItem(cloudOkKey(uid)); } catch (e) {} };
 async function cloudRow() {
   const r = await db.from("requests").select().eq("mode", CLOUD_MODE);
@@ -2595,6 +2613,14 @@ tr.akt-grp:hover{background:var(--hover)!important}
   table.ph-l td.sup-age{align-self:end;text-align:right!important}
   .vt th:first-child,.vt td:first-child{padding-left:0!important;padding-right:0!important;text-overflow:clip!important}
 }
+/* Face ID */
+.acc-saved .acc-row .btn{min-width:0}.fid-tag{white-space:nowrap;margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:var(--acc);font-weight:500}
+.fid-lock{position:fixed;inset:0;z-index:3000;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+.fid-lock .btn{min-width:240px;justify-content:center;height:46px;font-size:16px}
+.fid-offer>.ic{color:var(--acc);flex:none}
+.te.touch .fid-offer{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+.fid-top{display:flex;gap:14px;align-items:center;margin-bottom:14px}.fid-top>.ic{color:var(--acc);flex:none}
+.fid-h{margin:16px 0 2px}.fid-dev{gap:8px;padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap}
 `;
 
 /* ============ DATA LAYER = Supabase (db из ./db.js) ============ */
@@ -4166,7 +4192,7 @@ function NoAutofillGuard() {
 // бейдж: старые яркие hex-цвета переводятся в спокойные тона темы (читаются и в светлой, и в тёмной теме)
 const BADGE_TONE = { "#fff": "--t-strong", "#ffffff": "--t-strong", "#9a9a9a": "--t-neutral", "#d6d6d6": "--t-neutral", "#ffb020": "--t-warn", "#ff707b": "--t-bad", "#ff4d5e": "--t-bad", "#3ddc7d": "--t-ok", "#4db8ff": "--t-info" };
 /* Иконки — один набор (контурные, в стиле Lucide), вместо эмодзи. <Ic n="truck" /> — размер по тексту (1.1em) или s={20} */
-const IC = {"xmark": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>", "warn": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "archive": "<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\"/><path d=\"M10 12h4\"/>", "gear": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "bot": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>", "chevL": "<path d=\"m15 18-6-6 6-6\"/>", "chevR": "<path d=\"m9 18 6-6-6-6\"/>", "truck": "<path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/>", "sheet": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h2\"/><path d=\"M14 13h2\"/><path d=\"M8 17h2\"/><path d=\"M14 17h2\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/>", "upload": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"17 8 12 3 7 8\"/><line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\"/>", "down": "<path d=\"M12 5v14\"/><path d=\"m19 12-7 7-7-7\"/>", "up": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/><path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\"/><path d=\"M7 3v4a1 1 0 0 0 1 1h7\"/>", "note": "<path d=\"M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z\"/><path d=\"M15 3v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h8\"/><path d=\"M8 17h5\"/>", "calc": "<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\"/><line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\"/><path d=\"M16 10h.01\"/><path d=\"M12 10h.01\"/><path d=\"M8 10h.01\"/><path d=\"M12 14h.01\"/><path d=\"M8 14h.01\"/><path d=\"M12 18h.01\"/><path d=\"M8 18h.01\"/>", "warehouse": "<path d=\"M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z\"/><path d=\"M6 18h12\"/><path d=\"M6 14h12\"/><rect width=\"12\" height=\"12\" x=\"6\" y=\"10\"/>", "search": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "pin": "<path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "eyeoff": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49\"/><path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\"/><path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\"/><path d=\"m2 2 20 20\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "cash": "<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/>", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/>", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>", "moon": "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/>", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\"/><path d=\"M12 22V12\"/><path d=\"m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7\"/><path d=\"m7.5 4.27 9 5.15\"/>", "wrench": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>", "link": "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>", "clipboard": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/>", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>", "eraser": "<path d=\"m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21\"/><path d=\"M22 21H7\"/><path d=\"m5 11 9 9\"/>", "hourglass": "<path d=\"M5 22h14\"/><path d=\"M5 2h14\"/><path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\"/><path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\"/>", "undo": "<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>", "menu": "<line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\"/><line x1=\"4\" x2=\"20\" y1=\"6\" y2=\"6\"/><line x1=\"4\" x2=\"20\" y1=\"18\" y2=\"18\"/>", "chat": "<path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>", "dash": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/>", "plusSq": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M8 12h8\"/><path d=\"M12 8v8\"/>", "inbox": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>", "factory": "<path d=\"M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/><path d=\"M17 18h1\"/><path d=\"M12 18h1\"/><path d=\"M7 18h1\"/>", "flame": "<path d=\"M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z\"/>", "swap": "<path d=\"m16 3 4 4-4 4\"/><path d=\"M20 7H4\"/><path d=\"m8 21-4-4 4-4\"/><path d=\"M4 17h16\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>"};
+const IC = {"faceid": "<path d=\"M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2\"/><path d=\"M9 9v1.5M15 9v1.5M12 9v3.5h-1M9 15.5c1.8 1.3 4.2 1.3 6 0\"/>", "xmark": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>", "warn": "<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/>", "archive": "<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\"/><path d=\"M10 12h4\"/>", "gear": "<path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "bot": "<path d=\"M12 8V4H8\"/><rect width=\"16\" height=\"12\" x=\"4\" y=\"8\" rx=\"2\"/><path d=\"M2 14h2\"/><path d=\"M20 14h2\"/><path d=\"M15 13v2\"/><path d=\"M9 13v2\"/>", "history": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/><path d=\"M12 7v5l4 2\"/>", "chevL": "<path d=\"m15 18-6-6 6-6\"/>", "chevR": "<path d=\"m9 18 6-6-6-6\"/>", "truck": "<path d=\"M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2\"/><path d=\"M15 18H9\"/><path d=\"M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14\"/><circle cx=\"17\" cy=\"18\" r=\"2\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/>", "sheet": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h2\"/><path d=\"M14 13h2\"/><path d=\"M8 17h2\"/><path d=\"M14 17h2\"/>", "download": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/>", "upload": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"17 8 12 3 7 8\"/><line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\"/>", "down": "<path d=\"M12 5v14\"/><path d=\"m19 12-7 7-7-7\"/>", "up": "<path d=\"m5 12 7-7 7 7\"/><path d=\"M12 19V5\"/>", "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/><path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\"/><path d=\"M7 3v4a1 1 0 0 0 1 1h7\"/>", "note": "<path d=\"M15.5 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3Z\"/><path d=\"M15 3v4a2 2 0 0 0 2 2h4\"/><path d=\"M8 13h8\"/><path d=\"M8 17h5\"/>", "calc": "<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\"/><line x1=\"8\" x2=\"16\" y1=\"6\" y2=\"6\"/><line x1=\"16\" x2=\"16\" y1=\"14\" y2=\"18\"/><path d=\"M16 10h.01\"/><path d=\"M12 10h.01\"/><path d=\"M8 10h.01\"/><path d=\"M12 14h.01\"/><path d=\"M8 14h.01\"/><path d=\"M12 18h.01\"/><path d=\"M8 18h.01\"/>", "warehouse": "<path d=\"M22 8.35V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.35A2 2 0 0 1 3.26 6.5l8-3.2a2 2 0 0 1 1.48 0l8 3.2A2 2 0 0 1 22 8.35Z\"/><path d=\"M6 18h12\"/><path d=\"M6 14h12\"/><rect width=\"12\" height=\"12\" x=\"6\" y=\"10\"/>", "search": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/>", "lock": "<rect width=\"18\" height=\"11\" x=\"3\" y=\"11\" rx=\"2\" ry=\"2\"/><path d=\"M7 11V7a5 5 0 0 1 10 0v4\"/>", "pin": "<path d=\"M12 17v5\"/><path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\"/>", "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>", "eyeoff": "<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49\"/><path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\"/><path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\"/><path d=\"m2 2 20 20\"/>", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\"/><path d=\"M14 2v4a2 2 0 0 0 2 2h4\"/>", "trash": "<path d=\"M3 6h18\"/><path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\"/><path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\"/>", "cash": "<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"/><circle cx=\"12\" cy=\"12\" r=\"2\"/><path d=\"M6 12h.01M18 12h.01\"/>", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>", "users": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/>", "sun": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>", "moon": "<path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/>", "package": "<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\"/><path d=\"M12 22V12\"/><path d=\"m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7\"/><path d=\"m7.5 4.27 9 5.15\"/>", "wrench": "<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"/>", "cloud": "<path d=\"M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z\"/>", "link": "<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\"/><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\"/>", "clipboard": "<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/>", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\"/>", "eraser": "<path d=\"m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21\"/><path d=\"M22 21H7\"/><path d=\"m5 11 9 9\"/>", "hourglass": "<path d=\"M5 22h14\"/><path d=\"M5 2h14\"/><path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\"/><path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\"/>", "undo": "<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>", "menu": "<line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\"/><line x1=\"4\" x2=\"20\" y1=\"6\" y2=\"6\"/><line x1=\"4\" x2=\"20\" y1=\"18\" y2=\"18\"/>", "chat": "<path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>", "dash": "<rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/>", "plusSq": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M8 12h8\"/><path d=\"M12 8v8\"/>", "inbox": "<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>", "factory": "<path d=\"M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/><path d=\"M17 18h1\"/><path d=\"M12 18h1\"/><path d=\"M7 18h1\"/>", "flame": "<path d=\"M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z\"/>", "swap": "<path d=\"m16 3 4 4-4 4\"/><path d=\"M20 7H4\"/><path d=\"m8 21-4-4 4-4\"/><path d=\"M4 17h16\"/>", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>"};
 Object.assign(IC, {
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
@@ -17521,7 +17547,17 @@ function RunBtn({ ready, watch = "", busy, onClick, tip, children }) {
   </>;
 }
 function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = false, note = "" }) {
-  const [saved, setSaved] = useState(() => accList());
+  // аккаунты с Face ID видны и после «Выйти»: без лица или пароля их не открыть
+  const savedNow = () => { const a = accList(), f = fidAll(); return secure ? [...a.filter((x) => x.token || fidOn(x.id)), ...Object.keys(f).filter((id) => !a.some((x) => x.id === id)).map((id) => ({ id, name: f[id].name, username: f[id].username }))] : a; };
+  const [saved, setSaved] = useState(savedNow);
+  const openSaved = async (a) => {
+    if (!secure || !fidOn(a.id)) { accSwitchTo(a); return; }
+    if (busy) return;
+    setBusy(true); setErr("");
+    try { const j = await fidLogin(a.id); await onLogin(j.user, j.token, true); return; }
+    catch (e) { setErr(e.message); setUsername(a.username || ""); setSaved(savedNow()); }
+    setBusy(false);
+  };
   const [username, setUsername] = useState("");
   const [pw, setPw] = useState("");
   const [show, setShow] = useState(false);
@@ -17576,18 +17612,19 @@ function LoginScreen({ users, onLogin, bootErr, onRetry, secure = false, seed = 
         {note && !err && <p className="sm" style={{ color: "var(--warn)", textAlign: "center", marginBottom: 10 }}>{note}</p>}
         {err && <p className="sm" style={{ color: "var(--bad)", textAlign: "center", marginBottom: 10 }}>{err}</p>}
         {saved.length > 0 && <div className="acc-saved" style={{ marginBottom: 14 }}>
-          <div className="xs mut" style={{ marginBottom: 6 }}>Аккаунты на этом устройстве — вход без пароля:</div>
+          <div className="xs mut" style={{ marginBottom: 6 }}>{saved.some((a) => fidOn(a.id)) ? "Аккаунты на этом устройстве:" : "Аккаунты на этом устройстве — вход без пароля:"}</div>
           {saved.map((a) => <div key={a.id} className="row acc-row" style={{ gap: 6, flexWrap: "nowrap", marginBottom: 6 }}>
-            <button className="btn" style={{ flex: 1, justifyContent: "flex-start", textAlign: "left" }} onClick={() => accSwitchTo(a)}>
+            <button className="btn" style={{ flex: 1, justifyContent: "flex-start", textAlign: "left" }} disabled={busy} onClick={() => openSaved(a)}>
               <span className="acc-av">{String(a.name || a.username || "?").trim().charAt(0).toUpperCase()}</span>
               <span><b>{a.name || a.username}</b> <span className="xs mut mono">{a.username}</span></span>
+              {secure && fidOn(a.id) && <span className="fid-tag"><Ic n="faceid" s={18} /> Войти</span>}
             </button>
-            <button className="btn xs" title="Убрать с этого устройства" aria-label="Убрать" onClick={() => { accRemove(a.id); setSaved(accList()); }}>✕</button>
+            <button className="btn xs" title="Убрать с этого устройства" aria-label="Убрать" onClick={() => { accRemove(a.id); fidDrop(a.id); setSaved(savedNow()); }}>✕</button>
           </div>)}
-          <div className="xs mut" style={{ textAlign: "center", margin: "10px 0 0" }}>или войдите в другой аккаунт:</div>
+          <div className="xs mut" style={{ textAlign: "center", margin: "10px 0 0" }}>{saved.some((a) => fidOn(a.id)) ? "или с паролем:" : "или войдите в другой аккаунт:"}</div>
         </div>}
         <div className="grid" style={{ gridTemplateColumns: "1fr" }}>
-          <Fld label="Логин"><input className="inp mono" value={username} onChange={(e) => setUsername(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} autoFocus /></Fld>
+          <Fld label="Логин"><input className="inp mono" value={username} onChange={(e) => setUsername(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} autoFocus={!saved.some((a) => fidOn(a.id))} /></Fld>
           <Fld label="Пароль"><div style={{ position: "relative" }}>
             <input type={show ? "text" : "password"} className="inp mono" style={{ paddingRight: 38 }} value={pw} onChange={(e) => setPw(e.target.value)} onKeyDown={(e) => e.key === "Enter" && submit()} />
             <button type="button" onClick={() => setShow(!show)} title={show ? "Скрыть" : "Показать"}
@@ -18016,6 +18053,71 @@ function CloudGate({ user, onOk, onLogout }) {
     </div>
   );
 }
+/* ============ FACE ID (29.12.2026) ============ вход по Face ID / отпечатку / Windows Hello: src/passkey.js */
+// замок поверх программы: телефон лежал свёрнутым дольше 10 минут
+function FidLock({ user, onOk, onOut }) {
+  const [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const go = async () => { if (busy) return; setBusy(true); setErr(""); try { onOk((await fidLogin(user.id)).token); return; } catch (e) { setErr(e.message); } setBusy(false); };
+  return createPortal(<div className="te dark fid-lock" role="dialog" aria-modal="true" aria-label="Программа закрыта" data-wheel-trap="1">
+    <svg viewBox="0 0 1247 1240" width="64" fill="#fff" aria-hidden="true"><TESignPaths /></svg>
+    <b>{user.name || user.username}</b>
+    {err && <p className="sm" style={{ color: "var(--bad)" }}>{err}</p>}
+    <button className="btn pri" autoFocus disabled={busy} onClick={go}><Ic n="faceid" s={20} /> {busy ? "Проверка…" : "Открыть по " + fidName()}</button>
+    <button className="btn" disabled={busy} title="Несохранённое на экране пропадёт" onClick={onOut}>Войти с паролем</button>
+  </div>, document.body);
+}
+// одно предложение на телефоне; «Не сейчас» — больше не показывается на этом устройстве
+function FidOffer({ user, onOpen }) {
+  const K = "te:fid-no";
+  const [off, setOff] = useState(() => { try { return fidOn(user.id) || localStorage.getItem(K) === "1"; } catch (e) { return true; } });
+  if (off) return null;
+  const close = () => { try { localStorage.setItem(K, "1"); } catch (e) {} setOff(true); };
+  return (<div className="ioshint fid-offer" role="note">
+    <Ic n="faceid" s={34} />
+    <div className="ioshint-t"><b>Входить по {fidName()}?</b><div>Вместо логина и паролей — при каждом открытии программы.</div>
+      <div className="row" style={{ gap: 8 }}><button type="button" className="btn pri" onClick={() => { close(); onOpen(); }}>Включить</button><button type="button" className="btn" onClick={close}>Не сейчас</button></div></div>
+  </div>);
+}
+function FidModal({ user, users, can, toast, onClose }) {
+  const [on, setOn] = useState(() => fidOn(user.id)), [list, setList] = useState(null), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const load = async () => { try { setList(await fidList()); } catch (e) { setList([]); setErr(e.message); } };
+  useEffect(() => { load(); }, []);
+  const keepTok = () => { const t = tokGet(); tokPut(user.id, t); accUpsert(user, t); }; // включили — токен уходит из постоянной памяти, выключили — возвращается
+  const enable = async () => {
+    setBusy(true); setErr("");
+    try { await fidEnable(user); keepTok(); setOn(true); await logAction("Включён вход по лицу / отпечатку", "user:" + user.username, ""); toast("Готово: теперь вход по " + fidName()); await load(); }
+    catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  const drop = async (d) => {
+    const nm = (users.find((u) => u.id === d.user_id) || {}).name || "";
+    if (!(await askConfirm({ title: "Удалить устройство?", text: (d.user_id === user.id ? "" : "«" + nm + "»: ") + (d.device || "устройство") + " — войти с него можно будет только с паролем.", ok: "Удалить", cancel: "Отмена" }))) return;
+    setBusy(true); setErr("");
+    try {
+      await fidRemove(d.id);
+      if ((fidAll()[user.id] || {}).cred === d.id) { fidDrop(user.id); keepTok(); setOn(false); }
+      await logAction("Удалено устройство входа по лицу / отпечатку", "user:" + ((users.find((u) => u.id === d.user_id) || {}).username || d.user_id), d.device || ""); await load();
+    } catch (e) { setErr(e.message); }
+    setBusy(false);
+  };
+  const cur = (fidAll()[user.id] || {}).cred;
+  const row = (d, who) => <div key={d.id} className="row fid-dev"><div style={{ marginRight: "auto", minWidth: 0 }}><b>{who ? who + " · " : ""}{d.device || "Устройство"}</b>{d.id === cur && <span className="xs" style={{ color: "var(--ok)" }}> · это устройство</span>}
+    <div className="xs mut">включено {dt(d.created_at)}{d.last_used_at ? " · последний вход " + dt(d.last_used_at) : ""}</div></div>
+    <button className="btn xs dng" disabled={busy} onClick={() => drop(d)}>Удалить</button></div>;
+  const mine = (list || []).filter((d) => d.user_id === user.id), other = (list || []).filter((d) => d.user_id !== user.id);
+  return (
+    <Modal title={"Вход по " + fidName()} onClose={onClose} w={460}>
+      <div className="fid-top"><Ic n="faceid" s={46} />
+        <p className="sm mut">{on ? "Включено на этом устройстве. При каждом открытии программы нужно подтвердить вход; пароль остаётся запасным способом." : "Вместо логина и обоих паролей. Лицо и отпечаток не покидают устройство — программа их не видит. Подтверждать нужно при каждом открытии."}</p></div>
+      {err && <p className="sm" style={{ color: "var(--bad)", textAlign: "center", marginBottom: 10 }}>{err}</p>}
+      {!on && can && <button className="btn pri" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={enable}>{busy ? "Подтвердите на устройстве…" : "Включить на этом устройстве"}</button>}
+      {list === null ? <Skel /> : <>
+        {mine.length > 0 && <><div className="xs mut fid-h">Мои устройства</div>{mine.map((d) => row(d))}</>}
+        {other.length > 0 && <><div className="xs mut fid-h">Устройства сотрудников</div>{other.map((d) => row(d, (users.find((u) => u.id === d.user_id) || {}).name || "—"))}</>}
+      </>}
+    </Modal>
+  );
+}
 // сменить свой облачный пароль (Ctrl+K → «Сменить облачный пароль»)
 function CloudChange({ user, onClose, toast }) {
   const [old, setOld] = useState(""), [pw, setPw] = useState(""), [pw2, setPw2] = useState("");
@@ -18295,7 +18397,9 @@ function AppInner() {
       setBootErr("");
       try { localStorage.removeItem("te:session"); } catch (e) {}
       let tok = null;
-      try { tok = localStorage.getItem("te:token"); } catch (e) {}
+      tok = tokGet();
+      // Face ID включён, а токен остался от прежнего входа — или телефон долго лежал свёрнутым: без лица не открываем
+      if (tok && (() => { try { return sessionStorage.getItem("te:token") && fidStale(); } catch (e) { return false; } })()) { tokDrop(); tok = null; }
       if (tok && !CURRENT_USER) {
         setDbSession(tok);
         try {
@@ -18308,7 +18412,7 @@ function AppInner() {
             if (r.allFailed) setBootErr(r.failed.join(", "));
             await beforeShow();
             bootRest();
-          } else { const gone = accList().find((x) => x.token === tok); setDbSession(null); accDropToken(tok); try { localStorage.removeItem("te:token"); } catch (e) {} setLoginNote("Вход в аккаунт" + (gone ? " «" + (gone.name || gone.username) + "»" : "") + " закрыт (нажали «Выйти» или он не открывался 30 дней) — войдите снова" + (accList().length ? " или выберите другой аккаунт" : "")); }
+          } else { const gone = accList().find((x) => x.token === tok); setDbSession(null); accDropToken(tok); tokDrop(); setLoginNote("Вход в аккаунт" + (gone ? " «" + (gone.name || gone.username) + "»" : "") + " закрыт (нажали «Выйти» или он не открывался 30 дней) — войдите снова" + (accList().length ? " или выберите другой аккаунт" : "")); }
         } catch (e) { console.error(e); setBootErr(String(e && (e.message || e))); }
       }
       tcachePrune(accList().map((a) => a.id)); // истёкшие и убранные аккаунты — их копии с устройства стираются
@@ -18389,17 +18493,18 @@ function AppInner() {
     }
     if (u.role !== currentUser.role || u.name !== currentUser.name || u.username !== currentUser.username) { setCurrentUser(u); CURRENT_USER = u; }
   }, [data.users]);
-  const doLogin = async (u, token) => {
+  const doLogin = async (u, token, byFace = false) => {
     // обычный вход — дальше облачный пароль (на этом устройстве после входа больше не спрашивается до выхода)
-    cloudOkDrop(u.id);
-    setCloudOk(false);
-    if (token) { setDbSession(token); try { localStorage.setItem("te:token", token); } catch (e) {} }
+    // Face ID включают только после облачного пароля и на своём устройстве — он заменяет оба пароля
+    if (byFace) cloudOkSet(u.id); else cloudOkDrop(u.id);
+    setCloudOk(byFace); hidSet(0);
+    if (token) { setDbSession(token); tokPut(u.id, token); }
     setLoginNote("");
     setLang("ru"); try { localStorage.setItem("te:lang", "ru"); } catch (e) {} // вход — всегда на русском
     setCurrentUser(u); CURRENT_USER = u;
     accUpsert(u, token || null);
     if (!token) { try { localStorage.setItem("te:session", u.id); } catch (e) {} }
-    await logAction("Вход в систему", "user:" + u.username, "");
+    await logAction("Вход в систему", "user:" + u.username, byFace ? "по " + fidName() : "");
     await reload(BOOT_TABLES);
     await beforeShow();
     bootRest();
@@ -18409,7 +18514,7 @@ function AppInner() {
     placeClear();
     if (CURRENT_USER) { cloudOkDrop(CURRENT_USER.id); tcacheDropUser(CURRENT_USER.id); }
     setCurrentUser(null); CURRENT_USER = null;
-    try { localStorage.removeItem("te:session"); localStorage.removeItem("te:token"); } catch (e) {}
+    try { localStorage.removeItem("te:session"); } catch (e) {} tokDrop();
     if (SECURE) { setDbSession(null); resetTableVer(); setData(EMPTY_DATA); setOpenId(null); setBackupOpen(false); }
     setLoginNote(note || "");
   };
@@ -18419,18 +18524,30 @@ function AppInner() {
     const me = CURRENT_USER;
     if (me) { accRemove(me.id); tcacheDropUser(me.id); }
     const next = accList()[0];
-    if (next) { if (me) cloudOkDrop(me.id); accSwitchTo(next); return; }
+    if (next && !fidOn(next.id)) { if (me) cloudOkDrop(me.id); accSwitchTo(next); return; }
     endSession("");
   };
   // «+ Добавить аккаунт»: текущий вход остаётся сохранённым (без выхода на сервере), открывается экран входа
   const addAccount = () => {
     placeClear();
     setCurrentUser(null); CURRENT_USER = null;
-    try { localStorage.removeItem("te:session"); localStorage.removeItem("te:token"); } catch (e) {}
+    try { localStorage.removeItem("te:session"); } catch (e) {} tokDrop();
     if (SECURE) { setDbSession(null); resetTableVer(); setData(EMPTY_DATA); setOpenId(null); setBackupOpen(false); }
     setLoginNote("");
   };
   const [accOpen, setAccOpen] = useState(false);
+  const [fidOpen, setFidOpen] = useState(false), [fidCan, setFidCan] = useState(false), [fidLock, setFidLock] = useState(false);
+  useEffect(() => { fidSupported().then(setFidCan); _noteSet = (m) => toast(m); return () => { _noteSet = null; }; }, []);
+  // телефон свернули: через 10 минут при возвращении — снова Face ID; введённое под замком не теряется
+  useEffect(() => {
+    const h = () => {
+      if (!CURRENT_USER || !fidOn(CURRENT_USER.id)) return;
+      if (document.visibilityState === "hidden") { if (!hidAt()) hidSet(Date.now()); }
+      else if (fidStale()) setFidLock(true); else hidSet(0);
+    };
+    document.addEventListener("visibilitychange", h);
+    return () => document.removeEventListener("visibilitychange", h);
+  }, []);
   useEffect(() => { try { const n = sessionStorage.getItem("te:acc-switch"); if (n != null && currentUser) { sessionStorage.removeItem("te:acc-switch"); toast("Аккаунт: " + (currentUser.name || currentUser.username)); } } catch (e) {} }, [currentUser ? currentUser.id : ""]);
   // сервер ответил «нужен вход»: сессия истекла, аккаунт отключён — или защиту только что включили (тогда перезапуск)
   useEffect(() => {
@@ -18879,6 +18996,7 @@ function AppInner() {
   useEffect(() => { const h = () => { if (PLACE.tab) placeSave({ y: Math.round(window.scrollY) }); }; window.addEventListener("pagehide", h); return () => window.removeEventListener("pagehide", h); }, []);
   // права роли изменили — открытый раздел стал недоступен: переходим в первый доступный
   useEffect(() => { if (currentUser && roleTabs.length && !roleTabs.includes(tab)) setTab(homeTab); }, [roleTabs.join(","), tab]);
+  useHotActions(() => (currentUser && secureMode && fidCan ? [{ label: "Вход по " + fidName() + " — включить / устройства", run: () => setFidOpen(true) }] : []));
   useHotActions(() => (currentUser && !noCloud ? [{ label: "Сменить облачный пароль", run: () => setCloudChange(true) }] : []));
   // ---- работа с клавиатуры ----
   const [palette, setPalette] = useState(false);
@@ -18951,6 +19069,7 @@ function AppInner() {
   if (!cloudOk && !noCloud) return <>{<CloudGate user={currentUser} onOk={() => { cloudOkSet(currentUser.id); setCloudOk(true); }}
     onLogout={(note) => { (async () => { if (SECURE && sb) { try { await sb.rpc("te_logout"); } catch (e) {} } endSession(note); })(); }} />}{intro}</>;
   return (<>
+    {fidLock && <FidLock user={currentUser} onOk={(t) => { setDbSession(t); tokPut(currentUser.id, t); hidSet(0); setFidLock(false); }} onOut={() => { hidSet(0); setFidLock(false); endSession(""); }} />}
     <PeopleCtx.Provider value={peopleCtx}>
     <div className={"te" + (darkMode ? " dark" : "") + (isPhone() && !finePtr ? " phone" : "") + (finePtr ? " fine" : " touch") + (hdrOff ? " hdr-off" : "") + (hdrSide ? " side" : "") + (hdrSide === "l" ? " side-l" : "") + (rail ? " rail" : "")}>
       <style>{CSS}</style>
@@ -19005,6 +19124,7 @@ function AppInner() {
           <div className="srail-acc-b">
             <button type="button" className="srail-ib" onClick={toggleLang} title={lang === "ru" ? "Весь экран — латиницей (узбекская латиница)" : "Kirill yozuviga qaytish"}><b>{lang === "ru" ? "UZ" : "RU"}</b></button>
             <button type="button" className="srail-ib" onClick={toggleDark} title={darkMode ? "Светлая тема" : "Тёмная тема"}>{darkMode ? <Ic n="sun" s={15} /> : <Ic n="moon" s={15} />}</button>
+            {secureMode && fidCan && <button type="button" className="srail-ib" onClick={() => setFidOpen(true)} title={"Вход по " + fidName()} aria-label={"Вход по " + fidName()}><Ic n="faceid" s={15} /></button>}
             <button type="button" className="srail-ib out" onClick={doLogout} title={lang === "uz" ? "Chiqish" : "Выйти"}>{lang === "uz" ? "Chiqish" : "Выйти"}</button>
           </div>
         </div>
@@ -19016,6 +19136,7 @@ function AppInner() {
           <AccMini cur={currentUser} role={lang === "uz" && ({ boss: "Rahbar", manager: "Menejer", driver: "Yetkazuvchi", designer: "Loyihachi", accountant: "Buxgalter" })[acc.id] || acc.label} onAdd={() => { setMobileMenuOpen(false); setHdrPeek(false); addAccount(); }} />
           <button className="btn xs" onClick={toggleLang} title={lang === "ru" ? "Весь экран — латиницей (узбекская латиница)" : "Kirill yozuviga qaytish"} style={{ fontWeight: 800 }}>{lang === "ru" ? "UZ" : "RU"}</button>
           <button className="btn xs" onClick={toggleDark} title={darkMode ? "Светлая тема" : "Тёмная тема"}>{darkMode ? <Ic n="sun" s={15} /> : <Ic n="moon" s={15} />}</button>
+          {secureMode && fidCan && <button className="btn xs" onClick={() => { setMobileMenuOpen(false); setHdrPeek(false); setFidOpen(true); }} title={"Вход по " + fidName()} aria-label={"Вход по " + fidName()}><Ic n="faceid" s={15} /></button>}
           <button className="btn xs" onClick={doLogout} title={lang === "uz" ? "Chiqish" : "Выйти"}>{lang === "uz" ? "Chiqish" : "Выйти"}</button>
         </div>
         <div className={"tabs" + (mobileMenuOpen ? " open" : "")}>
@@ -19073,6 +19194,8 @@ function AppInner() {
         {palette && <CommandPalette tabs={realTabs} objects={role === "designer" ? [] : (perechOnly ? pWorld.objects : data.objects) || []} onTab={goTab} onObject={openObj} onClose={() => setPalette(false)} />}
         {keysHelp && <KeysHelp tabs={allTabs} onClose={() => setKeysHelp(false)} />}
         {bnavCfg && <BnavCfg tabs={allTabs} value={bnavOwn} onClose={() => setBnavCfg(false)} onSave={(v) => { setBnavOwn(v); try { localStorage.setItem("te:bnav", JSON.stringify(v)); } catch (e) {} setBnavCfg(false); }} />}
+        {fidOpen && <FidModal user={currentUser} users={data.users || []} can={fidCan} toast={toast} onClose={() => setFidOpen(false)} />}
+        {secureMode && fidCan && isPhone() && !fidOpen && <FidOffer user={currentUser} onOpen={() => setFidOpen(true)} />}
         {cloudChange && <CloudChange user={currentUser} toast={toast} onClose={() => setCloudChange(false)} />}
         {tab === "objects" && <ObjectsTab data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
         {tab === "archive" && <ObjectsTab archive data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
