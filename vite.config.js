@@ -6,5 +6,6 @@ const release = process.env.VERCEL_GIT_COMMIT_SHA ? "thermo-ai-os@" + process.en
 export default defineConfig({
   plugins: [react()],
   define: { __RELEASE__: JSON.stringify(release || undefined) },
+  worker: { format: "es" }, // распознавание лица (src/face.worker.js)
   build: { sourcemap: true },
 });

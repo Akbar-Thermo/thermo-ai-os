@@ -2,7 +2,7 @@
    Поэтому вход открывается только на устройстве, которое этот человек уже подтвердил — паролем или кнопкой «Да» в своём Telegram.
    db — см. index.ts; send(tgId, text, buttons) / edit(cq, text) — Telegram. */
 // расстояния — для слепков SFace (длина вектора 1). Проверено на 455 тыс. пар чужих лиц: ближе 1.0 — ни одной, свои — 95% даже по одному случайному фото.
-export const REQ_TTL = 5 * 60e3, SESS_TTL = 30 * 864e5, MAX_DIST = 1.0, MARGIN = 0.08, SAME = 0.9, SPREAD = 0.7, TRY_WIN = 15 * 60e3, TRY_MAX = 20;
+export const REQ_TTL = 5 * 60e3, SESS_TTL = 30 * 864e5, MAX_DIST = 1.0, MARGIN = 0.08, SAME = 0.9, SPREAD = 0.7, TRY_WIN = 15 * 60e3, TRY_MAX = 20, IP_MAX = 80; // в офисе у всех один адрес, а камера включается сама — на адрес запас больше
 const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, "0")).join("");
 const rnd = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
 const sha = async (s) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))));
@@ -30,6 +30,7 @@ export function makeHandler({ db: db0, send, edit, origins, botSecret }) {
     return { token, user };
   };
   const acts = {
+    async ping() { return { ok: true }; }, // разбудить функцию заранее
     // записать своё лицо: только из открытой программы
     async enroll(b, me) {
       if (!me) return { error: "session" };
@@ -45,18 +46,18 @@ export function makeHandler({ db: db0, send, edit, origins, botSecret }) {
       return { ok: true };
     },
     async login(b, me, tok, ip) {
-      if (!isDescs(b.descs, 2, 6) || !isDev(b.dev)) return { error: "bad" };
+      if (!isDescs(b.descs, 1, 6) || !isDev(b.dev)) return { error: "bad" };
       const hash = await sha(b.dev), keys = ["d:" + hash, "i:" + ip];
-      for (const k of keys) if ((await db.tries(k, TRY_WIN)) >= TRY_MAX) return { error: "locked" };
-      const fail = async (e) => { for (const k of keys) await db.addTry(k); return { error: e }; };
+      const [t1, t2, all] = await Promise.all([db.tries(keys[0], TRY_WIN), db.tries(keys[1], TRY_WIN), db.faces()]);
+      if (t1 >= TRY_MAX || t2 >= IP_MAX) return { error: "locked" };
+      const fail = async (e) => { await Promise.all(keys.map((k) => db.addTry(k))); return { error: e }; };
       if (spread(b.descs) > SPREAD) return { error: "blur" };
-      let l = nearest(b.descs, await db.faces());
+      let l = nearest(b.descs, all);
       if (isUuid(b.uid)) l = l.slice().sort((x, y) => (y.user_id === b.uid) - (x.user_id === b.uid)); // выбран аккаунт — сверяем с ним
       const best = l[0], next = l.slice(1).reduce((a, x) => Math.min(a, x.d), 9);
       if (!best || best.d > MAX_DIST || next - best.d < MARGIN) return fail("nomatch");
-      const u = await db.user(best.user_id);
+      const [u, dev] = await Promise.all([db.user(best.user_id), db.dev(best.user_id, hash)]);
       if (!okUser(u)) return fail("nomatch");
-      const dev = await db.dev(u.id, hash);
       if (dev) return { ...(await open(u, dev)), ok: true };
       // новое устройство — спрашиваем человека в Telegram; имя до ответа не говорим
       const tg = await db.tgOf(u.id);

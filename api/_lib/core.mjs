@@ -7429,7 +7429,6 @@ var TZ = 5 * 60;
 
 // src/face.js
 var URL0 = (TEST ? TEST_DB.url : "http://localhost") + "/functions/v1/face";
-var cv = typeof document !== "undefined" ? document.createElement("canvas") : null;
 
 // src/App.jsx
 var import_react_dom = __toESM(require_react_dom(), 1);
@@ -8829,11 +8828,11 @@ function kassaText({ open, sys, manual, conv }) {
   });
   const showCard = KASSA_KEYS.slice(2).some((k) => o[k] || bal[k]) || counted.some((r) => r.bucket === "card" || r.bucket === "cardUsd");
   const money = (b) => fmtDot(b.uzs) + " \u0441\u0443\u043C \u0438 " + fmtDot(b.usd) + " $" + (showCard ? ", \u043A\u0430\u0440\u0442\u0430 " + [b.card || !b.cardUsd ? fmtDot(b.card) + " \u0441\u0443\u043C" : "", b.cardUsd ? fmtDot(b.cardUsd) + " $" : ""].filter(Boolean).join(" \u0438 ") : "");
-  const cv2 = (conv || []).filter((c) => parseNum(c.usd) > 0 && parseNum(c.uzs) > 0);
+  const cv = (conv || []).filter((c) => parseNum(c.usd) > 0 && parseNum(c.uzs) > 0);
   const inc = counted.filter((r) => r.dir === "in"), out = counted.filter((r) => r.dir === "out");
   const parts = ["\u041E\u0441\u0442\u0430\u0442\u043E\u043A \u0441\u043E \u0432\u0447\u0435\u0440\u0430 :\n" + money(o)];
   if (inc.length) parts[0] += "\n\u041F\u0440\u0438\u0445\u043E\u0434 :\n" + inc.map((r) => line(r, r.label)).join("\n");
-  if (cv2.length) parts.push("\u041A\u043E\u043D\u0432\u0435\u0440\u0442\u0430\u0446\u0438\u044F :\n" + cv2.map((c) => c.dir === "uzs2usd" ? fmtDot(parseNum(c.uzs)) + " \u0441\u0443\u043C - " + fmtDot(parseNum(c.usd)) + "$" : fmtDot(parseNum(c.usd)) + "$ - " + fmtDot(parseNum(c.uzs)) + " \u0441\u0443\u043C").join("\n"));
+  if (cv.length) parts.push("\u041A\u043E\u043D\u0432\u0435\u0440\u0442\u0430\u0446\u0438\u044F :\n" + cv.map((c) => c.dir === "uzs2usd" ? fmtDot(parseNum(c.uzs)) + " \u0441\u0443\u043C - " + fmtDot(parseNum(c.usd)) + "$" : fmtDot(parseNum(c.usd)) + "$ - " + fmtDot(parseNum(c.uzs)) + " \u0441\u0443\u043C").join("\n"));
   if (out.length) parts.push("\u0420\u0430\u0441\u0445\u043E\u0434 :\n" + out.map((r) => line(r, r.label)).join("\n"));
   parts.push("\u041E\u0441\u0442\u0430\u0442\u043E\u043A : " + money(bal));
   const off = sys.filter((r) => !r.on), info = [];
