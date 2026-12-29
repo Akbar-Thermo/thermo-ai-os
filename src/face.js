@@ -49,13 +49,41 @@ export const faceLib = () => LIB || (LIB = (async () => {
   await Promise.all([F.nets.tinyFaceDetector, F.nets.faceLandmark68Net, F.nets.faceRecognitionNet].map((n) => n.loadFromUri("/face/v1")));
   return F;
 })().catch((e) => { LIB = null; throw e; }));
-export async function camOpen() {
+// Камера «не своя»: телефон через «Связь с Windows» (Windows Virtual Camera), OBS и т.п. — берём последней
+const VIRT = /virtual|виртуальн|phone|телефон|droidcam|iriun|ivcam|epoccam|manycam|\bobs\b/i, CAM = "te:face-cam";
+export const touchDev = () => /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+export const camVirt = (label) => VIRT.test(label || "");
+// своя камера на этом устройстве уже хоть раз показала лицо (телефон — всегда своя): только тогда вход держится на лице
+export const camLast = () => { try { return localStorage.getItem(CAM) || ""; } catch (e) { return ""; } };
+export const camSure = () => touchDev() || !!camLast();
+export const camGood = (c) => { if (!c || !c.id || camVirt(c.label)) return; try { localStorage.setItem(CAM, c.id); } catch (e) {} };
+export const camOf = (st) => { const t = st.getVideoTracks()[0]; return { id: (t.getSettings && t.getSettings().deviceId) || "", label: t.label || "" }; };
+export async function camList() { try { return (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput" && d.deviceId).map((d) => ({ id: d.deviceId, label: d.label || "" })); } catch (e) { return []; } }
+// какую камеру включить вместо cur: на компьютере — последнюю рабочую, потом свою, потом виртуальную; null — менять не на что
+export function camNext(list, cur, tried) {
+  const rest = list.filter((c) => c.id !== cur.id && !tried.has(c.id)), last = camLast();
+  return rest.find((c) => c.id === last) || rest.find((c) => !camVirt(c.label)) || rest[0] || null;
+}
+export async function camOpen(id) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("Браузер не даёт доступ к камере — войдите с паролем");
-  try { return await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } }); }
+  const size = { width: { ideal: 640 }, height: { ideal: 480 } };
+  try { return await navigator.mediaDevices.getUserMedia({ audio: false, video: id ? { deviceId: { exact: id }, ...size } : { facingMode: "user", ...size } }); }
   catch (e) {
     throw new Error(e.name === "NotAllowedError" ? "Камера запрещена. Разрешите её для этого сайта: значок слева от адреса → «Камера» → «Разрешить»" : e.name === "NotFoundError" || e.name === "OverconstrainedError" ? "На этом устройстве нет камеры — войдите с паролем"
       : e.name === "NotReadableError" ? "Камера занята другой программой — закройте её и попробуйте ещё раз" : "Камера не включилась — войдите с паролем");
   }
+}
+// сколько мс картинка стоит на месте: у живой камеры кадры всегда чуть разные, у заставки (телефон не подключён, шторка) — одинаковые
+export function camStill() {
+  const c = document.createElement("canvas"); c.width = 160; c.height = 120;
+  const g = c.getContext("2d", { willReadFrequently: true }); let old = null, since = Date.now();
+  return (v) => {
+    g.drawImage(v, (v.videoWidth - 160) / 2, (v.videoHeight - 120) / 2, 160, 120, 0, 0, 160, 120);
+    const d = g.getImageData(0, 0, 160, 120).data; let moved = !old;
+    if (old) for (let i = 0; i < d.length; i++) if (Math.abs(d[i] - old[i]) > 2) { moved = true; break; }
+    if (moved) { old = d; since = Date.now(); }
+    return Date.now() - since;
+  };
 }
 const cv = typeof document !== "undefined" ? document.createElement("canvas") : null;
 function light(video) { // средняя яркость кадра 0–255

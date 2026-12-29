@@ -4,7 +4,7 @@ let XLSX_MOD = null;
 const loadXLSX = async () => XLSX_MOD || (XLSX_MOD = await import("xlsx"));
 import * as dbModule from "./db.js";
 import * as ATT from "./att.mjs";
-import { fidAll, fidOn, fidSet, fidDrop, hasCam, faceCall, faceLib, faceShot, camOpen } from "./face.js";
+import { fidAll, fidOn, fidSet, fidDrop, hasCam, faceCall, faceLib, faceShot, camOpen, camOf, camList, camNext, camStill, camGood, camSure, camVirt, camLast, touchDev } from "./face.js";
 import QRCode from "qrcode";
 import { createPortal, flushSync } from "react-dom";
 // «сырой» клиент Supabase (db.js экспортирует его рядом с db) — нужен для постраничной загрузки (.range) и массового удаления (.in)
@@ -2616,7 +2616,7 @@ tr.akt-grp:hover{background:var(--hover)!important}
 .fcam-v{width:200px;height:200px;border-radius:50%;padding:5px;background:conic-gradient(var(--acc) calc(var(--p,0)*360deg),var(--fill) 0);display:grid;place-items:center;color:var(--acc)}
 .fcam-v video{width:190px;height:190px;border-radius:50%;object-fit:cover;transform:scaleX(-1);background:#000;display:block}
 .fcam-v>.ic{width:190px;height:190px;padding:60px;border-radius:50%;background:var(--panel)}
-.fcam p{min-height:20px;margin:0}
+.fcam p{min-height:20px;margin:0;text-align:center;max-width:340px}.fcam-n{display:flex;align-items:center;gap:8px;max-width:100%}.fcam-n>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .face-in{display:flex;flex-direction:column;gap:10px}.face-in>.btn,.fid-btn{justify-content:center;width:100%}.fid-btn{margin:0 0 14px;height:42px;color:var(--acc);font-weight:600}
 .face-wait{text-align:center}.face-code{font-size:44px;font-weight:700;letter-spacing:4px;margin:10px 0}.face-err{color:var(--bad);text-align:center}
 .fid-lock .face-in{width:min(320px,100%)}
@@ -18063,39 +18063,66 @@ function CloudGate({ user, onOk, onLogout }) {
 }
 /* ============ ВХОД ПО ЛИЦУ (29.12.2026) ============ камера и распознавание — src/face.js, сервер — supabase/functions/face */
 // камера: снимает frames годных кадров подряд и отдаёт слепки; двигать головой не нужно (решение руководителя)
+const CAM_DEAD = { phone: ["Телефон не подключён к компьютеру", "Windows берёт камеру телефона. Нажмите на значок камеры внизу, на панели задач, и разрешите камеру на телефоне. Или подключите веб-камеру — включится сама."],
+  own: ["Камера не показывает картинку", "Откройте шторку камеры или включите её клавишей на клавиатуре."] };
 function FaceCam({ frames = 3, onDone, onErr }) {
-  const vRef = useRef(null), [hint, setHint] = useState("Включаю камеру…"), [n, setN] = useState(0);
+  const vRef = useRef(null), [hint, setHint] = useState("Включаю камеру…"), [n, setN] = useState(0), [dead, setDead] = useState(null), [cam, setCam] = useState(null), want = useRef(false);
   useEffect(() => {
     let alive = true, st = null;
+    const off = () => { if (st) st.getTracks().forEach((t) => t.stop()); st = null; };
     (async () => {
       const quiet = async (p) => { BUSY_SILENT++; try { return await p; } finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); } };
       const lib = quiet(faceLib()); lib.catch(() => {});
-      st = await camOpen();
-      if (!alive) { st.getTracks().forEach((t) => t.stop()); return; }
-      const v = vRef.current; v.srcObject = st; try { await v.play(); } catch (e) {}
-      setHint("Загружаю распознавание…");
+      const desk = !touchDev(), tried = new Set();
+      let cur, still, list = [];
+      const start = async (id) => {
+        off(); const x = await camOpen(id); if (!alive) { x.getTracks().forEach((t) => t.stop()); return; }
+        st = x; cur = camOf(x); still = camStill(); const v = vRef.current; v.srcObject = x; try { await v.play(); } catch (e) {}
+        if (desk) { list = await camList(); if (alive) setCam({ label: cur.label, many: list.length > 1 }); }
+      };
+      // другая камера занята или не включилась — пробуем следующую; не осталось — возвращаемся к прежней
+      const swap = async () => {
+        const back = cur; tried.add(cur.id);
+        for (let c; alive && (c = camNext(list, cur, tried)); ) { tried.add(c.id); try { await start(c.id); return true; } catch (e) {} }
+        if (alive && !st) await start(back.id);
+        return false;
+      };
+      await start();
+      if (!alive) return;
+      if (desk) { const c = camNext(list, cur, tried), last = camLast(); if (c && cur.id !== last && (c.id === last || (camVirt(cur.label) && !camVirt(c.label)))) await swap(); }
+      if (alive) setHint("Загружаю распознавание…");
       let F; try { F = await lib; } catch (e) { throw new Error("Распознавание не загрузилось — проверьте интернет"); }
-      const out = [], t0 = Date.now();
+      const out = []; let t0 = Date.now(), stop = null, look = 0;
       while (alive && out.length < frames) {
-        if (Date.now() - t0 > 40000) throw new Error("Лицо не видно. Встаньте к свету и попробуйте ещё раз");
+        if (Date.now() - t0 > (stop ? 120000 : 40000)) throw new Error(stop ? CAM_DEAD[stop].join(". ") : "Лицо не видно. Встаньте к свету и попробуйте ещё раз");
+        const v = vRef.current;
+        if (want.current) { want.current = false; if (!camNext(list, cur, tried)) tried.clear(); await swap(); if (!alive) return; out.length = 0; setN(0); stop = null; setDead(null); t0 = Date.now(); }
         if (v.readyState >= 2 && v.videoWidth) {
           const x = await faceShot(F, v);
           if (!alive) return;
-          if (x.desc) { out.push(x.desc); setN(out.length); setHint("Не двигайтесь…"); } else setHint(x.hint);
+          const frozen = !x.desc && still(v) > 2500;
+          if (frozen) {
+            if (!stop) { if (desk && (await swap())) { out.length = 0; setN(0); t0 = Date.now(); continue; } if (!alive) return; stop = camVirt(cur.label) ? "phone" : "own"; setDead(stop); t0 = Date.now(); }
+            else if (desk && Date.now() - look > 2000) { look = Date.now(); list = await camList(); if (!alive) return; if (camNext(list, cur, tried) && (await swap())) { stop = null; setDead(null); t0 = Date.now(); } } // подключили веб-камеру
+          } else if (stop) { stop = null; setDead(null); t0 = Date.now(); }
+          if (x.desc) { out.push(x.desc); setN(out.length); setHint("Не двигайтесь…"); } else if (!stop) setHint(x.hint);
         }
-        await new Promise((r) => setTimeout(r, 90));
+        await new Promise((r) => setTimeout(r, stop ? 300 : 90));
       }
-      if (alive) onDone(out);
-    })().catch((e) => { if (alive) onErr(e.message || String(e)); }).finally(() => { if (st) st.getTracks().forEach((t) => t.stop()); });
-    return () => { alive = false; if (st) st.getTracks().forEach((t) => t.stop()); };
+      if (alive) { camGood(cur); onDone(out); }
+    })().catch((e) => { if (alive) onErr(e.message || String(e)); }).finally(off);
+    return () => { alive = false; off(); };
   }, []);
-  return <div className="fcam"><div className="fcam-v" style={{ "--p": n / frames }}><video ref={vRef} playsInline muted autoPlay /></div><p className="sm" role="status">{hint}</p></div>;
+  return <div className="fcam"><div className="fcam-v" style={{ "--p": n / frames }}><video ref={vRef} playsInline muted autoPlay /></div>
+    <p className="sm" role="status">{dead ? <><b>{CAM_DEAD[dead][0]}</b><br /><span className="mut">{CAM_DEAD[dead][1]}</span></> : hint}</p>
+    {cam && cam.label && (dead || cam.many) && <div className="xs mut fcam-n"><span>{cam.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, "")}</span>{cam.many && <button type="button" className="btn xs" onClick={() => { want.current = true; }}>Другая камера</button>}</div>}
+  </div>;
 }
 // вход: камера → сервер → (новое устройство) «Да» в Telegram
 function FaceIn({ uid, onOk, onBack, backText = "Войти с паролем" }) {
   const [st, setSt] = useState({ cam: 1 }), miss = useRef(0), live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  const enter = (j) => { if (uid && j.user.id !== uid) { setSt({ err: "Это лицо другого сотрудника" }); return; } fidSet(j.user); onOk(j); };
+  const enter = (j) => { if (uid && j.user.id !== uid) { setSt({ err: "Это лицо другого сотрудника" }); return; } if (camSure()) fidSet(j.user); onOk(j); };
   const bad = (e) => { if (!live.current) return; if (e.code === "nomatch" && ++miss.current < 3) setSt({ cam: miss.current + 1 }); else { miss.current = 0; setSt({ err: e.message }); } };
   const done = async (descs) => {
     setSt((s) => ({ ...s, busy: true }));
@@ -18150,7 +18177,7 @@ function FidModal({ user, users, toast, onClose }) {
   useEffect(() => { load(); }, []);
   const save = async (descs) => {
     setCam(0); setBusy(true); setErr("");
-    try { await faceCall("enroll", { descs, consent: true }); fidSet(user); tokKeep(user); await logAction("Включён вход по лицу", "user:" + user.username, "согласие на хранение слепка лица дано"); toast("Готово: теперь входите по лицу"); await load(); }
+    try { await faceCall("enroll", { descs, consent: true }); if (camSure()) fidSet(user); tokKeep(user); await logAction("Включён вход по лицу", "user:" + user.username, "согласие на хранение слепка лица дано"); toast("Готово: теперь входите по лицу"); await load(); }
     catch (e) { setErr(e.message); }
     setBusy(false);
   };
@@ -18617,7 +18644,9 @@ function AppInner() {
       const cam = await hasCam(); let j; BUSY_SILENT++;
       try { j = await faceCall("trust", { cam }); } catch (e) { return; } finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); }
       if (!on) return;
-      if (j.on && cam && !fidOn(u.id)) { fidSet(u); tokKeep(u); } else if (!j.on && fidOn(u.id)) { fidDrop(u.id); tokKeep(u); }
+      // компьютер без своей рабочей камеры на лицо не переводим: иначе пароль пришлось бы вводить при каждом открытии
+      const sure = cam && camSure();
+      if (j.on && sure && !fidOn(u.id)) { fidSet(u); tokKeep(u); } else if ((!j.on || !sure) && fidOn(u.id)) { fidDrop(u.id); tokKeep(u); }
       setFidNew(!j.on && cam);
     })();
     return () => { on = false; };
