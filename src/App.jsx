@@ -2215,6 +2215,9 @@ body.fw-busy,body.fw-busy *{cursor:default!important}
 .modal-h{display:grid!important;grid-template-columns:28px 1fr 28px;align-items:center;gap:8px;margin:-4px 0 16px!important}
 .modal-h h3{text-align:center;font-size:15px!important;font-weight:650!important;letter-spacing:-.01em;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .modal-x{width:28px;height:28px;border-radius:50%;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;background:var(--fill);color:var(--mut);cursor:pointer;transition:background .15s,color .15s}
+.modal-h.has-l{grid-template-columns:minmax(28px,1fr) minmax(0,auto) minmax(28px,1fr)}
+.modal-h.has-l .modal-x{justify-self:end}
+.modal-l{justify-self:start;border:0;background:none;padding:4px 0;font:inherit;font-size:14px;font-weight:550;color:var(--acc);cursor:pointer;white-space:nowrap}
 .modal-x:hover{background:rgba(120,120,128,.22);color:var(--txt)}
 .modal-x:focus-visible{outline:none;box-shadow:0 0 0 3px var(--acc-ring)}
 .te .modal .row:last-child:has(> .btn.pri){gap:8px}
@@ -2464,11 +2467,18 @@ body.fw-busy .fw-tilt{transition:rotate .12s linear!important;box-shadow:0 24px 
 @media(max-width:640px){.payc{padding:14px 16px 16px}.payc-row{grid-template-columns:1fr}.payc-c,.payc-c:first-child{display:grid;grid-template-columns:1fr auto;align-items:baseline;column-gap:12px;padding:9px 0;border-left:0;border-top:1px solid var(--line)}.payc-c:first-child{border-top:0;padding-top:0}.payc-l{font-size:15px;color:var(--txt)}.payc-v{font-size:17px}.payc-s{grid-column:1/-1}.payc-s:empty{display:none}.payc-bar{margin-top:6px}}
 /* «Картинка заказа»: поставщик, кнопки, под ними — сама картинка (всегда на белом, как уйдёт в Telegram) */
 .te .dsp-list, .te .oimgs { display: flex; flex-direction: column; }
-.te .oimg { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.te .oimg-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; }
-.te .oimg-b { display: flex; gap: 8px; flex: none; }
-.te .oimg img { display: block; width: 100%; height: auto; background: #fff; border-top: 1px solid var(--line); }
-.te .oimg-w { padding: 24px; text-align: center; border-top: 1px solid var(--line); }
+.te .oimg { display: block; position: relative; width: 100%; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: none; font: inherit; }
+.te button.oimg { cursor: pointer; }
+.te button.oimg:hover { border-color: var(--acc); }
+.te button.oimg.ok { border-color: var(--ok); }
+.te button.oimg:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--acc-ring); }
+.te .oimg img { display: block; width: 100%; height: auto; background: #fff; }
+.te .oimg-t { position: absolute; right: 10px; bottom: 10px; padding: 5px 11px; border-radius: 999px; background: rgba(28,28,30,.82); color: #fff; font-size: 12.5px; font-weight: 600; opacity: 0; transition: opacity .15s; pointer-events: none; }
+.te button.oimg:hover .oimg-t, .te button.oimg:focus-visible .oimg-t, .te button.oimg.ok .oimg-t { opacity: 1; }
+.te .oimg.ok .oimg-t { background: #248a3d; }
+.te .oimg-w { padding: 24px; text-align: center; }
+.te .oimg-ck { width: 20px; height: 20px; flex: none; border-radius: 50%; border: 1.5px solid var(--mut); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; line-height: 1; color: #fff; }
+.te .oimg-ck.on { background: var(--acc); border-color: var(--acc); }
 /* «Добавить позиции» / «Новая поставка»: без заголовка, товары — списком на всё свободное место */
 .modal.m-full.bare{padding-top:max(16px,calc(env(titlebar-area-height,0px) + 10px))!important}
 .add-bar{gap:8px;margin-bottom:10px;align-items:center;position:relative;z-index:5}
@@ -3792,85 +3802,88 @@ function DeliverySheetPick({ obj, suppliers, products, onClose, toast }) {
 // («Лист доставки», уже разрезанный). Сотрудник копирует её и вставляет в группу поставщика; по «Заказ № A266-15» бот узнаёт заказ.
 function OrderImages({ obj, suppliers, products, onClose, toast }) {
   const batches = useMemo(() => objBatches(obj).map((b) => ({ ...b, its: b.items.filter((i) => !i.from_warehouse && i.supplier_id), nosup: b.items.filter((i) => !i.from_warehouse && !i.supplier_id).length })).filter((b) => b.its.length || b.nosup).reverse(), [obj]);
-  const [no, setNo] = useState(batches.length === 1 ? batches[0].no : null);
-  const [imgs, setImgs] = useState({}); // supplier_id → { url, blob } | { err }
+  const [open, setOpen] = useState(batches.length === 1 ? [batches[0].no] : null); // открытые поставки; null — список
+  const [pick, setPick] = useState(null); // «Выбрать»: отмеченные поставки; null — обычный список
+  const [imgs, setImgs] = useState({}); // ключ карточки → { url, blob } | { err }
   const [sent, setSent] = useState([]);  // заказы, которые бот уже видел в группах (te_zkord)
   const [ok, setOk] = useState(null);
-  const b = batches.find((x) => x.no === no);
-  const sups = useMemo(() => {
-    if (!b) return [];
-    const g = new Map(); b.its.forEach((i) => { if (!g.has(i.supplier_id)) g.set(i.supplier_id, []); g.get(i.supplier_id).push(i); });
-    return [...g].map(([id, its]) => ({ id, its, name: ((suppliers || []).find((x) => x.id === id) || {}).name || "—" }));
-  }, [b, suppliers]);
+  const shown = useMemo(() => (open ? batches.filter((b) => open.includes(b.no)) : []), [open, batches]);
+  // карточка = поставка + поставщик; при нескольких поставках картинки одного поставщика стоят рядом (вставляются в одну группу)
+  const cards = useMemo(() => {
+    const g = new Map();
+    shown.forEach((b) => b.its.forEach((i) => {
+      if (!g.has(i.supplier_id)) g.set(i.supplier_id, new Map());
+      const m = g.get(i.supplier_id); if (!m.has(b.no)) m.set(b.no, { b, its: [] }); m.get(b.no).its.push(i);
+    }));
+    return [...g].flatMap(([id, m]) => [...m.values()].map((c) => ({ ...c, id, key: c.b.no + ":" + id, name: ((suppliers || []).find((x) => x.id === id) || {}).name || "—" })));
+  }, [shown, suppliers]);
+  const nosup = shown.reduce((a, b) => a + b.nosup, 0);
   useEffect(() => {
     let live = true;
     db.from("requests").select().eq("mode", "te_zkord").then((r) => { if (live && r && r.data) setSent(r.data.filter((x) => x.lines && x.lines.obj === obj.id)); }, () => {});
     return () => { live = false; };
   }, [obj.id]);
   useEffect(() => {
-    if (!b) return;
+    if (!cards.length) return;
     let live = true; const urls = [];
     setImgs({});
     (async () => {
       const ix = prodIndex(products);
       const brand = (i) => { const p = prodForItemIdx(i, ix); return String((p && p.brand) || "").trim(); };
-      for (const s of sups) {
+      for (const s of cards) {
         let v;
         try {
           const blob = await ordSheetBlob({
-            title: "ЛИСТ ДОСТАВКИ: " + (obj.name || "") + " · поставка №" + b.no,
+            title: "ЛИСТ ДОСТАВКИ: " + (obj.name || "") + " · поставка №" + s.b.no,
             info: ["Адрес: " + (obj.address || "—"), "Клиент: " + (obj.client || "—") + (obj.phone ? " · тел. " + obj.phone : ""), "Мастер: " + (obj.master || "—")],
-            section: "ПОСТАВКА №" + b.no + " от " + dt(b.date), supplier: s.name, code: ordCode(obj, b.no),
+            section: "ПОСТАВКА №" + s.b.no + " от " + dt(s.b.date), supplier: s.name, code: ordCode(obj, s.b.no),
             rows: s.its.map((i) => ({ name: i.name, brand: brand(i), qty: i.qty, unit: i.unit })),
           });
           v = { blob, url: URL.createObjectURL(blob) }; urls.push(v.url);
         } catch (e) { v = { err: String((e && e.message) || e) }; }
         if (!live) return;
-        setImgs((m) => ({ ...m, [s.id]: v }));
+        setImgs((m) => ({ ...m, [s.key]: v }));
       }
     })();
     return () => { live = false; urls.forEach((u) => URL.revokeObjectURL(u)); };
-  }, [b, sups]);
-  const fname = (s) => ("Заказ_" + s.name + "_" + (obj.name || "") + "_" + b.no).replace(/[^a-zа-яё0-9_-]+/gi, "_").slice(0, 80) + ".png";
+  }, [cards]);
+  // нажали на картинку — она в буфере; если браузер не даёт: телефон — «Поделиться», компьютер — скачать
   const copy = async (s) => {
-    const v = imgs[s.id]; if (!v || !v.blob) return;
-    try { await navigator.clipboard.write([new ClipboardItem({ "image/png": v.blob })]); setOk(s.id); toast("Картинка «" + s.name + "» скопирована — вставьте в группу (Ctrl+V)"); }
-    catch (e) { downloadBlob(fname(s), v.blob); toast("Копирование заблокировано браузером — картинка скачана"); }
+    const v = imgs[s.key]; if (!v || !v.blob) return;
+    const fname = ("Заказ_" + s.name + "_" + (obj.name || "") + "_" + s.b.no).replace(/[^a-zа-яё0-9_-]+/gi, "_").slice(0, 80) + ".png";
+    try { await navigator.clipboard.write([new ClipboardItem({ "image/png": v.blob })]); setOk(s.key); toast("Скопировано: «" + s.name + "» — вставьте в группу" + (touchDev() ? "" : " (Ctrl+V)")); return; } catch (e) { /* ниже — запасной путь */ }
+    if (touchDev() && typeof navigator.share === "function") {
+      try { await navigator.share({ files: [new File([v.blob], fname, { type: "image/png" })] }); setOk(s.key); return; } catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    downloadBlob(fname, v.blob); toast("Копирование заблокировано браузером — картинка скачана");
   };
-  const share = async (s) => {
-    const v = imgs[s.id]; if (!v || !v.blob) return;
-    try { await navigator.share({ files: [new File([v.blob], fname(s), { type: "image/png" })] }); setOk(s.id); } catch (e) { if (!e || e.name !== "AbortError") downloadBlob(fname(s), v.blob); }
-  };
-  const canShare = touchDev() && typeof navigator.share === "function";
-  if (!b) return (
-    <Modal title="Картинка заказа — какая поставка?" onClose={onClose} w={460}>
+  if (!open) return (
+    <Modal title={pick ? "Выбрано: " + pick.length : "Какая поставка?"} onClose={onClose} w={460}
+      left={batches.length > 1 ? <button type="button" className="modal-l" onClick={() => setPick(pick ? null : [])}>{pick ? "Отмена" : "Выбрать"}</button> : null}>
       <div className="col dsp-list" style={{ gap: 8 }}>
-        {batches.map((x) => (
-          <button type="button" key={x.no} className="btn dsp-b" style={{ justifyContent: "space-between" }} onClick={() => setNo(x.no)}><span>Поставка №{x.no} · {dt(x.date)}</span><span className="mut">{new Set(x.its.map((i) => i.supplier_id)).size} пост. · {x.its.length} поз.</span></button>
-        ))}
+        {batches.map((x) => { const on = !!pick && pick.includes(x.no); return (
+          <button type="button" key={x.no} className="btn dsp-b" aria-pressed={pick ? on : undefined} style={{ justifyContent: "space-between" }}
+            onClick={() => (pick ? setPick(on ? pick.filter((n) => n !== x.no) : [...pick, x.no]) : setOpen([x.no]))}>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 10 }}>{pick && <span className={"oimg-ck" + (on ? " on" : "")}>{on ? "✓" : ""}</span>}Поставка №{x.no} · {dt(x.date)}</span>
+            <span className="mut">{new Set(x.its.map((i) => i.supplier_id)).size} пост. · {x.its.length} поз.</span></button>); })}
         {!batches.length && <p className="mut" style={{ textAlign: "center", padding: 12 }}>В поставках нет товаров от поставщиков.</p>}
+        {pick && <button type="button" className="btn pri" style={{ justifyContent: "center", marginTop: 6 }} disabled={!pick.length} onClick={() => { setOpen(pick); setPick(null); }}>Показать картинки</button>}
       </div>
     </Modal>
   );
   return (
-    <Modal title={"Картинки заказа · поставка №" + b.no} onClose={onClose} w={760}>
+    <Modal title={shown.length === 1 ? "Поставка №" + shown[0].no : "Поставки: " + shown.map((b) => "№" + b.no).join(", ")} onClose={onClose} w={760}
+      left={batches.length > 1 ? <button type="button" className="modal-l" onClick={() => { setOpen(null); setOk(null); }}>‹ Назад</button> : null}>
       <div className="oimgs" style={{ gap: 14 }}>
-        {batches.length > 1 && <div><button type="button" className="btn xs" onClick={() => { setNo(null); setOk(null); }}>‹ Другая поставка</button></div>}
-        {b.nosup > 0 && <p className="xs" style={{ color: "var(--warn)" }}>⚠ Без поставщика: {b.nosup} поз. — в картинки не попали.</p>}
-        {sups.map((s) => { const v = imgs[s.id]; const o = sent.filter((r) => r.lines.sup === s.id && Number(r.lines.batch) === Number(b.no)).sort((x, y) => String(y.lines.at || "").localeCompare(String(x.lines.at || "")))[0]; return (
-          <div key={s.id} className="oimg">
-            <div className="oimg-h">
-              <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600 }}>{s.name}</div>
-                <div className="xs mut">{s.its.length} поз.{o ? <span style={{ color: "var(--ok)" }}> · ✓ заказ в группе {dt(String(o.lines.at || o.created_at).slice(0, 10))}</span> : null}</div></div>
-              <div className="oimg-b">
-                <button type="button" className="btn" disabled={!v || !v.blob} title="Скачать PNG" aria-label="Скачать PNG" onClick={() => downloadBlob(fname(s), v.blob)}><Ic n="download" /></button>
-                {canShare ? <button type="button" className="btn pri" disabled={!v || !v.blob} onClick={() => share(s)}>Поделиться</button>
-                  : <button type="button" className={"btn" + (ok === s.id ? "" : " pri")} disabled={!v || !v.blob} onClick={() => copy(s)}>{ok === s.id ? "✓ Скопировано" : "Копировать"}</button>}
-              </div>
-            </div>
-            {v && v.url ? <img src={v.url} alt={"Заказ: " + s.name} /> : <div className="oimg-w mut sm">{v && v.err ? "⚠ " + v.err : "Рисую…"}</div>}
+        {nosup > 0 && <p className="xs" style={{ color: "var(--warn)" }}>⚠ Без поставщика: {nosup} поз. — в картинки не попали.</p>}
+        {cards.map((s) => { const v = imgs[s.key]; const o = sent.filter((r) => r.lines.sup === s.id && Number(r.lines.batch) === Number(s.b.no)).sort((x, y) => String(y.lines.at || "").localeCompare(String(x.lines.at || "")))[0]; return (
+          <div key={s.key}>
+            {v && v.url ? <button type="button" className={"oimg" + (ok === s.key ? " ok" : "")} title="Нажмите — картинка скопируется" aria-label={"Скопировать заказ: " + s.name + ", поставка №" + s.b.no} onClick={() => copy(s)}>
+              <img src={v.url} alt={"Заказ: " + s.name} /><span className="oimg-t">{ok === s.key ? "✓ Скопировано" : "Копировать"}</span></button>
+              : <div className="oimg oimg-w mut sm">{v && v.err ? "⚠ " + s.name + ": " + v.err : "Рисую…"}</div>}
+            {o ? <div className="xs" style={{ color: "var(--ok)", marginTop: 4 }}>✓ заказ в группе {dt(String(o.lines.at || o.created_at).slice(0, 10))}</div> : null}
           </div>); })}
-        {!sups.length && <p className="mut" style={{ textAlign: "center", padding: 12 }}>У товаров этой поставки не указан поставщик.</p>}
+        {!cards.length && <p className="mut" style={{ textAlign: "center", padding: 12 }}>У товаров не указан поставщик.</p>}
       </div>
     </Modal>
   );
@@ -4384,7 +4397,7 @@ function useTopKeys(ref, keys) {
 }
 // окно: фокус сразу в первое поле; Esc — закрыть (если в поле не набран текст); Ctrl+Enter — главная кнопка окна
 // thru — фон окна не перехватывает щелчки: можно перейти в другой раздел, не закрывая окно
-function Modal({ title, onClose, children, w = 640, cls = "", noBgClose = false, thru = false, bare = false }) {
+function Modal({ title, onClose, children, w = 640, cls = "", noBgClose = false, thru = false, bare = false, left = null }) {
   const bgRef = useRef(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -4421,8 +4434,8 @@ function Modal({ title, onClose, children, w = 640, cls = "", noBgClose = false,
   return (
     <div ref={bgRef} className={"modal-bg" + (thru ? " thru" : "")} onMouseDown={(e) => { if (e.target === e.currentTarget && !noBgClose) onClose(); }}>
       <div className={"modal" + (cls ? " " + cls : "") + (bare ? " bare" : "")} style={{ maxWidth: w }} role={bare ? "dialog" : undefined} aria-label={bare ? title : undefined}>
-        {!bare && <div className="row modal-h">
-          <span className="modal-h-sp" />
+        {!bare && <div className={"row modal-h" + (left ? " has-l" : "")}>
+          {left || <span className="modal-h-sp" />}
           <h3>{title}</h3>
           <button type="button" className="modal-x" title="Закрыть (Esc)" aria-label="Закрыть" onClick={onClose}><Ic n="xmark" s={13} /></button>
         </div>}
