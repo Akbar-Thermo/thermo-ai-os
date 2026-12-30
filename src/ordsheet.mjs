@@ -19,7 +19,9 @@ export function wrap(s, px) {
   return out.length ? out.slice(0, 3) : [""];
 }
 const fmtQty = (n) => { const v = Number(n) || 0; return Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100).replace(".", ","); };
-// spec: { title, info: [строки], section, supplier, rows: [{ name, brand, qty, unit }] }
+// код заказа на картинке: первые 4 знака id объекта + номер поставки («A266-15») — по нему бот узнаёт заказ в группе поставщика
+export const ordCode = (o, no) => String((o && o.id) || "").slice(0, 4).toUpperCase() + "-" + no;
+// spec: { title, info: [строки], section, supplier, code, rows: [{ name, brand, qty, unit }] }
 export function ordSheetSvg(spec) {
   const els = [];
   let y = 0;
@@ -36,7 +38,10 @@ export function ordSheetSvg(spec) {
   const gridTop = y - 22;
   for (const x of xs.slice(1, -1)) vl(x, gridTop, y);
   if (spec.section) line(spec.section, 22, { size: 14, bold: true });
-  if (spec.supplier) line("Поставщик: " + spec.supplier, 22, { size: 14, bold: true });
+  if (spec.supplier) {
+    line("Поставщик: " + spec.supplier, 24, { size: 14, bold: true });
+    if (spec.code) t(W - PAD - 2, y - 7, "Заказ № " + spec.code, { size: 16, bold: true, anchor: "end" });
+  }
   // таблица
   const tTop = y, HEAD = 24;
   els.push(`<rect x="0" y="${y}" width="${W}" height="${HEAD}" fill="#e7e6e6"/>`);
@@ -78,4 +83,32 @@ export async function ordSheetPng(spec) {
     const r = new R.Resvg(ordSheetSvg(spec), { font: { fontBuffers: fonts, defaultFontFamily: "PT Serif", loadSystemFonts: false }, fitTo: { mode: "zoom", value: 2 } });
     return r.render().asPng();
   } catch (e) { console.error("ord sheet png:", e && e.message); return null; }
+}
+
+// ---------- то же в браузере (программа: «Картинка» рядом с «Новая поставка») ----------
+let webFonts = null;
+async function fontCss() {
+  const one = async (f, st) => {
+    const r = await fetch("/fonts/PT_Serif-Web-" + f + ".ttf"); if (!r.ok) throw new Error("шрифт не загрузился");
+    const b = await r.blob();
+    const url = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(fr.error); fr.readAsDataURL(b); });
+    return `@font-face{font-family:"PT Serif";${st}src:url(${String(url).replace(/^data:[^;]*/, "data:font/ttf")}) format("truetype")}`;
+  };
+  return (await Promise.all([one("Regular", ""), one("Bold", "font-weight:bold;"), one("Italic", "font-style:italic;")])).join("");
+}
+export async function ordSheetBlob(spec, zoom = 2) {
+  if (!webFonts) webFonts = fontCss().catch((e) => { webFonts = null; throw e; });
+  const css = await webFonts;
+  const svg = ordSheetSvg(spec).replace(/^(<svg[^>]*>)/, "$1<style>" + css + "</style>");
+  const h = Number((svg.match(/^<svg[^>]* height="(\d+)"/) || [])[1]) || 400;
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    const img = new Image(); img.src = url; await img.decode();
+    const cv = document.createElement("canvas"); cv.width = W * zoom; cv.height = h * zoom;
+    const g = cv.getContext("2d");
+    g.drawImage(img, 0, 0, cv.width, cv.height);
+    // Safari рисует встроенный шрифт только со второго раза
+    await new Promise((r) => setTimeout(r, 60)); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+    return await new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error("картинка не получилась"))), "image/png"));
+  } finally { URL.revokeObjectURL(url); }
 }
