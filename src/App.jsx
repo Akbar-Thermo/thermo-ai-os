@@ -770,8 +770,8 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 .busybar>i{position:absolute;top:0;height:3px;background:var(--acc);border-radius:2px;animation:busybar 1.1s ease-in-out infinite}
 /* «Подождите…» — как заставка при F5 (декабрь 2026): тёмный экран, прорисовывается белый знак TE;
    запрос закончился — экран гаснет (как .intro.out) */
-.busywrap{position:fixed;inset:0;z-index:5000;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;background:rgba(0,0,0,.86);backdrop-filter:blur(14px) saturate(120%);-webkit-backdrop-filter:blur(14px) saturate(120%);animation:busyfade .3s ease-out both}
-.busywrap.out{animation:busyLift .45s cubic-bezier(.32,.72,0,1) both}
+.busywrap{position:fixed;inset:0;z-index:5000;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:none;background:rgba(0,0,0,.86);backdrop-filter:blur(14px) saturate(120%);-webkit-backdrop-filter:blur(14px) saturate(120%);animation:busyfade .3s ease-out both}
+.busywrap.out{pointer-events:none;animation:busyLift .45s cubic-bezier(.32,.72,0,1) both}
 .busy-mark{width:96px;height:96px}
 .tl-d,.tl-s{stroke-dasharray:1 2;stroke-dashoffset:1.01;animation:tlDraw .8s cubic-bezier(.6,.05,.2,1) .05s forwards}
 .tl-s{animation-duration:.3s;animation-delay:.3s}
@@ -793,6 +793,8 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 @keyframes busypulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.9);opacity:.75}}
 @keyframes busydot{0%,80%,100%{opacity:.2;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 @keyframes busyLift{0%{opacity:1}100%{opacity:0;transform:scale(1.03)}}
+.busy-slow{position:absolute;left:16px;right:16px;bottom:max(48px,env(safe-area-inset-bottom));text-align:center;color:rgba(255,255,255,.72);font-size:14px;animation:busyfade .4s ease-out both}.busy-slow button{display:block;margin:12px auto 0;padding:9px 18px;border:0;border-radius:8px;background:rgba(255,255,255,.16);color:#fff;font:inherit;cursor:pointer}
+@media (pointer:coarse){html.busy-lock{overflow:hidden}}
 @media(prefers-reduced-motion:reduce){.busywrap,.busywrap.out,.tl-d,.tl-s{animation-duration:.01s;animation-delay:0s}}
 .busycard{display:flex;flex-direction:column;align-items:center;gap:16px;padding:28px 38px 24px;border-radius:var(--r-xl);background:var(--panel);border:1px solid var(--line);box-shadow:0 28px 80px rgba(0,0,0,.4),0 0 0 1px color-mix(in srgb,var(--acc) 8%,transparent);animation:busypop .28s cubic-bezier(.2,.9,.3,1.2)}
 .busyring{position:relative;width:84px;height:84px}
@@ -4850,10 +4852,23 @@ function BusyIndicator() {
   const [show, setShow] = useState(false);
   const [out, setOut] = useState(false); // запрос закончился — заставка гаснет, как при F5
   const [slow, setSlow] = useState(false);
+  const [stuck, setStuck] = useState(false); // 15 с нет ответа — даём выйти, иначе зависший запрос запер бы программу
+  const lock = show && !out;
+  // пока знак на экране, страница за ним стоит: колёсико и палец ловит сам слой (position: fixed), клавиши прокрутки — здесь; набор в поле не трогаем
+  useEffect(() => {
+    if (!lock) return undefined;
+    const key = (e) => {
+      const t = e.target, edit = t instanceof Element && t.closest("input, textarea, select, [contenteditable='true']"), own = t instanceof Element && t.closest(".busywrap");
+      if (/^Page(Up|Down)$/.test(e.key) || (!edit && !own && /^(Arrow(Up|Down|Left|Right)|Home|End| )$/.test(e.key))) e.preventDefault();
+    };
+    window.addEventListener("keydown", key, true);
+    document.documentElement.classList.add("busy-lock"); // телефон: гасит и прокрутку, начатую до появления знака
+    return () => { window.removeEventListener("keydown", key, true); document.documentElement.classList.remove("busy-lock"); };
+  }, [lock]);
   useEffect(() => { BUSY_SUBS.add(setN); return () => BUSY_SUBS.delete(setN); }, []);
   useEffect(() => {
     if (!n) {
-      setSlow(false);
+      setSlow(false); setStuck(false);
       if (!show) return undefined;
       setOut(true);
       const t = setTimeout(() => { setShow(false); setOut(false); }, 460);
@@ -4862,13 +4877,15 @@ function BusyIndicator() {
     setOut(false);
     const t1 = setTimeout(() => setShow(true), 300);
     const t2 = setTimeout(() => setSlow(true), 8000);
-    return () => { clearTimeout(t1); clearTimeout(t2); };
+    const t3 = setTimeout(() => setStuck(true), 15000);
+    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
   }, [n > 0]);
   if (!show) return null;
   return (
     <div className={"busywrap" + (out ? " out" : "")} role="status" aria-live="polite" aria-label={slow ? "Связь медленная — данные ещё загружаются" : "Подождите, система работает"}>
       {/* как заставка при F5: белый знак TE прорисовывается; полосы загрузки под ним нет (просьба руководителя) */}
       <svg className="busy-mark" viewBox="0 0 1247 1240" fill="#fff" aria-hidden="true"><TESignPaths draw id="tb" /></svg>
+      {stuck && !out && <div className="busy-slow">Связь медленная — ответа ещё нет<button type="button" onClick={() => { setShow(false); setStuck(false); }}>Скрыть и продолжить</button></div>}
     </div>
   );
 }
