@@ -16,14 +16,14 @@ import { TEST, TEST_DB } from "./testmode.js";
 let TE_SESSION = null;
 export const setSession = (t) => { TE_SESSION = t || null; };
 export const getSession = () => TE_SESSION;
-const teFetch = (input, init = {}) => {
+const teFetchBy = (send) => (input, init = {}) => {
   let opts = init;
   if (TE_SESSION) {
     const h = new Headers(init.headers || (typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined));
     h.set("x-te-session", TE_SESSION);
     opts = { ...init, headers: h };
   }
-  return fetch(input, opts).then((res) => {
+  return send(input, opts).then((res) => {
     if (!res.ok && (res.status === 401 || res.status === 403)) {
       res.clone().json().then((j) => {
         if (j && /te_session_required/.test(String(j.message || ""))) { try { window.dispatchEvent(new Event("te-session-lost")); } catch (e) {} }
@@ -32,11 +32,10 @@ const teFetch = (input, init = {}) => {
     return res;
   });
 };
-const supabase = createClient(
-  TEST ? TEST_DB.url : import.meta.env.VITE_SUPABASE_URL,
-  TEST ? TEST_DB.anon : import.meta.env.VITE_SUPABASE_ANON_KEY,
-  { global: { fetch: teFetch } }
-);
+const DB_URL = TEST ? TEST_DB.url : import.meta.env.VITE_SUPABASE_URL, DB_KEY = TEST ? TEST_DB.anon : import.meta.env.VITE_SUPABASE_ANON_KEY;
+const supabase = createClient(DB_URL, DB_KEY, { global: { fetch: teFetchBy((...a) => fetch(...a)) } });
+// фоновые запросы (чат, «в сети», обновление данных, база товаров): мимо счётчика занятости — знак TE на экране из-за них не появляется
+const supabaseBg = createClient(DB_URL, DB_KEY, { global: { fetch: teFetchBy((...a) => ((typeof window !== "undefined" && window.__teFetch0) || fetch)(...a)) }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "te-bg" } });
 
 // «↩ Отменить» в Журнале: программа подписывается на изменения в базе (что было до и что стало).
 // update по этим таблицам — сначала читаем строки «до»; insert — запоминаем вставленное; остальное — помечается
@@ -97,4 +96,4 @@ class Query {
 }
 
 export const db = { from: (t) => new Query(t) };
-export { supabase };
+export { supabase, supabaseBg };

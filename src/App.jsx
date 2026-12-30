@@ -11,6 +11,7 @@ import QRCode from "qrcode";
 import { createPortal, flushSync } from "react-dom";
 // «сырой» клиент Supabase (db.js экспортирует его рядом с db) — нужен для постраничной загрузки (.range) и массового удаления (.in)
 const sb = dbModule.supabase || null;
+const sbBg = dbModule.supabaseBg || sb; // фоновые запросы: знак TE («Подождите…») из-за них не появляется
 /* Защита базы (supabase/secure/01_sessions.sql): вход проверяет сервер (te_login), сайт получает токен сессии
    и отправляет его с каждым запросом; без входа база не читается. Пока защита в базе не включена, программа
    работает по-старому (вход проверяется в браузере). Режим определяется при запуске: есть ли функция te_status. */
@@ -48,7 +49,9 @@ function dbReport(t, e) {
 // ---- индикатор «система работает»: считаем незавершённые запросы к базе/сети ----
 let BUSY_N = 0;
 const BUSY_SUBS = new Set();
-const busyEmit = () => BUSY_SUBS.forEach((f) => { try { f(BUSY_N); } catch (e) {} });
+// сколько обновлений данных идёт после действия (сохранили → перечитываем базу): кнопка ещё «занята», но дело уже сделано
+let SOFT_N = 0;
+const busyEmit = () => BUSY_SUBS.forEach((f) => { try { f(BUSY_N + SOFT_N); } catch (e) {} });
 let MARK_Q = Promise.resolve(); // пометки позиций пишутся по очереди — быстрые нажатия не затирают друг друга
 let BUSY_SILENT = 0; // фоновое автообновление — без индикатора
 const busyInc = () => { if (BUSY_SILENT) return; BUSY_N++; busyEmit(); };
@@ -58,6 +61,7 @@ async function busyWrap(p) { if (BUSY_SILENT) return p; busyInc(); try { return 
 if (typeof window !== "undefined" && window.fetch && !window.__teFetchPatched) {
   window.__teFetchPatched = true;
   const f0 = window.fetch.bind(window);
+  window.__teFetch0 = f0; // для фоновых запросов (supabaseBg в db.js) — без счётчика
   window.fetch = (...a) => { if (BUSY_SILENT) return f0(...a); busyInc(); return f0(...a).finally(busyDec); };
 }
 // «кто» в движениях склада: в базе колонка называется user_name, а программа пишет user — раньше имя терялось, «Кто» в истории был пустой
@@ -795,6 +799,7 @@ table.t.ret-t tr.fam-bot>td{border-bottom:1px solid var(--mut)}
 @keyframes busyLift{0%{opacity:1}100%{opacity:0;transform:scale(1.03)}}
 .busy-slow{position:absolute;left:16px;right:16px;bottom:max(48px,env(safe-area-inset-bottom));text-align:center;color:rgba(255,255,255,.72);font-size:14px;animation:busyfade .4s ease-out both}.busy-slow button{display:block;margin:12px auto 0;padding:9px 18px;border:0;border-radius:8px;background:rgba(255,255,255,.16);color:#fff;font:inherit;cursor:pointer}
 @media (pointer:coarse){html.busy-lock{overflow:hidden}}
+html.busy-cur,html.busy-cur *{cursor:progress!important}
 @media(prefers-reduced-motion:reduce){.busywrap,.busywrap.out,.tl-d,.tl-s{animation-duration:.01s;animation-delay:0s}}
 .busycard{display:flex;flex-direction:column;align-items:center;gap:16px;padding:28px 38px 24px;border-radius:var(--r-xl);background:var(--panel);border:1px solid var(--line);box-shadow:0 28px 80px rgba(0,0,0,.4),0 0 0 1px color-mix(in srgb,var(--acc) 8%,transparent);animation:busypop .28s cubic-bezier(.2,.9,.3,1.2)}
 .busyring{position:relative;width:84px;height:84px}
@@ -2680,9 +2685,9 @@ const TABLE_JSON = new WeakMap(); // массив таблицы → его JSON
    Нет функции te_versions в базе — всё работает по-старому (загрузка целиком). */
 let VER_OK = null; // null — ещё не спрашивали, false — функции нет в базе
 async function fetchVersions() {
-  if (!sb || VER_OK === false || typeof sb.rpc !== "function") return null;
+  if (!sb || VER_OK === false || typeof sbBg.rpc !== "function") return null;
   try {
-    const { data, error } = await sb.rpc("te_versions");
+    const { data, error } = await sbBg.rpc("te_versions");
     if (error) {
       if (error.code === "PGRST202" || /could not find the function|schema cache/i.test(String(error.message || ""))) VER_OK = false;
       return null;
@@ -3117,14 +3122,18 @@ function installMotion() {
   };
   // занята: идёт запрос к базе, или кнопка выключена и пишет «…» (так в программе пишут «Сохраняю…», «Удаляю…»)
   let progAt = 0;
-  const progBusy = (b) => BUSY_N > 0 || (b.disabled && b.textContent.includes("…"));
-  const onBusy = (n) => { if (!n && progEl && !progEl.disabled) progEnd(); };
+  const progBusy = (b) => BUSY_N + SOFT_N > 0 || (b.disabled && b.textContent.includes("…"));
+  // пауза между запросами одного действия (сохранили → перечитываем) — ещё не конец
+  let idleT = 0;
+  const onBusy = (n) => { clearTimeout(idleT); if (!n) idleT = setTimeout(() => { if (progEl && !progEl.disabled && !progBusy(progEl)) progEnd(); }, 160); };
   BUSY_SUBS.add(onBusy);
   const onClick = (e) => {
     const t = e.target instanceof Element ? e.target : null;
     const tg = t && t.closest(".te :is(button[aria-pressed]:not(.obj-m):not(.mark-dot), .objf-debt, .objf-ci, .whm-f, .tbar-side, .perech-tg)");
     if (tg) squash(tg);
     const b = t && t.closest(".te .btn");
+    // кнопка ещё выполняет прошлое нажатие — второе не принимаем (иначе оплата или запись ушла бы дважды)
+    if (b && b === progEl && b.classList.contains("btn-prog") && !b.classList.contains("done")) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (!b || b.tagName === "LABEL" || tg || b.closest(".seg, .dm, .dm-pop, table, .srail, .bnav, .tbar-side")) return;
     clearTimeout(progT);
     progT = setTimeout(() => {
@@ -3132,7 +3141,8 @@ function installMotion() {
       if (progEl && progEl !== b) { progEl.classList.remove("btn-prog", "done"); clearInterval(progPoll); }
       progEl = b; progAt = Date.now(); b.classList.remove("done"); b.classList.add("btn-prog");
       // кнопка, которая заняла себя (disabled) без запроса к базе (Excel, архив): ждём, пока снова станет доступной
-      progPoll = setInterval(() => { if (progEl !== b) return clearInterval(progPoll); if (!b.isConnected) { progEl = null; clearInterval(progPoll); } else if (!progBusy(b) || Date.now() - progAt > 30000) progEnd(); }, 150);
+      let idle = 0;
+      progPoll = setInterval(() => { if (progEl !== b) return clearInterval(progPoll); idle = progBusy(b) ? 0 : idle + 1; if (!b.isConnected) { progEl = null; clearInterval(progPoll); } else if (idle > 1 || Date.now() - progAt > 30000) progEnd(); }, 150);
     }, 60);
   };
   document.addEventListener("click", onClick, true);
@@ -3141,7 +3151,7 @@ function installMotion() {
     mo.disconnect(); window.removeEventListener("resize", kick); if (raf) cancelAnimationFrame(raf);
     document.removeEventListener("change", onChange, true);
     document.removeEventListener("pointermove", onMove); document.removeEventListener("pointerdown", magOff, true);
-    document.removeEventListener("click", onClick, true); BUSY_SUBS.delete(onBusy); clearTimeout(progT); clearInterval(progPoll);
+    document.removeEventListener("click", onClick, true); BUSY_SUBS.delete(onBusy); clearTimeout(idleT); clearTimeout(progT); clearInterval(progPoll);
     window.removeEventListener("pointerdown", onHoldDown, true); window.removeEventListener("pointerup", onHoldUp, true);
     window.removeEventListener("pointercancel", onHoldUp, true); window.removeEventListener("click", onHoldClick, true);
     window.removeEventListener("contextmenu", onCtx, true); holdStop(false); clearTimeout(tipT); if (tipEl) tipEl.remove();
@@ -3238,6 +3248,7 @@ const topCats = (m) => { const a = Object.keys(m).filter((c) => m[c]).sort((x, y
 // выключено по просьбе руководителя (декабрь 2026): карточка открывается на всю ширину, без списка слева
 const splitView = () => false;
 function FlipBody({ dep, as: Tag = "tbody", children, ...rest }) { const ref = useRef(null); useFlip(ref, dep); return <Tag ref={ref} {...rest}>{children}</Tag>; }
+let PROD_LOAD = false; // база товаров ещё едет с сервера (сразу после входа) — вместо «Ничего не найдено» пишем «Загружаю товары…»
 function Skel({ rows = 4 }) {
   return <div className="skel" aria-label="Загрузка" role="status">{Array.from({ length: rows }, (_, i) => <div key={i} className="skel-row"><i style={{ width: 38 + ((i * 17) % 30) + "%" }} /><i style={{ width: 18 + ((i * 11) % 14) + "%" }} /></div>)}</div>;
 }
@@ -3325,16 +3336,18 @@ async function fetchAllRows(t, light = false) {
   }
   const PAGE = 1000;
   const flt = (q) => (noChat ? q.or("mode.is.null,mode.not.in.(" + CHAT_MODES.join(",") + ")") : q);
-  const page = (from) => flt(sb.from(t).select("*")).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + PAGE - 1);
-  // узнаём общее количество и грузим страницы параллельно
-  const { count, error: cErr } = await flt(sb.from(t).select("*", { count: "exact", head: true }));
-  if (!cErr && typeof count === "number") {
+  // light — для экрана: идёт мимо счётчика занятости (показывать ли знак TE, решает reload)
+  const cl = light ? sbBg : sb;
+  const page = (from, opt) => flt(cl.from(t).select("*", opt)).order("created_at", { ascending: true }).order("id", { ascending: true }).range(from, from + PAGE - 1);
+  // первая страница приносит и общее количество (отдельного запроса на подсчёт нет — на один путь до сервера быстрее), остальные — параллельно
+  const r0 = await page(0, { count: "exact" });
+  if (!r0.error && typeof r0.count === "number") {
     const froms = [];
-    for (let f = 0; f < count; f += PAGE) froms.push(f);
-    const res = await Promise.all(froms.map(page));
+    for (let f = PAGE; f < r0.count; f += PAGE) froms.push(f);
+    const res = [r0, ...(await Promise.all(froms.map((f) => page(f))))];
     const bad = res.find((r) => r.error);
     const rows = [].concat(...res.map((r) => r.data || []));
-    if (!bad && rows.length >= count) return rows;
+    if (!bad && rows.length >= r0.count) return rows;
   }
   // запасной вариант: по одной странице, пока не придёт неполная
   let rows = [], from = 0;
@@ -4846,9 +4859,13 @@ const TELockup = ({ cls = "", draw = false, id = "tl" }) => (
     <g className="tl-w w1"><path d={TE_W1} /></g><g className="tl-w w2"><path d={TE_W2} /></g>
   </svg>
 );
-// полоска сверху + плашка «Подождите…», пока идут запросы (появляется через 0,3 с, чтобы не мигать)
+// знак TE на весь экран — только когда человек сам что-то нажал и это длится дольше 2 с (раньше — 0,3 с и от фоновых запросов тоже:
+// экран темнел сам по себе, «очень часто», 30.12.2026). До этого занятость видна на самой кнопке (полоса) и по курсору
+const BUSY_SHOW_MS = 2000;
 function BusyIndicator() {
-  const [n, setN] = useState(BUSY_N);
+  const [n, setN] = useState(BUSY_N + SOFT_N);
+  // между запросами одного действия бывают паузы в доли секунды — это всё ещё одно действие, отсчёт не начинаем заново
+  const [on, setOn] = useState(false);
   const [show, setShow] = useState(false);
   const [out, setOut] = useState(false); // запрос закончился — заставка гаснет, как при F5
   const [slow, setSlow] = useState(false);
@@ -4865,9 +4882,19 @@ function BusyIndicator() {
     document.documentElement.classList.add("busy-lock"); // телефон: гасит и прокрутку, начатую до появления знака
     return () => { window.removeEventListener("keydown", key, true); document.documentElement.classList.remove("busy-lock"); };
   }, [lock]);
+  useEffect(() => {
+    if (!on) return undefined;
+    const t = setTimeout(() => document.documentElement.classList.add("busy-cur"), 250);
+    return () => { clearTimeout(t); document.documentElement.classList.remove("busy-cur"); };
+  }, [on]);
   useEffect(() => { BUSY_SUBS.add(setN); return () => BUSY_SUBS.delete(setN); }, []);
   useEffect(() => {
-    if (!n) {
+    if (n > 0) { setOn(true); return undefined; }
+    const t = setTimeout(() => setOn(false), 180);
+    return () => clearTimeout(t);
+  }, [n > 0]);
+  useEffect(() => {
+    if (!on) {
       setSlow(false); setStuck(false);
       if (!show) return undefined;
       setOut(true);
@@ -4875,11 +4902,11 @@ function BusyIndicator() {
       return () => clearTimeout(t);
     }
     setOut(false);
-    const t1 = setTimeout(() => setShow(true), 300);
+    const t1 = setTimeout(() => setShow(true), BUSY_SHOW_MS);
     const t2 = setTimeout(() => setSlow(true), 8000);
     const t3 = setTimeout(() => setStuck(true), 15000);
     return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
-  }, [n > 0]);
+  }, [on]);
   if (!show) return null;
   return (
     <div className={"busywrap" + (out ? " out" : "")} role="status" aria-live="polite" aria-label={slow ? "Связь медленная — данные ещё загружаются" : "Подождите, система работает"}>
@@ -5544,7 +5571,7 @@ function ProductPicker({ products, onPick, placeholder, suppliers = [], closeOnP
       {(fill || !pend) && (hits.length > 0 || noHits) && (fill ? (x) => (fill.host ? createPortal(x, fill.host) : null) : (x) => x)(
         <div className={fill ? "pick-full" : undefined} style={fill ? undefined : { position: "absolute", top: "105%", left: 0, right: 0, backgroundColor: "var(--panel)", border: "1px solid var(--line)", borderRadius: "var(--r-xl)", zIndex: 1000, boxShadow: "0 16px 44px rgba(0,0,0,.18), 0 0 0 1px color-mix(in srgb,var(--acc) 15%,transparent)", isolation: "isolate", overflow: "hidden" }}>
           <div className="xs mut pick-cap" style={{ padding: "6px 11px", borderBottom: "1px solid var(--line)", display: "flex", justifyContent: "space-between" }}>
-            <span>{noHits ? "Ничего не найдено" : (fill && !q.trim() ? "Товаров: " : "Найдено: ") + hits.length.toLocaleString("ru-RU")}</span>
+            <span>{noHits ? (!products.length && PROD_LOAD ? "Загружаю товары…" : "Ничего не найдено") : (fill && !q.trim() ? "Товаров: " : "Найдено: ") + hits.length.toLocaleString("ru-RU")}</span>
             {hits.length > 1 && <span>↑↓ выбор · Enter добавить</span>}
           </div>
           {hits.length > 0 && (
@@ -5842,7 +5869,7 @@ function ProductsTab({ data, reload, toast, pmode = false, setPmode = null, allP
                 {end < list.length && <tr style={{ height: (list.length - end) * PROD_ROW_H }}><td colSpan={narrow ? 5 : 7} style={{ padding: 0, border: 0 }} /></tr>}
               </>);
             })()}
-            {!list.length && <tr><td colSpan={narrow ? 5 : 7} className="mut" style={{ textAlign: "center", padding: 26 }}>Ничего не найдено</td></tr>}
+            {!list.length && <tr><td colSpan={narrow ? 5 : 7} className="mut" style={{ textAlign: "center", padding: 26 }}>{!products.length && PROD_LOAD ? "Загружаю товары…" : "Ничего не найдено"}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -7030,7 +7057,7 @@ function UstaListsTab({ data, toast, userName, canDel, onCount, goRequest }) {
   const masters = data.masters || [];
   const link = (typeof window !== "undefined" ? window.location.origin : "") + "/usta/";
   const load = async () => {
-    const r = await db.from("usta_lists").select().order("created_at", { ascending: false });
+    const r = await sbBg.from("usta_lists").select("*").order("created_at", { ascending: false });
     if (r.error) { setErr(String(r.error.message || r.error)); setRows([]); return; }
     setErr(""); setRows(r.data || []);
     if (onCount) onCount((r.data || []).filter((x) => x.status !== "done").length);
@@ -15411,14 +15438,14 @@ function useTeamChat(me, active) {
       const now = new Date().toISOString();
       const lines = { ...old, ...(typeof patch === "function" ? patch(old) : patch || {}), user_id: meId, at: now };
       if (!lines.since) lines.since = now;
-      let r = row ? await sb.from("requests").update({ lines }).eq("id", row.id).select("id,lines") : null;
-      if (!r || (!r.error && !(r.data || []).length)) r = await sb.from("requests").insert({ mode: SEEN_MODE, source: "chat", lines }).select("id,lines");
+      let r = row ? await sbBg.from("requests").update({ lines }).eq("id", row.id).select("id,lines") : null;
+      if (!r || (!r.error && !(r.data || []).length)) r = await sbBg.from("requests").insert({ mode: SEEN_MODE, source: "chat", lines }).select("id,lines");
       if (!r.error && r.data && r.data[0]) { mine.current = r.data[0]; setSeen((s) => ({ ...s, [meId]: r.data[0].lines })); }
     }).catch(() => {});
     return wq.current;
   };
   const loadSeen = async () => {
-    const r = await sb.from("requests").select("id,lines").eq("mode", SEEN_MODE);
+    const r = await sbBg.from("requests").select("id,lines").eq("mode", SEEN_MODE);
     if (r.error) return;
     const m = {}, rowOf = {};
     (r.data || []).forEach((x) => { const L = x.lines || {}; if (!L.user_id) return; if (!m[L.user_id] || tms(L.at) > tms(m[L.user_id].at)) { m[L.user_id] = L; rowOf[L.user_id] = x; } });
@@ -15442,7 +15469,7 @@ function useTeamChat(me, active) {
   });
   const loadMsgs = async (full) => {
     const first = full || !lastTs.current;
-    let q = sb.from("requests").select("id,created_at,lines").eq("mode", CHAT_MODE);
+    let q = sbBg.from("requests").select("id,created_at,lines").eq("mode", CHAT_MODE);
     q = first ? q.order("created_at", { ascending: false }).limit(CHAT_KEEP) : q.gte("created_at", lastTs.current).order("created_at", { ascending: true }).limit(CHAT_KEEP);
     const r = await q;
     if (r.error) return;
@@ -15453,7 +15480,7 @@ function useTeamChat(me, active) {
     // правки и удаления (сообщение не удаляется из базы, а помечается) — приходят отдельным запросом
     if (!first) {
       const since = new Date(Math.max(0, (lastEd.current || Date.now()) - 120000)).toISOString();
-      const e = await sb.from("requests").select("id,created_at,lines").eq("mode", CHAT_MODE).gt("lines->>ed", since).limit(200);
+      const e = await sbBg.from("requests").select("id,created_at,lines").eq("mode", CHAT_MODE).gt("lines->>ed", since).limit(200);
       if (!e.error) rows = rows.concat((e.data || []).filter((x) => vis(x.lines)));
     }
     rows.forEach((x) => { const t = tms(x.lines && x.lines.ed); if (t > lastEd.current) lastEd.current = t; });
@@ -15522,7 +15549,7 @@ function useTeamChat(me, active) {
     if (P.reply) lines.reply = P.reply;
     if (att.length) lines.att = att;
     if (P.ref) lines.ref = P.ref;
-    const r = await sb.from("requests").insert({ mode: CHAT_MODE, source: "chat", lines }).select("id,created_at,lines");
+    const r = await sbBg.from("requests").insert({ mode: CHAT_MODE, source: "chat", lines }).select("id,created_at,lines");
     if (r.error || !r.data || !r.data[0]) { console.error("[chat]", r.error && r.error.message); return false; }
     const row = r.data[0];
     setMsgs((old) => (old.some((x) => x.id === row.id) ? old : old.concat(row)));
@@ -15534,7 +15561,7 @@ function useTeamChat(me, active) {
     const m = msgs.find((x) => x.id === id);
     if (!m || !sb) return false;
     const lines = { ...(m.lines || {}), ...f(m.lines || {}), ed: new Date().toISOString() };
-    const r = await sb.from("requests").update({ lines }).eq("id", id).eq("mode", CHAT_MODE).select("id,created_at,lines");
+    const r = await sbBg.from("requests").update({ lines }).eq("id", id).eq("mode", CHAT_MODE).select("id,created_at,lines");
     if (r.error || !r.data || !r.data[0]) { console.error("[chat]", r.error && r.error.message); return false; }
     merge([r.data[0]], false);
     return true;
@@ -15545,7 +15572,7 @@ function useTeamChat(me, active) {
     const m = msgs.find((x) => x.id === id);
     const ids = ((m && m.lines && m.lines.att) || []).map((a) => a.id).filter(Boolean);
     const ok = await patchMsg(id, () => ({ del: true, text: "", att: [], ref: null, reply: null }));
-    if (ok && ids.length) { try { await sb.from("chat_files").delete().in("id", ids); } catch (e) {} ids.forEach((x) => CHAT_FILES.delete(x)); }
+    if (ok && ids.length) { try { await sbBg.from("chat_files").delete().in("id", ids); } catch (e) {} ids.forEach((x) => CHAT_FILES.delete(x)); }
     return ok;
   };
   return { meId, seen, msgs, ready, unread, markRead, send, edit, remove, typing };
@@ -18617,7 +18644,15 @@ function AppInner() {
   const reloadSeq = useRef(0);
   const appliedSeq = useRef({});
   const lastFull = useRef(0);
-  const reload = async (opt) => {
+  const [, setProdTick] = useState(0); // база товаров загрузилась — «Загружаю товары…» убрать
+  /* how: "bg" — сама программа в фоне (раз в минуту, вернулись на вкладку, база товаров после входа): без всяких признаков;
+          иначе — после действия человека: кнопка «занята», пока данные не обновятся; знак TE — только если это долго. */
+  const reload = async (opt, how) => {
+    if (how === "bg") return reload0(opt);
+    SOFT_N++; busyEmit();
+    try { return await reload0(opt); } finally { SOFT_N = Math.max(0, SOFT_N - 1); busyEmit(); }
+  };
+  const reload0 = async (opt) => {
     const all = opt === "all";
     const tables = all ? TABLES : Array.isArray(opt) ? opt : TABLES.filter((t) => !["products", "audit_log", "requests"].includes(t));
     const seq = ++reloadSeq.current;
@@ -18693,7 +18728,7 @@ function AppInner() {
       await cfgSetKey(MIGR_MODE, "approved_to_progress", new Date().toISOString());
       if (n) {
         await logAction("Статусы: «Согласовано» → «В процессе»", "objects", "переход на новые статусы, объектов: " + n + " (" + list.map((o) => o.name).join(", ").slice(0, 400) + ")");
-        await reload(); toast("Новые статусы: " + n + " объект(ов) из «Согласовано» переведены в «В процессе» — долги и склад не изменились");
+        await reload(undefined, "bg"); toast("Новые статусы: " + n + " объект(ов) из «Согласовано» переведены в «В процессе» — долги и склад не изменились");
       }
     })();
   }, [currentUser, role, data.objects]);
@@ -18722,7 +18757,7 @@ function AppInner() {
           await logAction("Статус объекта: " + stById(to).label + " (авто)", "object:" + o.name, to === "paid" ? "клиент оплатил 100%: " + fmt2(f.paidClient) + " из " + fmt2(f.saleNet) : "оплачено не всё — долг " + fmt2(f.clientDebt));
         }
       }
-      if (done.length) { await reload(); toast("Статус обновлён — " + done.join("; ")); }
+      if (done.length) { await reload(undefined, "bg"); toast("Статус обновлён — " + done.join("; ")); }
     }, 1200);
     return () => clearTimeout(t);
   }, [currentUser, role, data.objects, data.finance_ops]);
@@ -18754,7 +18789,7 @@ function AppInner() {
         const r = await db.from("finance_ops").insert(cleanUuids({ type: "bonus", master_id: m.id, object_id: o.id, amount, note: "авто: " + fmt(pct) + "% от прибыли " + fmt2(base) + " (продажа − себестоимость − расходы)", op_date: today(), user: "авто" }));
         if (!r.error) { made++; await logAction("Авто-бонус мастеру", "master:" + m.name, "объект «" + o.name + "»: " + fmt(pct) + "% × " + fmt2(base) + " = " + fmt2(amount)); }
       }
-      if (made) { await reload(); toast("Мастерам начислен бонус по оплаченным объектам: " + made); }
+      if (made) { await reload(undefined, "bg"); toast("Мастерам начислен бонус по оплаченным объектам: " + made); }
     }, 1500);
     return () => clearTimeout(t);
   }, [currentUser, role, data.objects, data.finance_ops, data.masters]);
@@ -18790,7 +18825,7 @@ function AppInner() {
     await Promise.race([fonts, wait(1500)]);
   };
   // база товаров — следом, в фоне (экран уже открыт)
-  const bootRest = () => { lastFull.current = Date.now(); setTimeout(() => { reload(["products"]); }, 0); };
+  const bootRest = () => { lastFull.current = Date.now(); PROD_LOAD = true; setTimeout(() => { reload(["products"], "bg").finally(() => { PROD_LOAD = false; setProdTick((x) => x + 1); }); }, 0); };
   const boot = async () => {
     // защищённый режим: без входа база не читается — сначала вход (или сохранённая сессия), потом данные
     let sec;
@@ -18813,7 +18848,7 @@ function AppInner() {
           if (me && me.id && !isStaff(me)) {
             accUpsert(me, tok);
             setCurrentUser(me); CURRENT_USER = me;
-            const r = await reload(BOOT_TABLES);
+            const r = await reload(BOOT_TABLES, "bg"); // на экране заставка — второй знак поверх неё не нужен
             if (r.allFailed) setBootErr(r.failed.join(", "));
             await beforeShow();
             bootRest();
@@ -18825,7 +18860,7 @@ function AppInner() {
       return;
     }
     try {
-      const r = await reload(BOOT_TABLES);
+      const r = await reload(BOOT_TABLES, "bg"); // на экране заставка — второй знак поверх неё не нужен
       bootRest();
       if (r.allFailed || (r.failed && r.failed.some((x) => x.startsWith("users")))) setBootErr(r.failed.join(", "));
       else setBootErr("");
@@ -18847,16 +18882,15 @@ function AppInner() {
   // вернулись на вкладку браузера после перерыва — подтягиваем изменения других сотрудников
   useEffect(() => {
     // журнал не трогаем (он подгружается в «Журнале»)
-    const h = () => { if (document.visibilityState === "visible" && CURRENT_USER && Date.now() - lastFull.current > 120000) { lastFull.current = Date.now(); reload(TABLES.filter((t) => t !== "audit_log")); } };
+    const h = () => { if (document.visibilityState === "visible" && CURRENT_USER && Date.now() - lastFull.current > 120000) { lastFull.current = Date.now(); reload(TABLES.filter((t) => t !== "audit_log"), "bg"); } };
     document.addEventListener("visibilitychange", h);
     return () => document.removeEventListener("visibilitychange", h);
   }, []);
   // данные других сотрудников подтягиваются сами: раз в минуту, пока вкладка открыта (тихо, без индикатора)
   useEffect(() => {
     const t = setInterval(async () => {
-      if (document.visibilityState !== "visible" || !CURRENT_USER || BUSY_N > 0) return;
-      BUSY_SILENT++;
-      try { await reload(); } catch (e) {} finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); }
+      if (document.visibilityState !== "visible" || !CURRENT_USER || BUSY_N + SOFT_N > 0) return;
+      try { await reload(undefined, "bg"); } catch (e) {}
     }, 60000);
     return () => clearInterval(t);
   }, []);
@@ -18878,7 +18912,7 @@ function AppInner() {
         if (m && m[1] !== curName) { found = true; setNewVer(true); }
       } catch (e) {}
     };
-    const safe = () => !document.querySelector(".modal, .calc") && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) && BUSY_N === 0;
+    const safe = () => !document.querySelector(".modal, .calc") && !(document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) && BUSY_N + SOFT_N === 0;
     const t1 = setInterval(check, 120000);
     const t2 = setInterval(() => { if (found && safe()) window.location.reload(); }, 3000);
     const onVis = () => { if (document.visibilityState === "visible") check(); };
@@ -19282,7 +19316,7 @@ function AppInner() {
   useEffect(() => {
     if (!hasUsta) { setUstaNew(0); return; }
     let alive = true;
-    const tick = async () => { const r = await db.from("usta_lists").select().eq("status", "new"); if (alive && !r.error) setUstaNew((r.data || []).length); };
+    const tick = async () => { const r = await sbBg.from("usta_lists").select("id").eq("status", "new"); if (alive && !r.error) setUstaNew((r.data || []).length); };
     tick(); const t = setInterval(tick, 60000);
     return () => { alive = false; clearInterval(t); };
   }, [hasUsta]);

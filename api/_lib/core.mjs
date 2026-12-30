@@ -7292,14 +7292,14 @@ if (TEST) {
 
 // src/db.js
 var TE_SESSION = null;
-var teFetch = (input, init = {}) => {
+var teFetchBy = (send) => (input, init = {}) => {
   let opts = init;
   if (TE_SESSION) {
     const h = new Headers(init.headers || (typeof Request !== "undefined" && input instanceof Request ? input.headers : void 0));
     h.set("x-te-session", TE_SESSION);
     opts = { ...init, headers: h };
   }
-  return fetch(input, opts).then((res) => {
+  return send(input, opts).then((res) => {
     if (!res.ok && (res.status === 401 || res.status === 403)) {
       res.clone().json().then((j) => {
         if (j && /te_session_required/.test(String(j.message || ""))) {
@@ -7314,11 +7314,10 @@ var teFetch = (input, init = {}) => {
     return res;
   });
 };
-var supabase = createClient(
-  TEST ? TEST_DB.url : "http://localhost",
-  TEST ? TEST_DB.anon : "x",
-  { global: { fetch: teFetch } }
-);
+var DB_URL = TEST ? TEST_DB.url : "http://localhost";
+var DB_KEY = TEST ? TEST_DB.anon : "x";
+var supabase = createClient(DB_URL, DB_KEY, { global: { fetch: teFetchBy((...a) => fetch(...a)) } });
+var supabaseBg = createClient(DB_URL, DB_KEY, { global: { fetch: teFetchBy((...a) => (typeof window !== "undefined" && window.__teFetch0 || fetch)(...a)) }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "te-bg" } });
 var CHANGE_HOOK = null;
 var setChangeHook = (f) => {
   CHANGE_HOOK = f;
@@ -7454,9 +7453,10 @@ function dbReport(t, e) {
 }
 var BUSY_N = 0;
 var BUSY_SUBS = /* @__PURE__ */ new Set();
+var SOFT_N = 0;
 var busyEmit = () => BUSY_SUBS.forEach((f) => {
   try {
-    f(BUSY_N);
+    f(BUSY_N + SOFT_N);
   } catch (e) {
   }
 });
@@ -7483,6 +7483,7 @@ async function busyWrap(p) {
 if (typeof window !== "undefined" && window.fetch && !window.__teFetchPatched) {
   window.__teFetchPatched = true;
   const f0 = window.fetch.bind(window);
+  window.__teFetch0 = f0;
   window.fetch = (...a) => {
     if (BUSY_SILENT) return f0(...a);
     busyInc();
