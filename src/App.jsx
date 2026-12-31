@@ -1523,6 +1523,7 @@ table.objt td{vertical-align:middle}
 body.cq-on .totop{display:none}
 .cq-pm{display:none;font-weight:500}
 @media(max-width:600px){table.cq-t .cq-hm{display:none}table.cq-t .cq-pm{display:block}table.cq-t th,table.cq-t td{padding-left:6px;padding-right:6px}.inp.cq-inp{width:86px}table.cq-t th{width:auto!important}.cq-bar{gap:8px 12px;padding:8px 10px}.cq-sum{min-width:0}.cq-sum div+div{display:none}}
+.akt-lock{color:var(--mut);vertical-align:-2px}
 .inp.batch-date{width:138px;padding:2px 6px;font-size:var(--fs-xs);font-weight:800;display:inline-block;vertical-align:middle;background:var(--panel);cursor:pointer}
 .calc{position:fixed;right:18px;top:120px;z-index:900;width:288px;padding:14px;border-radius:var(--r-xl);background:var(--panel);border:1px solid var(--line2);box-shadow:0 24px 60px rgba(0,0,0,.4)}
 .calc-head{display:flex;align-items:center;gap:6px;margin-bottom:10px}
@@ -3377,8 +3378,19 @@ async function deleteByIds(t, ids) {
    Теперь: записи бэкапа записываются поверх существующих (upsert по id), «родители» раньше зависимых,
    а удаляются только лишние записи, которых нет в бэкапе, — зависимые раньше «родителей». */
 const RESTORE_ORDER = ["suppliers", "masters", "users", "products", "objects", "warehouse", "finance_ops", "requests", "wh_moves", "audit_log"];
-async function restoreFromSupabase(dump) {
-  if (!dump || !dump.tables) throw new Error("Неверный формат бэкапа");
+// подтверждённые сверки с поставщиками (te_akt) закрывают прошлое — на время восстановления их убираем, из бэкапа записываем последними
+async function restoreFromSupabase(dump0) {
+  if (!dump0 || !dump0.tables) throw new Error("Неверный формат бэкапа");
+  const rq = dump0.tables.requests;
+  if (!Array.isArray(rq)) return restoreTables(dump0);
+  const akts = rq.filter((r) => r.mode === "te_akt");
+  const old = await db.from("requests").select().eq("mode", "te_akt");
+  if (old.error) throw new Error("requests: " + old.error.message);
+  await deleteByIds("requests", (old.data || []).map((r) => r.id));
+  await restoreTables({ ...dump0, tables: { ...dump0.tables, requests: rq.filter((r) => r.mode !== "te_akt") } });
+  if (akts.length) { const r = await db.from("requests").insert(akts); if (r.error) throw new Error("сверки с поставщиками: " + r.error.message); }
+}
+async function restoreTables(dump) {
   const tables = RESTORE_ORDER.filter((t) => Array.isArray(dump.tables[t]));
   if (sb) {
     for (const t of tables) {
@@ -6310,6 +6322,92 @@ function ImportModal({ products = [], suppliers, onClose, onDone, perech = false
 }
 
 /* ============ SUPPLIERS TAB ============ */
+/* «Сверка подтверждена» (просьба руководителя 31.12.2026): запись requests mode te_akt — после неё всё, что входит в долг этого поставщика
+   до даты сверки, закрыто: ни изменить, ни удалить, ни добавить задним числом. Запрещает сама база (supabase/secure/15_akt_lock.sql);
+   здесь — то же правило (менять вместе), чтобы не показывать правку там, где она невозможна, и остановиться ДО связанных изменений склада. */
+const AKT_MODE = "te_akt";
+async function loadAkts() {
+  BUSY_SILENT++;
+  try {
+    const r = await db.from("requests").select().eq("mode", AKT_MODE);
+    if (r.error) return null;
+    return (r.data || []).filter((x) => x.lines && x.lines.supplier_id).map((x) => ({ ...x.lines, perech: !!x.lines.perech, id: x.id, created_at: x.created_at, set: new Set(Array.isArray(x.lines.ids) ? x.lines.ids : []) }));
+  } finally { BUSY_SILENT = Math.max(0, BUSY_SILENT - 1); }
+}
+const aktSort = (a, b) => String(b.date).localeCompare(String(a.date)) || String(b.created_at).localeCompare(String(a.created_at));
+const aktLast = (akts, supId, perech) => (akts || []).filter((a) => !a.off && a.supplier_id === supId && a.perech === !!perech).sort(aktSort)[0] || null;
+const aktDay = (x) => String(x || "").slice(0, 10);
+// позиция объекта: day — дата накладной. Отгружена после сверки — новый долг, не закрыта
+const aktClosedItem = (a, it, created) => {
+  if (!a) return false;
+  const day = aktDay(it.batch_date || it.shipped_date || created), ship = aktDay(it.shipped_date) || day;
+  return a.set.has(it.id) || (day < a.date && ship < a.date);
+};
+const aktClosedOp = (a, o) => !!a && (a.set.has(o.id) || aktDay(o.op_date || o.created_at) < a.date);
+// строка «получено» из aktData: позиция объекта или приход на склад
+const aktClosedRow = (a, it) => (it._op ? aktClosedOp(a, it._op) : aktClosedItem(a, it, it.date));
+const aktStopText = (a, name) => "Нельзя: сверка с поставщиком «" + (name || "—") + "» подтверждена " + dt(a.date) + " — всё до этой даты закрыто.";
+// в объекте есть закрытое сверкой (ops — его операции, если удаляем вместе с ними) → текст, иначе null
+async function aktObjStop(ob, ops, suppliers) {
+  const akts = await loadAkts();
+  if (!akts || !akts.length) return null; // не прочитали — остановит база
+  const p = isPerech(ob), nm = (id) => ((suppliers || []).find((x) => x.id === id) || {}).name;
+  for (const i of ob.items || []) {
+    if (!i.supplier_id || i.from_warehouse || !isShipped(i)) continue;
+    const a = aktLast(akts, i.supplier_id, p);
+    if (aktClosedItem(a, i, ob.created_at)) return aktStopText(a, nm(i.supplier_id));
+  }
+  for (const o of ops || []) {
+    if (o.voided || !o.supplier_id || !["supplier_payment", "wh_purchase", "return"].includes(o.type)) continue;
+    const a = aktLast(akts, o.supplier_id, p);
+    if (aktClosedOp(a, o)) return aktStopText(a, nm(o.supplier_id));
+  }
+  return null;
+}
+const aktWarn = (msg) => { try { window.dispatchEvent(new CustomEvent("te-db-error", { detail: msg })); } catch (e) {} };
+// долг поставщику на конец дня: из данных акта сверки (aktData)
+function aktAt(d, day) {
+  const received = round2(d.received.filter((x) => aktDay(x.date) <= day).reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.cost) || 0), 0));
+  const upTo = (o) => aktDay(o.op_date || o.created_at) <= day;
+  const returns = round2(d.returns.filter(upTo).reduce((a, o) => a + (Number(o.cost_amount) || 0), 0));
+  const paid = round2(d.payments.filter(upTo).reduce((a, o) => a + (Number(o.amount) || 0), 0));
+  return { received, returns, paid, balance: round2(received - returns - paid) };
+}
+const aktDebtText = (b) => (b > 0.004 ? "наш долг " + fmt2(b) + " $" : b < -0.004 ? "наша переплата " + fmt2(-b) + " $" : "долга нет");
+// «Подтвердить сверку»: дата и сверенные суммы; с этого момента прошлое закрыто
+function AktConfirmModal({ s, d, last, perech, onClose, onDone }) {
+  const [date, setDate] = useState(today());
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const good = /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= today() && (!last || date >= last.date);
+  const t = useMemo(() => aktAt(d, good ? date : today()), [d, date, good]);
+  const save = async () => {
+    setBusy(true);
+    const r = await db.from("requests").insert({ mode: AKT_MODE, lines: { supplier_id: s.id, perech: !!perech, date, ...t, note: note.trim() } });
+    if (r.error) { setBusy(false); return; } // ошибка уже на экране
+    await logAction("Сверка с поставщиком подтверждена", "supplier:" + s.name, "на " + dt(date) + ": " + aktDebtText(t.balance) + (perech ? " (перечисление)" : "") + (note.trim() ? " · " + note.trim() : ""));
+    await onDone("Сверка подтверждена на " + dt(date) + " — всё до этой даты закрыто");
+  };
+  const Row = ({ l, v, c, b }) => <tr><td className="sm" style={{ fontWeight: b ? 700 : 400 }}>{l}</td><td className="num" style={{ color: c, fontWeight: b ? 700 : 400 }}>{v}</td></tr>;
+  return (
+    <Modal title={"Подтвердить сверку: " + s.name} onClose={busy ? () => {} : onClose} w={460}>
+      <Fld label="Дата сверки"><input type="date" className="inp akt-date" value={date} min={last ? last.date : undefined} max={today()} onChange={(e) => setDate(e.target.value)} /></Fld>
+      {!good && <p className="sm" style={{ color: "var(--bad)", margin: "6px 0 0" }}>{last && date && date < last.date ? "Уже есть сверка от " + dt(last.date) + " — дата не может быть раньше" : "Укажите дату не позже сегодняшней"}</p>}
+      <table className="t" style={{ margin: "12px 0" }}><tbody>
+        <Row l="Получено товаров, $" v={fmt2(t.received)} />
+        <Row l="Возвраты, $" v={t.returns ? "−" + fmt2(t.returns) : fmt2(0)} />
+        <Row l="Оплачено, $" v={t.paid ? "−" + fmt2(t.paid) : fmt2(0)} />
+        <Row b l={(t.balance < -0.004 ? "Наша переплата на " : "Наш долг на ") + dt(good ? date : today()) + ", $"} v={fmt2(Math.abs(t.balance))} c={balColor(t.balance)} />
+      </tbody></table>
+      <Fld label="Комментарий"><input className="inp" value={note} onChange={(e) => setNote(e.target.value)} placeholder="с кем сверили (необязательно)" /></Fld>
+      <p className="xs mut" style={{ marginTop: 10 }}>Поставки, возвраты и оплаты до этой даты будет нельзя изменить, удалить или добавить задним числом. Отменить сверку может только руководитель.</p>
+      <div className="row" style={{ justifyContent: "flex-end", marginTop: 14 }}>
+        <button className="btn" disabled={busy} onClick={onClose}>Отмена</button>
+        <button className="btn pri akt-ok" disabled={!good || busy} onClick={save}>{busy ? "Сохраняю…" : "Сверка верна"}</button>
+      </div>
+    </Modal>
+  );
+}
 const fileSafe = (x) => String(x || "file").replace(/[^a-zа-яё0-9_-]+/gi, "_").slice(0, 40);
 // правка строки акта сверки: полученный товар (кол-во, себестоимость), возврат поставщику, оплата
 function AktEditModal({ ed, s, onClose, onDone }) {
@@ -6381,7 +6479,13 @@ function AktEditModal({ ed, s, onClose, onDone }) {
 // всё по датам — поставка (накладная: №, наименование, кол-во, ед., цена, сумма, «Итого по поставке») → возвраты → оплаты
 // (в один день — в этом порядке), внизу итоговый блок без рамок. onlyReceived — только поставки (акт по одному объекту)
 function aktExcelRows(s, d, objTitle, onlyReceived = false) {
-  const { batches, returns, payments, totalReceived, totalReturns, totalPaid, balance } = d;
+  const { batches: batches0, returns, payments, totalReceived, totalReturns, totalPaid, balance } = d;
+  // подтверждённые сверки — строкой на свою дату; что записано или отгружено после последней — ниже неё, даже если дата накладной раньше
+  const akts = onlyReceived ? [] : (d.akts || []), last = akts.slice().sort(aktSort)[0] || null;
+  const batches = !last ? batches0 : batches0.flatMap((g) => {
+    const a = g.items.filter((it) => aktClosedRow(last, it)), b = g.items.filter((it) => !aktClosedRow(last, it));
+    return a.length && b.length ? [{ ...g, items: a }, { ...g, items: b }] : [g];
+  });
   const rows = [
     { k: "title", v: ["АКТ СВЕРКИ: " + s.name + (objTitle ? " · объект «" + objTitle + "»" : "")] },
     { k: "section", v: ["Поставщик: " + s.name + (s.phone ? " · тел. " + s.phone : "")] },
@@ -6400,12 +6504,15 @@ function aktExcelRows(s, d, objTitle, onlyReceived = false) {
     return g;
   };
   const ev = [];
-  batches.forEach((g) => ev.push({ day: String(g.date || "").slice(0, 10), kind: 0, g }));
+  // ord — место в дне: до сверки (0), сама сверка (1), после неё (2)
+  const place = (day, open) => (last && open && day <= last.date ? { day: last.date, ord: 2 } : { day, ord: 0 });
+  batches.forEach((g) => ev.push({ ...place(String(g.date || "").slice(0, 10), !!last && !aktClosedRow(last, g.items[0])), kind: 0, g }));
   if (!onlyReceived) {
-    byDay(returns).forEach((g) => ev.push({ ...g, kind: 1 }));
-    byDay(payments).forEach((g) => ev.push({ ...g, kind: 2 }));
+    const split = (list, kind) => [false, true].forEach((open) => byDay(list.filter((o) => (!!last && !aktClosedOp(last, o)) === open)).forEach((g) => ev.push({ ...g, ...place(g.day, open), kind })));
+    split(returns, 1); split(payments, 2);
+    akts.forEach((a) => ev.push({ day: a.date, ord: 1, kind: 3, a }));
   }
-  ev.sort((a, b) => a.day.localeCompare(b.day) || a.kind - b.kind || (a.g && b.g ? String(a.g.obj_name).localeCompare(String(b.g.obj_name)) || a.g.no - b.g.no : 0));
+  ev.sort((a, b) => a.day.localeCompare(b.day) || a.ord - b.ord || a.kind - b.kind || (a.g && b.g ? String(a.g.obj_name).localeCompare(String(b.g.obj_name)) || a.g.no - b.g.no : 0));
   ev.forEach((e) => {
     if (e.kind === 0) {
       const g = e.g, wh = String(g.obj_id).startsWith("wh:");
@@ -6414,6 +6521,11 @@ function aktExcelRows(s, d, objTitle, onlyReceived = false) {
       let sub = 0;
       g.items.forEach((it, i) => { const sm = round2((Number(it.qty) || 0) * (Number(it.cost) || 0)); sub += sm; rows.push({ k: "row", v: [i + 1, it.name, Number(it.qty) || 0, it.unit || "", round2(it.cost), sm] }); });
       tot(wh ? "Итого приход :" : "Итого по поставке №" + g.no, round2(sub));
+      rows.push({ k: "blank" });
+    } else if (e.kind === 3) {
+      rows.push({ k: "section", v: ["СВЕРКА ПОДТВЕРЖДЕНА: " + dt(e.day)] });
+      const b = Number(e.a.balance) || 0;
+      tot(b < -0.004 ? "Аванс (переплата) на эту дату :" : "Долг Thermo Engineering на эту дату :", round2(Math.abs(b)));
       rows.push({ k: "blank" });
     } else if (e.kind === 1) {
       rows.push({ k: "section", v: ["Дата: " + dt(e.day)], red: true });
@@ -6544,7 +6656,8 @@ function supplierDebtInfo(s, objects, ops, whMoves) {
   return { days, since, monthPurch, monthPaid };
 }
 const SUP_DEBT_DAYS = 30; // долг старше — красным «30+ дн.»
-function AktSverkaModal({ s, objects, ops, whMoves, products, onClose, toast, reload = null, canEdit = false, inline = false }) {
+function AktSverkaModal({ s, objects, ops, whMoves, products, onClose, toast, reload = null, canEdit = false, inline = false, akts = null, reloadAkts = null, perech = false, boss = false }) {
+  const [conf, setConf] = useState(false); // окно «Подтвердить сверку»
   const [ed, setEd] = useState(null); // правка строки: { kind: "item" | "ret" | "pay", it | o }
   // дата накладной (поставки): у всех позиций этой поставки объекта; номера поставок выстраиваются по датам.
   // Приход на склад вручную — дата операции
@@ -6561,8 +6674,28 @@ function AktSverkaModal({ s, objects, ops, whMoves, products, onClose, toast, re
     if (reload) await reload();
     if (toast) toast("Дата поставки: " + dt(d) + " — поставки выстроены по датам");
   };
-  const { received, returns, toWh, toWhCost, payments, totalReceived, totalReturns, totalPaid, balance, batches, retGroups, retByKey } =
-    useMemo(() => aktData(s, objects, ops, whMoves), [s, objects, ops, whMoves]);
+  const dAll = useMemo(() => aktData(s, objects, ops, whMoves), [s, objects, ops, whMoves]);
+  const { received, returns, toWh, toWhCost, payments, totalReceived, totalReturns, totalPaid, balance, batches, retGroups, retByKey } = dAll;
+  // подтверждённые сверки этого поставщика: последняя закрывает всё до своей даты
+  const mine = useMemo(() => (akts || []).filter((a) => a.supplier_id === s.id && a.perech === !!perech).sort(aktSort), [akts, s.id, perech]);
+  const active = mine.filter((a) => !a.off), last = active[0] || null;
+  const lockR = (it) => aktClosedRow(last, it), lockO = (o) => aktClosedOp(last, o);
+  // закрытое сейчас должно давать ту же сумму, что подтвердили; иначе (правка прямо в базе) — предупреждение
+  const drift = useMemo(() => {
+    if (!last) return 0;
+    const now = received.filter((x) => aktClosedRow(last, x)).reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.cost) || 0), 0)
+      - returns.filter((o) => aktClosedOp(last, o)).reduce((a, o) => a + (Number(o.cost_amount) || 0), 0) - payments.filter((o) => aktClosedOp(last, o)).reduce((a, o) => a + (Number(o.amount) || 0), 0);
+    return round2(now - (Number(last.balance) || 0));
+  }, [last, received, returns, payments]);
+  const cancelAkt = async () => {
+    if (!(await askConfirm({ title: "Отменить сверку от " + dt(last.date) + "?", text: "Поставки, возвраты и оплаты " + (active[1] ? "после сверки от " + dt(active[1].date) : "до этой даты") + " снова можно будет изменить. Запись об отмене останется в «Журнале».", ok: "Отменить сверку", cancel: "Нет", focus: "cancel" }))) return;
+    const r = await db.from("requests").update({ lines: { off: true } }).eq("id", last.id);
+    if (r.error) return;
+    await logAction("Сверка с поставщиком отменена", "supplier:" + s.name, "от " + dt(last.date) + ": " + aktDebtText(Number(last.balance) || 0) + (perech ? " (перечисление)" : ""));
+    if (reloadAkts) await reloadAkts();
+    if (toast) toast("Сверка от " + dt(last.date) + " отменена");
+  };
+  const Lock = () => <Ic n="lock" className="akt-lock" title={"Закрыто сверкой от " + dt(last && last.date)} />;
   // накладные (поставки) и группы возвратов по умолчанию свёрнуты — нажатие на строку раскрывает
   const [opened, setOpened] = useState({});
   const [rOpened, setROpened] = useState({});
@@ -6572,15 +6705,29 @@ function AktSverkaModal({ s, objects, ops, whMoves, products, onClose, toast, re
   const toggleAll = () => { const n = {}; if (allClosed) batches.forEach((g) => { n[g.key] = true; }); setOpened(n); };
   // акт сверки в Excel (с рамками) — чтобы отправить поставщику
   const exportAkt = () => {
-    const rows = aktExcelRows(s, { batches, returns, payments, totalReceived, totalReturns, totalPaid, balance });
+    const rows = aktExcelRows(s, { batches, returns, payments, totalReceived, totalReturns, totalPaid, balance, akts: active });
     const r = downloadStyledXLSX("Акт_сверки_" + fileSafe(s.name) + ".xlsx", "Акт сверки", rows, [6, 60, 10, 7, 13, 15], ["c", "t", "n", "c", "m", "m"]);
     if (toast) toast(r === "xlsx" ? "Акт сверки скачан" : r === "csv" ? "Excel заблокирован — скачан CSV" : "Скачивание заблокировано браузером");
   };
   return (
     <AktWrap inline={inline} title={"Акт-сверка: " + s.name} onClose={onClose}>
       {inline
-        ? <div className="row" style={{ marginBottom: 10 }}><h3 style={{ marginRight: "auto" }}>Акт-сверка</h3><button className="btn xs" onClick={exportAkt}><Ic n="download" /> Акт сверки Excel</button></div>
+        ? <div className="row" style={{ marginBottom: 10 }}><h3 style={{ marginRight: "auto" }}>Акт-сверка</h3>{canEdit && akts && <button className="btn xs akt-conf" onClick={() => setConf(true)}><Ic n="check" /> Подтвердить сверку</button>}<button className="btn xs" onClick={exportAkt}><Ic n="download" /> Акт сверки Excel</button></div>
         : <div className="row" style={{ justifyContent: "flex-end", marginTop: -6, marginBottom: 10 }}><button className="btn xs" onClick={exportAkt}><Ic n="download" /> Excel</button></div>}
+      {last && <div className="row akt-state" style={{ gap: 8, marginBottom: 12 }}>
+        <span className="sm" style={{ marginRight: "auto" }}>
+          <span style={{ color: "var(--ok)", fontWeight: 700 }}><Ic n="check" /> Сверка подтверждена {dt(last.date)}</span> · {aktDebtText(Number(last.balance) || 0)}
+          <span className="mut">{last.by ? " · " + last.by : ""}{last.note ? " · " + last.note : ""} · всё до этой даты закрыто</span>
+          {Math.abs(drift) > 0.01 && <span style={{ color: "var(--bad)", display: "block" }}>⚠ Закрытые записи сейчас расходятся с подтверждённой суммой на {fmt2(drift)} $</span>}
+        </span>
+        {boss && <button className="btn xs akt-off" onClick={cancelAkt}>Отменить сверку</button>}
+      </div>}
+      {mine.length > (last ? 1 : 0) && <details style={{ marginBottom: 12 }}>
+        <summary className="sm mut" style={{ cursor: "pointer" }}>Все сверки ({mine.length})</summary>
+        <table className="t" style={{ marginTop: 6 }}><tbody>{mine.map((a) => <tr key={a.id} style={{ opacity: a.off ? 0.55 : 1 }}>
+          <td className="xs mono">{dt(a.date)}</td><td className="sm">{aktDebtText(Number(a.balance) || 0)}</td>
+          <td className="xs mut">{[a.by, a.note, a.off ? "отменена" + (a.off_by ? ": " + a.off_by : "") + (a.off_at ? ", " + dt(a.off_at) : "") : ""].filter(Boolean).join(" · ")}</td></tr>)}</tbody></table>
+      </details>}
       <div className="kpis" style={{ marginBottom: 16 }}>
         <div className="kpi"><div className="l">Получено товаров</div><div className="v"><AnimNum v={totalReceived} f={fmt} /></div></div>
         <div className="kpi"><div className="l">Возвраты</div><div className="v" style={{ color: "var(--warn)" }}><AnimNum v={totalReturns} f={fmt} /></div></div>
@@ -6600,17 +6747,17 @@ function AktSverkaModal({ s, objects, ops, whMoves, products, onClose, toast, re
                   <tr className="clk akt-grp" onClick={() => setOpened((c) => ({ ...c, [g.key]: !c[g.key] }))} style={{ background: "var(--acc-tint)" }}>
                     <td colSpan={4} style={{ fontWeight: 700 }}>
                       <span className="mut" style={{ display: "inline-block", width: 14 }}>{closed[g.key] ? "▸" : "▾"}</span>
-                      <Ic n="truck" /> {g.obj_name} · Поставка №{g.no} · {canEdit
+                      <Ic n="truck" /> {g.obj_name} · Поставка №{g.no} · {canEdit && !g.items.some(lockR)
                         ? <input type="date" className="inp batch-date" title="Дата накладной — нажмите, чтобы изменить" value={String(g.date || "").slice(0, 10)}
                           onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setGroupDate(g, e.target.value)} />
-                        : <span className="mono">{dt(g.date)}</span>}
+                        : <span className="mono">{dt(g.date)}</span>}{g.items.some(lockR) && <> <Lock /></>}
                       <span className="xs mut" style={{ fontWeight: 400 }}> · позиций: {g.items.length}</span>
                       {retByKey[g.key] > 0 && <span className="xs" style={{ fontWeight: 600, color: "var(--warn)" }}> · возврат −{fmt(retByKey[g.key])}</span>}
                     </td>
                     <td className="num" style={{ fontWeight: 800 }}>{fmt(g.sum)}</td>
                   </tr>
                   {!closed[g.key] && g.items.map((it, i) => (
-                    <tr key={g.key + i} className={canEdit ? "clk" : undefined} title={canEdit ? "Нажмите, чтобы изменить кол-во / себестоимость" : undefined} onClick={canEdit ? () => setEd({ kind: "item", it }) : undefined}>
+                    <tr key={g.key + i} className={canEdit && !lockR(it) ? "clk" : undefined} title={lockR(it) ? "Закрыто сверкой от " + dt(last.date) : canEdit ? "Нажмите, чтобы изменить кол-во / себестоимость" : undefined} onClick={canEdit && !lockR(it) ? () => setEd({ kind: "item", it }) : undefined}>
                       <td className="sm" style={{ paddingLeft: 28 }}>{it.name}</td>
                       <td className="num">{it.qty}</td>
                       <td className="xs mut">{it.unit}</td>
@@ -6644,11 +6791,11 @@ function AktSverkaModal({ s, objects, ops, whMoves, products, onClose, toast, re
                   <td colSpan={2}></td>
                 </tr>
                 {!rClosed[g.key] && g.ops.map((o) => (
-                  <tr key={o.id} className={canEdit ? "clk" : undefined} title={canEdit ? "Нажмите, чтобы изменить возврат" : undefined} onClick={canEdit ? () => setEd({ kind: "ret", o }) : undefined}>
+                  <tr key={o.id} className={canEdit && !lockO(o) ? "clk" : undefined} title={lockO(o) ? "Закрыто сверкой от " + dt(last.date) : canEdit ? "Нажмите, чтобы изменить возврат" : undefined} onClick={canEdit && !lockO(o) ? () => setEd({ kind: "ret", o }) : undefined}>
                     <td className="sm" style={{ paddingLeft: 28 }}>{o.product_name || "—"}</td>
                     <td className="num">{o.qty || "—"}{o.unit ? <span className="xs mut"> {o.unit}</span> : null}</td>
                     <td className="num" style={{ color: "var(--warn)" }}>{fmt(o.cost_amount || 0)}</td>
-                    <td className="xs mono mut">{dt(o.op_date || o.created_at)}</td>
+                    <td className="xs mono mut">{dt(o.op_date || o.created_at)}{lockO(o) && <> <Lock /></>}</td>
                     <td className="xs mut">{[o.reason, o.note].filter(Boolean).join(" · ")}</td>
                   </tr>
                 ))}
@@ -6663,10 +6810,11 @@ function AktSverkaModal({ s, objects, ops, whMoves, products, onClose, toast, re
       <details style={{ marginTop: 12 }}>
         <summary className="sm" style={{ cursor: "pointer", fontWeight: 700, marginBottom: 8 }}>Платежи ({payments.length})</summary>
         <table className="t"><thead><tr><th>Дата</th><th style={{textAlign:"right"}}>Сумма, $</th><th>Способ оплаты</th><th>Кто</th><th>Примечание</th></tr></thead>
-          <tbody>{payments.map((o) => <tr key={o.id} className={canEdit ? "clk" : undefined} title={canEdit ? "Нажмите, чтобы изменить оплату" : undefined} onClick={canEdit ? () => setEd({ kind: "pay", o }) : undefined}><td className="xs mono mut">{dt(o.op_date||o.created_at)}</td><td className="num" style={{color:"var(--ok)",fontWeight:700}}>{fmt(o.amount)}</td><td className="xs">{payText(o) || <span className="mut">не указан</span>}</td><td className="xs mut">{o.user}</td><td className="xs mut">{o.note}</td></tr>)}
+          <tbody>{payments.map((o) => <tr key={o.id} className={canEdit && !lockO(o) ? "clk" : undefined} title={lockO(o) ? "Закрыто сверкой от " + dt(last.date) : canEdit ? "Нажмите, чтобы изменить оплату" : undefined} onClick={canEdit && !lockO(o) ? () => setEd({ kind: "pay", o }) : undefined}><td className="xs mono mut">{dt(o.op_date||o.created_at)}{lockO(o) && <> <Lock /></>}</td><td className="num" style={{color:"var(--ok)",fontWeight:700}}>{fmt(o.amount)}</td><td className="xs">{payText(o) || <span className="mut">не указан</span>}</td><td className="xs mut">{o.user}</td><td className="xs mut">{o.note}</td></tr>)}
           {!payments.length && <tr><td colSpan={5} className="mut sm" style={{padding:14}}>Нет платежей</td></tr>}</tbody>
         </table>
       </details>
+      {conf && <AktConfirmModal s={s} d={dAll} last={last} perech={perech} onClose={() => setConf(false)} onDone={async (m) => { if (reloadAkts) await reloadAkts(); setConf(false); if (toast) toast(m); }} />}
       {ed && <AktEditModal ed={ed} s={s} onClose={() => setEd(null)} onDone={async () => { setEd(null); if (reload) await reload(); if (toast) toast("Изменено — акт сверки и долг пересчитаны"); }} />}
     </AktWrap>
   );
@@ -6678,7 +6826,7 @@ const activeSuppliers = (suppliers, keepId) => suppliers.filter((s) => s.status 
 const signedMoney = (b) => (b < 0 ? "−" + fmt(-b) : fmt(b));
 const balColor = (b) => (b > 0 ? "var(--bad)" : b < 0 ? "var(--ok)" : "var(--mut)");
 
-function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode = null }) {
+function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode = null, boss = false }) {
   const { suppliers, objects, finance_ops, products, wh_moves } = data;
   const [edit, setEdit] = useState(null);
   const [del, setDel] = useState(null);
@@ -6686,6 +6834,9 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
   const [delBusy, setDelBusy] = useState(false);
   const [pay, setPay] = useState(null);
   const [openId, setOpenId] = usePlace("sup.openId", null); // страница поставщика (как у объекта): оплата и акт-сверка — внутри
+  const [akts, setAkts] = useState(null); // подтверждённые сверки (te_akt); null — ещё не прочитаны
+  const reloadAkts = async () => { const l = await loadAkts(); if (l) setAkts(l); };
+  useEffect(() => { reloadAkts(); }, [openId]);
   const [supMarks, toggleSupMark, clearSupMarks] = useSupMarks();
   const [q, setQ] = usePlace("sup.q", "");
   const [bF, setBF] = usePlace("sup.bF", ""); // фильтр по расчётам: debt — мы должны · zero — долга нет · over — мы переплатили
@@ -6730,6 +6881,8 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
   };
   const doDelete = async (s) => {
     setDelBusy(true); setDelErr("");
+    const fresh = await loadAkts(), lk = fresh && (aktLast(fresh, s.id, false) || aktLast(fresh, s.id, true));
+    if (lk) { setDelErr("С поставщиком подтверждена сверка от " + dt(lk.date) + " — удалить нельзя. Можно отметить его как «неактивен»."); setDelBusy(false); return; }
     const ids = products.filter((p) => p.supplier_id === s.id).map((p) => p.id);
     let r = ids.length ? await db.from("products").update({ supplier_id: null }).eq("supplier_id", s.id) : { error: null };
     if (!r.error) r = await db.from("suppliers").delete().eq("id", s.id);
@@ -6763,7 +6916,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
           <button className="btn pri sup-pay" onClick={() => setPay(cur)}><Ic n="cash" /> Оплата{curSt && curSt.debt > 0 ? " · долг " + fmt(curSt.debt) : ""}</button>
           <DropMenu label="" cls="more" title="Ещё действия" items={[{ label: "Удалить поставщика", icon: "trash", danger: true, hidden: !fin, run: () => { setDelErr(""); setDel(cur); } }]} />
         </div>
-        <AktSverkaModal inline s={cur} objects={objects} ops={finance_ops} whMoves={wh_moves} products={products} toast={toast} reload={reload} canEdit={fin} onClose={() => setOpenId(null)} />
+        <AktSverkaModal inline s={cur} objects={objects} ops={finance_ops} whMoves={wh_moves} products={products} toast={toast} reload={reload} canEdit={fin} akts={akts} reloadAkts={reloadAkts} perech={pmode} boss={boss} onClose={() => setOpenId(null)} />
       </SplitWrap> : <>
       <div className="row sect ph">
         <h2 style={{ marginRight: "auto" }}>{pmode ? "Поставщики — перечисление" : "Поставщики"} <span className="mut sm">({suppliers.length})</span></h2>
@@ -6817,7 +6970,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
               <tr key={s.id} className="clk" title="Открыть: оплата и акт-сверка" onClick={() => setOpenId(s.id)} style={{ opacity: s.status === "inactive" ? 0.55 : 1 }}>
                 <td><div className="row" style={{ gap: 8, flexWrap: "nowrap", alignItems: "flex-start" }}>
                   <span onClick={(e) => e.stopPropagation()} style={{ paddingTop: 2 }} title="Пометка для себя — видна только вам на этом устройстве"><MarkDot value={supMarks[s.id] || ""} onClick={() => toggleSupMark(s.id)} /></span>
-                  <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600 }}>{s.name}{s.status === "inactive" && <> <Badge c="#9a9a9a">неактивен</Badge></>}</div>{(s.contact || s.phone || prodCnt[s.id]) && <div className="xs mut">{[s.contact, s.phone, prodCnt[s.id] ? "товаров: " + prodCnt[s.id] : ""].filter(Boolean).join(" · ")}</div>}</div>
+                  <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600 }}>{s.name}{s.status === "inactive" && <> <Badge c="#9a9a9a">неактивен</Badge></>}</div>{(s.contact || s.phone || prodCnt[s.id] || aktLast(akts, s.id, pmode)) && <div className="xs mut">{[s.contact, s.phone, prodCnt[s.id] ? "товаров: " + prodCnt[s.id] : "", aktLast(akts, s.id, pmode) ? "сверено " + dt(aktLast(akts, s.id, pmode).date) : ""].filter(Boolean).join(" · ")}</div>}</div>
                 </div></td>
                 <td className="num" data-l="Закупки">{fmt(st.purchases)}</td>
                 <td className="num" data-l="Оплачено" style={{ color: "var(--ok)" }}>{fmt(st.paid)}</td>
@@ -6840,7 +6993,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
         </table>
       </div>
       </>}
-      {pay && <SupplierPayModal s={pay} objects={objects} ops={finance_ops} whMoves={wh_moves} fin={fin} onClose={() => setPay(null)}
+      {pay && <SupplierPayModal akt={aktLast(akts, pay.id, pmode)} s={pay} objects={objects} ops={finance_ops} whMoves={wh_moves} fin={fin} onClose={() => setPay(null)}
         onRateFixed={async (usd) => { await reload(); toast("Исправлено: " + fmt(usd) + " $"); }}
         onSave={async (op) => {
           const r = await db.from("finance_ops").insert(cleanUuids(pmode ? { ...op, perech: true } : op)); // перечисление: оплата уменьшает только долг по перечислению
@@ -6888,7 +7041,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
     </div>
   );
 }
-function SupplierPayModal({ s, objects, ops, whMoves, onClose, onSave, onEditPay, onVoidPay, onRateFixed, fin }) {
+function SupplierPayModal({ akt = null, s, objects, ops, whMoves, onClose, onSave, onEditPay, onVoidPay, onRateFixed, fin }) {
   const st = supplierStats(s, objects, ops, whMoves);
   const retIds = supplierReturnIds(ops, whMoves);
   const [pay, setPay] = useState(() => payInit(null, st.debt > 0 ? st.debt : 0));
@@ -6951,8 +7104,8 @@ function SupplierPayModal({ s, objects, ops, whMoves, onClose, onSave, onEditPay
                 <td className="xs mono mut">{dt(o.op_date || o.created_at)}</td>
                 <td className="sm">{o.type === "supplier_payment" ? "Оплата" : "Возврат (−долг)"}{o.edited && <span className="xs" style={{ color: "var(--warn)" }}> изм.</span>}</td>
                 <td className="num" style={{ fontWeight: 700, color: o.type === "supplier_payment" ? "var(--ok)" : "var(--acc2)" }}>{fmt(o.type === "return" ? o.cost_amount : o.amount)}</td>
-                <td className="xs mut">{[o.type === "return" ? (o.object_id ? "с объекта " + objName(o.object_id) : "со склада Thermo") : (o.object_id ? objName(o.object_id) : ""), o.product_name ? o.product_name + (o.qty ? " × " + o.qty : "") : "", o.type === "supplier_payment" ? payText(o) : "", o.note].filter(Boolean).join(" · ")}{o.type === "supplier_payment" && !o.voided && onRateFixed && <RateRepairLine op={o} where={"supplier:" + s.name} onDone={onRateFixed} />}</td>
-                <td>{o.type === "supplier_payment" && (
+                <td className="xs mut">{[o.type === "return" ? (o.object_id ? "с объекта " + objName(o.object_id) : "со склада Thermo") : (o.object_id ? objName(o.object_id) : ""), o.product_name ? o.product_name + (o.qty ? " × " + o.qty : "") : "", o.type === "supplier_payment" ? payText(o) : "", o.note].filter(Boolean).join(" · ")}{o.type === "supplier_payment" && !o.voided && onRateFixed && !aktClosedOp(akt, o) && <RateRepairLine op={o} where={"supplier:" + s.name} onDone={onRateFixed} />}</td>
+                <td>{aktClosedOp(akt, o) ? <Ic n="lock" className="akt-lock" title={"Закрыто сверкой от " + dt(akt.date)} /> : o.type === "supplier_payment" && (
                   voidAsk === o.id ? (
                     <div className="row" style={{ gap: 4, flexWrap: "nowrap" }}>
                       <span className="xs" style={{ color: "var(--bad)" }}>Удалить?</span>
@@ -9118,6 +9271,9 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
   const canDelete = (o) => fin || !opsCount[o.id];
   const removeObject = async (o) => {
     setDelBusy(true);
+    // закрыто сверкой с поставщиком — не начинаем: иначе оплаты удалились бы, а сам объект база не отдала
+    const lk = await aktObjStop(o, finance_ops.filter((x) => x.object_id === o.id), suppliers);
+    if (lk) { setDelBusy(false); aktWarn(lk); return false; }
     // по шагам: при любой ошибке останавливаемся (ошибка уже показана на экране)
     // снимок для «Журнал → ↩ Восстановить»: объект, его операции и заявки — как они сейчас в базе
     const sOps = await db.from("finance_ops").select().eq("object_id", o.id);
@@ -9587,6 +9743,10 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
       }
     }
     let note = "", ok = true;
+    if (was !== will) { // до движений склада: сверка с поставщиком могла закрыть поставки этого объекта
+      const lk = await aktObjStop(obj, null, suppliers);
+      if (lk) { aktWarn(lk); return; }
+    }
     if (!was && will) {
       const t = await whTakePending(obj);
       const set = new Set(t.ids);
@@ -9654,7 +9814,10 @@ function ObjectDetail({ obj, data, reload, toast, back, backLabel = "Объек�
   }).filter(Boolean);
   const syncReturns = async (list) => {
     let n = 0;
-    for (const { o, it, patch } of retMismatch(list)) {
+    const mis = retMismatch(list), akts = mis.some((x) => x.patch.cost_amount != null) ? await loadAkts() : null;
+    for (const { o, it, patch } of mis) {
+      // возврат закрыт сверкой с поставщиком — его себестоимость не трогаем, цену продажи клиенту — можно
+      if (patch.cost_amount != null && o.supplier_id && aktClosedOp(aktLast(akts, o.supplier_id, isPerech(obj)), o)) { delete patch.cost_amount; if (patch.amount == null) continue; }
       const r = await db.from("finance_ops").update(patch).eq("id", o.id);
       if (r.error) continue;
       n++;
@@ -12636,6 +12799,10 @@ function WarehouseTab({ data, reload, toast, openObject, readOnly = false }) {
   // приход вручную: товар из базы или новый; если строка склада есть — добавляем количество
   const inOne = async (v) => {
     const qty = parseNum(v.qty), cost = parseNum(v.cost), price = parseNum(v.price);
+    if (v.supplier_id && v.toDebt && v.op_date && v.op_date < today()) { // задним числом в долг — только если период не закрыт сверкой
+      const a = aktLast(await loadAkts(), v.supplier_id, false);
+      if (a && v.op_date < a.date) { aktWarn(aktStopText(a, (suppliers.find((x) => x.id === v.supplier_id) || {}).name)); return { ok: false }; }
+    }
     let f = await whFind(v.product_id || null, v.name, "");
     // строка вписана вручную, а на складе уже лежит такая же, ещё не связанная с базой, — прибавляем к ней и связываем
     if (!f.error && !f.row && v.fromBlank) f = await whFind(null, v.name, "");
@@ -19604,7 +19771,7 @@ function AppInner() {
         {tab === "archive" && <ObjectsTab archive data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
         {tab === "request" && <RequestTabs data={pWorld} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} openObject={openObj} />}
         {tab === "products" && <ProductsTab data={pWorld} allProducts={data.products} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} />}
-        {tab === "suppliers" && <SuppliersTab data={{ ...pWorld, products: perechOnly ? pWorld.products : data.products }} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} fin={!!acc.perms.fin} />}
+        {tab === "suppliers" && <SuppliersTab data={{ ...pWorld, products: perechOnly ? pWorld.products : data.products }} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} fin={!!acc.perms.fin} boss={!!acc.boss} />}
         {tab === "masters" && <MastersTab data={data} reload={reload} toast={toast} fin={true} canDel={!!acc.perms.del} openObject={openObj} />}
         {tab === "wh" && <WarehouseTab data={cashWorld} reload={reload} toast={toast} readOnly={role === "driver"} openObject={(id) => { if (role === "driver") { setTab("delivery"); setOpenId(id); } else openObj(id); }} />}
         {tab === "delivery" && <DeliveryTab data={data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenId} />}
@@ -19685,7 +19852,7 @@ function WipeModal({ data, reload, onClose, onDone }) {
     try { await serverBackup("перед очисткой"); }
     catch (e) { setErr("Не удалось сделать бэкап перед очисткой (" + e.message + "). Ничего не удалено — проверьте интернет и попробуйте ещё раз."); setStep(""); setBusy(false); return; }
     try {
-      const tables = ["finance_ops", "requests", "objects"];
+      const tables = ["requests", "finance_ops", "objects"]; // requests первыми: в них подтверждённые сверки — иначе база не даст удалить закрытое
       if (wh) tables.push("wh_moves", "warehouse");
       if (log) tables.push("audit_log");
       for (const t of tables) {
