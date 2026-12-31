@@ -4380,6 +4380,8 @@ const IC = {"image": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/
 Object.assign(IC, {
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  store: '<path d="M4 9.5V20a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9.5"/><path d="M4.5 3h15L22 8a3.3 3.3 0 0 1-6.6 0 3.4 3.4 0 0 1-6.8 0A3.3 3.3 0 0 1 2 8Z"/><path d="M9.5 21v-5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v5"/>', // поставщики
+  wallet: '<path d="M19 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v3"/><path d="M3 6v12a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-3"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>', // финансы
   arrowUp: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
   bell: '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
@@ -6370,6 +6372,16 @@ async function aktObjStop(ob, ops, suppliers) {
   return null;
 }
 const aktWarn = (msg) => { try { window.dispatchEvent(new CustomEvent("te-db-error", { detail: msg })); } catch (e) {} };
+/* Где поставщик уже используется (решение руководителя 31.12.2026: такого не удаляем, только «неактивен»). Читаем свежее из базы и по обоим мирам
+   (наличные и перечисление): удаление обнуляет поставщика у оплат, а товар в объектах остаётся «ничей» — долг теряется.
+   → { ops, objs: [названия], items, wh, akt } или null, если прочитать не удалось */
+async function supplierUse(id) {
+  const [o, b, w, akts] = await Promise.all([db.from("finance_ops").select().eq("supplier_id", id), db.from("objects").select(), db.from("warehouse").select().eq("supplier_id", id), loadAkts()]);
+  if (o.error || b.error || w.error || !akts) return null;
+  const at = (b.data || []).map((x) => ({ name: x.name || "—", n: (x.items || []).filter((i) => i.supplier_id === id).length })).filter((x) => x.n);
+  return { ops: (o.data || []).length, objs: at.map((x) => x.name), items: at.reduce((a, x) => a + x.n, 0), wh: (w.data || []).filter((x) => Number(x.qty) > 0).length, akt: aktLast(akts, id, false) || aktLast(akts, id, true) };
+}
+const supplierUsed = (u) => !!u && !!(u.ops || u.items || u.wh || u.akt);
 // долг поставщику на конец дня: из данных акта сверки (aktData)
 function aktAt(d, day) {
   const received = round2(d.received.filter((x) => aktDay(x.date) <= day).reduce((a, x) => a + (Number(x.qty) || 0) * (Number(x.cost) || 0), 0));
@@ -6831,12 +6843,19 @@ const activeSuppliers = (suppliers, keepId) => suppliers.filter((s) => s.status 
 const signedMoney = (b) => (b < 0 ? "−" + fmt(-b) : fmt(b));
 const balColor = (b) => (b > 0 ? "var(--bad)" : b < 0 ? "var(--ok)" : "var(--mut)");
 
-function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode = null, boss = false }) {
+function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode = null, boss = false, perechOnly = false }) {
   const { suppliers, objects, finance_ops, products, wh_moves } = data;
   const [edit, setEdit] = useState(null);
   const [del, setDel] = useState(null);
   const [delErr, setDelErr] = useState("");
   const [delBusy, setDelBusy] = useState(false);
+  const [delUse, setDelUse] = useState(null); // где используется: null — проверяем, false — не прочиталось, иначе supplierUse
+  useEffect(() => {
+    if (!del) return undefined;
+    let live = true; setDelUse(null);
+    supplierUse(del.id).then((u) => { if (live) setDelUse(u || false); }, () => { if (live) setDelUse(false); });
+    return () => { live = false; };
+  }, [del && del.id]);
   const [pay, setPay] = useState(null);
   const [openId, setOpenId] = usePlace("sup.openId", null); // страница поставщика (как у объекта): оплата и акт-сверка — внутри
   const [akts, setAkts] = useState(null); // подтверждённые сверки (te_akt); null — ещё не прочитаны
@@ -6886,8 +6905,9 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
   };
   const doDelete = async (s) => {
     setDelBusy(true); setDelErr("");
-    const fresh = await loadAkts(), lk = fresh && (aktLast(fresh, s.id, false) || aktLast(fresh, s.id, true));
-    if (lk) { setDelErr("С поставщиком подтверждена сверка от " + dt(lk.date) + " — удалить нельзя. Можно отметить его как «неактивен»."); setDelBusy(false); return; }
+    // ещё раз перед самым удалением: пока окно открыто, могли записать оплату или добавить товар
+    const u = await supplierUse(s.id);
+    if (!u || supplierUsed(u)) { setDelUse(u || false); setDelBusy(false); return; }
     const ids = products.filter((p) => p.supplier_id === s.id).map((p) => p.id);
     let r = ids.length ? await db.from("products").update({ supplier_id: null }).eq("supplier_id", s.id) : { error: null };
     if (!r.error) r = await db.from("suppliers").delete().eq("id", s.id);
@@ -6954,7 +6974,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
       {orphan.length > 0 && (
         <div className="card sect" style={{ borderColor: "var(--warn)" }}>
           <div style={{ fontWeight: 800, color: "var(--warn)", marginBottom: 4 }}>⚠ Оплаты поставщикам без указанного поставщика: {orphan.length} на {fmt(orphan.reduce((a, o) => a + (o.amount || 0), 0))}</div>
-          <p className="xs mut" style={{ marginBottom: 8 }}>Эти оплаты сделаны со страницы объекта без выбора поставщика, поэтому не уменьшают ничей долг. Укажите поставщика — долг пересчитается.</p>
+          <p className="xs mut" style={{ marginBottom: 8 }}>У этих оплат нет поставщика: его не выбрали или удалили. Ничей долг они не уменьшают. Кому платили — видно в «Журнале»; укажите поставщика, и долг пересчитается.</p>
           <table className="t"><thead><tr><th>Дата</th><th>Объект</th><th style={{ textAlign: "right" }}>Сумма</th><th>Комментарий</th><th>Поставщик</th></tr></thead>
             <tbody>{orphan.map((o) => (
               <tr key={o.id}>
@@ -7019,21 +7039,33 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
           await logDeleted("Удалена оплата поставщику", "supplier:" + pay.name, fmt(o.amount) + " от " + dt(o.op_date || o.created_at) + (payText(o) ? " · " + payText(o) : "") + (o.note ? " · " + o.note : ""), { label: "оплата " + fmt(o.amount) + " поставщику «" + pay.name + "»", rows: { finance_ops: [o] } }); await reload(); toast("Оплата удалена"); return true;
         }} />}
       {del && (() => {
-        const st = supplierStats(del, objects, finance_ops, wh_moves);
-        const cnt = prodCnt[del.id] || 0;
-        const nOps = finance_ops.filter((o) => o.supplier_id === del.id).length;
+        const cnt = prodCnt[del.id] || 0, u = delUse, used = supplierUsed(u), can = !!u && !used && !perechOnly;
+        const close = () => { if (!delBusy) { setDel(null); setDelErr(""); } };
+        const off = del.status === "inactive";
         return (
-          <Modal title="Удалить поставщика" onClose={() => { if (!delBusy) { setDel(null); setDelErr(""); } }} w={500}>
-            <p style={{ marginBottom: 8 }}>Удалить поставщика <b style={{ color: "var(--bad)" }}>{del.name}</b>?</p>
-            {st.debt > 0 && <p className="sm" style={{ color: "var(--warn)", marginBottom: 6 }}>⚠ Текущий долг поставщику: {fmt(st.debt)} — он исчезнет из учёта долгов.</p>}
-            {cnt > 0 && <p className="sm mut" style={{ marginBottom: 6 }}>К нему привязано товаров: {cnt} — они останутся в базе без поставщика.</p>}
-            {nOps > 0 && <p className="sm mut" style={{ marginBottom: 6 }}>У поставщика есть операции (оплаты/возвраты): {nOps}. Если нужно только убрать его из списков — лучше «Сделать неактивным»: история и долг сохранятся.</p>}
+          <Modal title={used ? "Поставщика удалить нельзя" : "Удалить поставщика"} onClose={close} w={500}>
+            {u === null ? <p className="sm mut" style={{ marginBottom: 12 }}><span className="spin" /> Проверяю, где используется «{del.name}»…</p>
+              : u === false ? <p className="sm" style={{ color: "var(--bad)", marginBottom: 12 }}>Не удалось проверить, используется ли поставщик. Проверьте интернет и попробуйте ещё раз.</p>
+              : perechOnly && !used ? <p className="sm" style={{ marginBottom: 12 }}>Вам видно только перечисление, а у «{del.name}» могут быть записи за наличные. Удалить может руководитель.</p>
+              : used ? <>
+                <p className="sm" style={{ marginBottom: 8 }}>У «<b>{del.name}</b>» есть записи — без него они потеряют поставщика и долг посчитается неверно:</p>
+                <ul className="sm" style={{ paddingLeft: 18, margin: "0 0 10px" }}>
+                  {u.ops > 0 && <li>оплаты, возвраты, приходы: {u.ops}</li>}
+                  {u.items > 0 && <li>товары в объектах: {u.items} поз. — {u.objs.slice(0, 5).join(", ")}{u.objs.length > 5 ? " и ещё " + (u.objs.length - 5) : ""}</li>}
+                  {u.wh > 0 && <li>товары на Складе Thermo: {u.wh} поз.</li>}
+                  {u.akt && <li>подтверждена сверка от {dt(u.akt.date)}</li>}
+                </ul>
+                <p className="sm mut" style={{ marginBottom: 12 }}>{off ? "Он уже неактивен — в списках выбора не показывается." : "Сделайте его неактивным: он пропадёт из списков выбора, а история и долг останутся."}</p>
+              </> : <>
+                <p style={{ marginBottom: 8 }}>Удалить поставщика <b style={{ color: "var(--bad)" }}>{del.name}</b>?</p>
+                {cnt > 0 && <p className="sm mut" style={{ marginBottom: 6 }}>К нему привязано товаров: {cnt} — они останутся в базе без поставщика.</p>}
+                <p className="sm mut" style={{ marginBottom: 12 }}>Вернуть можно в «Журнале» (↩ Восстановить).</p>
+              </>}
             {delErr && <p className="sm" style={{ color: "var(--bad)", marginBottom: 8 }}>{delErr}</p>}
-            <p className="sm mut" style={{ marginBottom: 12 }}>Вернуть можно в «Журнале» (↩ Восстановить).</p>
             <div className="row" style={{ justifyContent: "flex-end", gap: 8 }}>
-              <button className="btn" disabled={delBusy} onClick={() => { setDel(null); setDelErr(""); }}>Отмена</button>
-              {del.status !== "inactive" && <button className="btn" disabled={delBusy} onClick={() => deactivate(del)}>Сделать неактивным</button>}
-              <button className="btn hold" disabled={delBusy} style={{ background: "var(--bad)", borderColor: "var(--bad)", color: "#fff" }} onClick={() => doDelete(del)}>{delBusy ? "Удаляю…" : "Удалить"}</button>
+              <button className="btn" disabled={delBusy} onClick={close}>{used && off ? "Закрыть" : "Отмена"}</button>
+              {!off && <button className={"btn sup-off" + (used ? " pri" : "")} disabled={delBusy} onClick={() => deactivate(del)}>Сделать неактивным</button>}
+              {can && <button className="btn hold" disabled={delBusy} style={{ background: "var(--bad)", borderColor: "var(--bad)", color: "#fff" }} onClick={() => doDelete(del)}>{delBusy ? "Удаляю…" : "Удалить"}</button>}
             </div>
           </Modal>
         );
@@ -9257,7 +9289,7 @@ function PerechPanel({ obj, data, reload, toast, onPay }) {
   );
 }
 
-function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = true, perech = true, pmode = false, setPmode = null, debtsXl = false, archive = false }) {
+function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = true, perech = true, pmode = false, setPmode = null, debtsXl = false, archive = false, onArchive = null, archiveLabel = "Архив" }) {
   const [objMarks, toggleObjMark, clearObjMarks] = useObjMarks();
   const { finance_ops, suppliers } = data;
   const [sF, setSF] = usePlace((archive ? "arc." : "obj.") + "sF", "");
@@ -9393,6 +9425,8 @@ function ObjectsTab({ data, reload, toast, openId, setOpenId, goRequest, fin = t
     <div>
       <div className="row sect ph">
         <h2 style={{ marginRight: "auto" }}>{(archive ? "Архив" : "Объекты") + (pmode ? " — перечисление" : "")} <span className="mut sm">({shown.length !== objects.length ? shown.length + " из " + objects.length : objects.length})</span></h2>
+        {/* «Архив» — рядом с «Перечисление» (просьба руководителя 31.12.2026); в «Архиве» кнопка нажата, щелчок возвращает в «Объекты» */}
+        {onArchive && <button type="button" className={"btn tbar-side" + (archive ? " on" : "")} aria-pressed={archive} title={archive ? "Вернуться к рабочим объектам" : "Закрытые объекты"} onClick={onArchive}><Ic n="archive" /> {archiveLabel}</button>}
         {setPmode && <PerechToggle on={pmode} set={setPmode} />}
         {debtsXl && <button className="btn obj-debts-x" title="Excel: лист на каждого мастера (сначала объекты с долгом, ниже оплаченные) — себестоимость, продажа, оплачено, остаток долга, прибыль; в начале — сводка по мастерам. С учётом выбранного мастера и фильтров; в «Объектах» спросит — с архивом или без" onClick={async () => {
           const it = mItems.find((x) => x.key === mF);
@@ -16141,7 +16175,7 @@ function ChatWin({ team, data, me, start, onClose, toast, onOpenRef }) {
                           <span className="chat-file-ic"><Ic n={/sheet|excel|csv/i.test(a.type + a.name) ? "sheet" : "file"} s={18} /></span>
                           <span className="chat-file-t"><b>{a.name}</b><span>{fmtSize(a.size)} · скачать</span></span></button>)}
                         {L.ref && <button type="button" className="chat-ref" onClick={() => onOpenRef && onOpenRef(L.ref)} title="Открыть">
-                          <span className="chat-ref-ic"><Ic n={L.ref.k === "obj" ? "factory" : "package"} s={17} /></span>
+                          <span className="chat-ref-ic"><Ic n={L.ref.k === "obj" ? "store" : "package"} s={17} /></span>
                           <span className="chat-ref-t"><span>{L.ref.k === "obj" ? "Объект" : "Товар"}</span><b>{L.ref.name}</b>{L.ref.sub && <span>{L.ref.sub}</span>}</span>
                           <Ic n="chevR" s={14} /></button>}
                         {!!L.text && <div className="chat-t">{L.text}</div>}
@@ -16181,14 +16215,14 @@ function ChatWin({ team, data, me, start, onClose, toast, onOpenRef }) {
               {p.th ? <img src={p.th} alt="" /> : <><Ic n="file" s={16} /><span>{p.name}</span></>}
               <button type="button" title="Убрать" onClick={() => setPend((x) => x.filter((y) => y.key !== p.key))}>✕</button></span>)}
             {prep > 0 && <span className="chat-pf wait"><span className="spin" /></span>}
-            {ref && <span className="chat-pf ref"><Ic n={ref.k === "obj" ? "factory" : "package"} s={15} /><span>{ref.name}</span><button type="button" title="Убрать" onClick={() => setRef(null)}>✕</button></span>}
+            {ref && <span className="chat-pf ref"><Ic n={ref.k === "obj" ? "store" : "package"} s={15} /><span>{ref.name}</span><button type="button" title="Убрать" onClick={() => setRef(null)}>✕</button></span>}
           </div>}
           <div className="chat-comp-r">
             {!editId && <div className="chat-plus-w">
               <button type="button" className={"chat-plus" + (plus ? " on" : "")} title="Прикрепить" onClick={() => setPlus(!plus)}><Ic n="plus" s={18} /></button>
               {plus && <div className="chat-plus-m" role="menu">
                 <button type="button" role="menuitem" onClick={() => { setPlus(false); fileRef.current && fileRef.current.click(); }}><Ic n="image" s={16} />Фото или файл</button>
-                {(data.objects || []).length > 0 && <button type="button" role="menuitem" onClick={() => { setPlus(false); setPq(""); setPick("obj"); }}><Ic n="factory" s={16} />Объект</button>}
+                {(data.objects || []).length > 0 && <button type="button" role="menuitem" onClick={() => { setPlus(false); setPq(""); setPick("obj"); }}><Ic n="store" s={16} />Объект</button>}
                 {(data.products || []).length > 0 && <button type="button" role="menuitem" onClick={() => { setPlus(false); setPq(""); setPick("prod"); }}><Ic n="package" s={16} />Товар</button>}
               </div>}
               <input ref={fileRef} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
@@ -19567,7 +19601,7 @@ function AppInner() {
     { ru: "Деньги", uz: "Pul", tabs: ["finance", "report"] },
     { ru: "Система", uz: "Tizim", tabs: ["settings"] },
   ];
-  const TAB_IC = { archive: "archive", settings: "gear", report: "clipboard", dash: "dash", request: "plusSq", usta: "inbox", objects: "folder", delivery: "truck", heat: "flame", products: "package", wh: "warehouse", suppliers: "factory", masters: "wrench", finance: "cash", log: "history", bots: "bot", admin: "users" };
+  const TAB_IC = { archive: "archive", settings: "gear", report: "clipboard", dash: "dash", request: "plusSq", usta: "inbox", objects: "folder", delivery: "truck", heat: "flame", products: "package", wh: "warehouse", suppliers: "store", masters: "wrench", finance: "wallet", log: "history", bots: "bot", admin: "users" };
   const known = new Set(SECTIONS.flatMap((x) => x.tabs));
   // «Расчёт отопления» при других разделах — не пункт меню, а кнопка в шапке («Инструменты»), открывает окно
   const secLabel = (x) => (lang === "uz" ? x.uz : x.ru) || TAB_LABELS[x.tabs[0]] || TAB_NAMES[x.tabs[0]] || x.id;
@@ -19803,13 +19837,12 @@ function AppInner() {
       </div>
       <div className="body" key={tab + ":" + tabNonce} style={{ "--crumb": JSON.stringify((() => { const g = menuGroups.find((x) => x.tabs.some((t) => t.id === curSec.id)); return (g && g.title ? g.title : lang === "uz" ? "Bosh sahifa" : "Главная") + "  ›  " + secLabel(curSec) + (curSub.length > 1 && (SUB_LABELS[tab] || TAB_LABELS[tab] || "") !== secLabel(curSec) ? "  ›  " + (SUB_LABELS[tab] || TAB_LABELS[tab] || "") : ""); })()) }}>
         {bootErr && <div className="card sect" style={{ borderColor: "var(--warn)", color: "var(--warn)" }}>Ошибка подключения к Supabase: {bootErr}</div>}
-        {curSub.length > 1 && <div className="tbar"><span className="tbar-l" /><div className="seg sec-tabs" role="tablist" aria-label={secLabel(curSec)}>
+        {curSub.filter((t) => t !== "archive").length > 1 && <div className="tbar"><span className="tbar-l" /><div className="seg sec-tabs" role="tablist" aria-label={secLabel(curSec)}>
           {curSub.filter((t) => t !== "archive").map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => goTab(t)}>
             {TAB_IC[t] && <Ic n={TAB_IC[t]} />} {SUB_LABELS[t] || TAB_LABELS[t] || TAB_NAMES[t]}{t === "usta" && ustaNew > 0 && <span className="tab-n">{ustaNew}</span>}
           </button>)}
         </div>
-          {/* «Архив» — отдельной кнопкой справа, не в общей полосе вкладок (просьба руководителя) */}
-          <span className="tbar-r">{curSub.includes("archive") && <button type="button" className={"btn tbar-side" + (tab === "archive" ? " on" : "")} aria-pressed={tab === "archive"} title="Закрытые объекты" onClick={() => goTab("archive")}><Ic n="archive" /> {SUB_LABELS.archive || TAB_LABELS.archive || TAB_NAMES.archive}</button>}</span>
+          <span className="tbar-r" />
         </div>}
         {tab === "dash" && <Dashboard data={data} />}
         {palette && <CommandPalette tabs={realTabs} objects={role === "designer" ? [] : (perechOnly ? pWorld.objects : data.objects) || []} onTab={goTab} onObject={openObj} onClose={() => setPalette(false)} />}
@@ -19818,11 +19851,11 @@ function AppInner() {
         {fidOpen && <FidModal user={currentUser} users={data.users || []} toast={toast} onClose={() => setFidOpen(false)} />}
         {secureMode && fidNew && isPhone() && !fidOpen && <FidOffer onOpen={() => setFidOpen(true)} />}
         {cloudChange && <CloudChange user={currentUser} toast={toast} onClose={() => setCloudChange(false)} />}
-        {tab === "objects" && <ObjectsTab data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
-        {tab === "archive" && <ObjectsTab archive data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} />}
+        {tab === "objects" && <ObjectsTab data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} onArchive={curSub.includes("archive") ? () => goTab(tab === "archive" ? "objects" : "archive") : null} archiveLabel={TAB_LABELS.archive} />}
+        {tab === "archive" && <ObjectsTab archive data={perechOnly ? pWorld : data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenIdNav} goRequest={() => setTab("request")} fin={!!acc.perms.fin} pmode={pmodeE} setPmode={setPmodeE} debtsXl={canDebtsXl(currentUser)} onArchive={curSub.includes("archive") ? () => goTab(tab === "archive" ? "objects" : "archive") : null} archiveLabel={TAB_LABELS.archive} />}
         {tab === "request" && <RequestTabs data={pWorld} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} openObject={openObj} />}
         {tab === "products" && <ProductsTab data={pWorld} allProducts={data.products} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} />}
-        {tab === "suppliers" && <SuppliersTab data={{ ...pWorld, products: perechOnly ? pWorld.products : data.products }} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} fin={!!acc.perms.fin} boss={!!acc.boss} />}
+        {tab === "suppliers" && <SuppliersTab data={{ ...pWorld, products: perechOnly ? pWorld.products : data.products }} pmode={pmodeE} setPmode={setPmodeE} reload={reload} toast={toast} fin={!!acc.perms.fin} boss={!!acc.boss} perechOnly={perechOnly} />}
         {tab === "masters" && <MastersTab data={data} reload={reload} toast={toast} fin={true} canDel={!!acc.perms.del} openObject={openObj} />}
         {tab === "wh" && <WarehouseTab data={cashWorld} reload={reload} toast={toast} readOnly={role === "driver"} openObject={(id) => { if (role === "driver") { setTab("delivery"); setOpenId(id); } else openObj(id); }} />}
         {tab === "delivery" && <DeliveryTab data={data} reload={reload} toast={toast} openId={openId} setOpenId={setOpenId} />}
