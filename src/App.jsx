@@ -1528,6 +1528,7 @@ body.cq-on .totop{display:none}
 .ship-cf-big{font-size:26px;font-weight:800;line-height:1.25;margin:2px 0}
 .ship-cf-d .inp{width:170px;margin:10px auto 0;display:block}
 .ship-cf-l{max-height:40vh;overflow:auto;overscroll-behavior:contain}
+@media(max-width:820px){.te .sup-l td[data-w]{grid-column:1/-1!important;flex:1 1 100%!important;width:100%!important;max-width:none!important}}
 .akt-lock{color:var(--mut);vertical-align:-2px}
 .inp.batch-date{width:138px;padding:2px 6px;font-size:var(--fs-xs);font-weight:800;display:inline-block;vertical-align:middle;background:var(--panel);cursor:pointer}
 .calc{position:fixed;right:18px;top:120px;z-index:900;width:288px;padding:14px;border-radius:var(--r-xl);background:var(--panel);border:1px solid var(--line2);box-shadow:0 24px 60px rgba(0,0,0,.4)}
@@ -6858,6 +6859,15 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
   }, [del && del.id]);
   const [pay, setPay] = useState(null);
   const [openId, setOpenId] = usePlace("sup.openId", null); // страница поставщика (как у объекта): оплата и акт-сверка — внутри
+  // Telegram-группы поставщиков (Настройки → Боты): { id поставщика: [названия групп] }; null — настройки не видны этому аккаунту
+  const supTg = useMemo(() => {
+    const ln = (m) => ((data.requests || []).find((x) => x.mode === m) || {}).lines || null;
+    const cfg = ln(ZK_MODE), names = new Map((((ln(ZK_PEND_MODE) || {}).groups) || []).map((g) => [String(g.id), g.title]));
+    if (!cfg || !cfg.sup) return null;
+    const m = {};
+    Object.entries(cfg.sup).forEach(([gid, sid]) => { if (sid) (m[sid] = m[sid] || []).push(names.get(String(gid)) || "группа " + gid); });
+    return m;
+  }, [data.requests]);
   const [akts, setAkts] = useState(null); // подтверждённые сверки (te_akt); null — ещё не прочитаны
   const reloadAkts = async () => { const l = await loadAkts(); if (l) setAkts(l); };
   useEffect(() => { reloadAkts(); }, [openId]);
@@ -6934,6 +6944,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
           <button className="btn ph-back" onClick={() => setOpenId(null)}>← Поставщики</button>
           <div style={{ marginRight: "auto" }}>
             <h2>{cur.name} {cur.status === "inactive" && <Badge c="#9a9a9a">неактивен</Badge>} {pmode && <Badge c="var(--acc)">перечисление</Badge>}</h2>
+            {supTg && <div className="sm sup-tg"><Ic n="chat" /> Telegram-группа: {supTg[cur.id] ? <b>{supTg[cur.id].join(", ")}</b> : <span className="mut">не привязана</span>}</div>}
             <div className="sm mut">{[cur.contact, cur.phone, "товаров: " + (prodCnt[cur.id] || 0)].filter(Boolean).join(" · ")}
               {(() => { const r = rows.find((x) => x.s.id === cur.id); const di = r && r.di; return di && di.days != null ? <span className="sup-age" style={di.days > SUP_DEBT_DAYS ? { color: "var(--bad)", fontWeight: 800 } : null}> · долг не оплачен {di.days > SUP_DEBT_DAYS ? SUP_DEBT_DAYS + "+" : di.days} дн. (с {dt(di.since)})</span> : null; })()}</div>
           </div>
@@ -6989,7 +7000,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
       )}
       <div className="card" style={{ padding: 0, overflow: "auto" }}>
         <table className="t ph-l sup-l">
-          <thead><tr><th>Поставщик</th><th style={{textAlign:"right"}}>Закупки</th><th style={{textAlign:"right"}}>Оплачено</th><th style={{textAlign:"right"}}>Долг</th><th style={{textAlign:"right"}} title="Сколько дней не оплачена самая старая неоплаченная поставка">Срок долга</th></tr></thead>
+          <thead><tr><th>Поставщик</th>{supTg && <th title="К какой группе бот привязал поставщика. Изменить — Настройки → Боты">Telegram-группа</th>}<th style={{textAlign:"right"}}>Закупки</th><th style={{textAlign:"right"}}>Оплачено</th><th style={{textAlign:"right"}}>Долг</th><th style={{textAlign:"right"}} title="Сколько дней не оплачена самая старая неоплаченная поставка">Срок долга</th></tr></thead>
           <tbody>
             {shown.map(({ s, st, di }) => (
               <tr key={s.id} className="clk" title="Открыть: оплата и акт-сверка" onClick={() => setOpenId(s.id)} style={{ opacity: s.status === "inactive" ? 0.55 : 1 }}>
@@ -6997,6 +7008,7 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
                   <span onClick={(e) => e.stopPropagation()} style={{ paddingTop: 2 }} title="Пометка для себя — видна только вам на этом устройстве"><MarkDot value={supMarks[s.id] || ""} onClick={() => toggleSupMark(s.id)} /></span>
                   <div style={{ minWidth: 0 }}><div style={{ fontWeight: 600 }}>{s.name}{s.status === "inactive" && <> <Badge c="#9a9a9a">неактивен</Badge></>}</div>{(s.contact || s.phone || prodCnt[s.id] || aktLast(akts, s.id, pmode)) && <div className="xs mut">{[s.contact, s.phone, prodCnt[s.id] ? "товаров: " + prodCnt[s.id] : "", aktLast(akts, s.id, pmode) ? "сверено " + dt(aktLast(akts, s.id, pmode).date) : ""].filter(Boolean).join(" · ")}</div>}</div>
                 </div></td>
+                {supTg && <td className="sm" data-l="Telegram-группа" data-w="1">{supTg[s.id] ? supTg[s.id].join(", ") : <span className="mut">не привязана</span>}</td>}
                 <td className="num" data-l="Закупки">{fmt(st.purchases)}</td>
                 <td className="num" data-l="Оплачено" style={{ color: "var(--ok)" }}>{fmt(st.paid)}</td>
                 <td className="num pl-v" style={{ color: balColor(st.balance), fontWeight: 700 }} title={st.balance < 0 ? "переплата (аванс поставщику)" : ""}>{signedMoney(st.balance)}</td>
@@ -7004,10 +7016,10 @@ function SuppliersTab({ data, reload, toast, fin = true, pmode = false, setPmode
                 
               </tr>
             ))}
-            {!shown.length && <tr><td colSpan={5} className="mut" style={{ textAlign: "center", padding: 24 }}>{suppliers.length ? <>Ничего не найдено{bF && <> · <button type="button" className="btn xs" onClick={() => setBF("")}>Показать всех</button></>}</> : "Поставщиков пока нет — добавьте через «+ Поставщик»"}</td></tr>}
+            {!shown.length && <tr><td colSpan={supTg ? 6 : 5} className="mut" style={{ textAlign: "center", padding: 24 }}>{suppliers.length ? <>Ничего не найдено{bF && <> · <button type="button" className="btn xs" onClick={() => setBF("")}>Показать всех</button></>}</> : "Поставщиков пока нет — добавьте через «+ Поставщик»"}</td></tr>}
             {shown.length > 1 && (
               <tr style={{ background: "var(--panel2)" }}>
-                <td style={{ fontWeight: 800 }}>Итого{q || bF ? " (по найденным)" : ""}</td>
+                <td style={{ fontWeight: 800 }}>Итого{q || bF ? " (по найденным)" : ""}</td>{supTg && <td></td>}
                 <td className="num" data-l="Закупки" style={{ fontWeight: 800 }}>{fmt(tot.purchases)}</td>
                 <td className="num" data-l="Оплачено" style={{ fontWeight: 800, color: "var(--ok)" }}>{fmt(tot.paid)}</td>
                 <td className="num pl-v" style={{ fontWeight: 800, color: tot.debt > 0 ? "var(--bad)" : "var(--mut)" }} title="сумма долгов (переплаты не вычитаются)">{fmt(tot.debt)}</td>
