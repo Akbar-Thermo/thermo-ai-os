@@ -1523,6 +1523,11 @@ table.objt td{vertical-align:middle}
 body.cq-on .totop{display:none}
 .cq-pm{display:none;font-weight:500}
 @media(max-width:600px){table.cq-t .cq-hm{display:none}table.cq-t .cq-pm{display:block}table.cq-t th,table.cq-t td{padding-left:6px;padding-right:6px}.inp.cq-inp{width:86px}table.cq-t th{width:auto!important}.cq-bar{gap:8px 12px;padding:8px 10px}.cq-sum{min-width:0}.cq-sum div+div{display:none}}
+.modal.ship-cf{margin:auto!important}
+.ship-cf-d{text-align:center;padding:2px 0 14px}
+.ship-cf-big{font-size:26px;font-weight:800;line-height:1.25;margin:2px 0}
+.ship-cf-d .inp{width:170px;margin:10px auto 0;display:block}
+.ship-cf-l{max-height:40vh;overflow:auto;overscroll-behavior:contain}
 .akt-lock{color:var(--mut);vertical-align:-2px}
 .inp.batch-date{width:138px;padding:2px 6px;font-size:var(--fs-xs);font-weight:800;display:inline-block;vertical-align:middle;background:var(--panel);cursor:pointer}
 .calc{position:fixed;right:18px;top:120px;z-index:900;width:288px;padding:14px;border-radius:var(--r-xl);background:var(--panel);border:1px solid var(--line2);box-shadow:0 24px 60px rgba(0,0,0,.4)}
@@ -10916,11 +10921,58 @@ function PayCard({ f, ops, on, onPay, payLabel }) {
     </div>
   );
 }
+/* Проверка перед отгрузкой (просьба руководителя 31.12.2026): по центру экрана — сначала дата (крупно, можно исправить), затем от какого
+   поставщика на какую сумму, и только потом «Отгрузить». Суммы — себестоимость, без права «Финансы» видно только число позиций. */
+function ShipConfirm({ items, fin, supName, onClose, onOk }) {
+  const [date, setDate] = useState(today());
+  const [busy, setBusy] = useState(false);
+  const good = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const sum = (l) => round2(l.reduce((a, i) => a + (Number(i.qty) || 0) * (Number(i.cost) || 0), 0));
+  const groups = useMemo(() => {
+    const m = new Map();
+    items.forEach((i) => { const k = i.supplier_id || ""; if (!m.has(k)) m.set(k, []); m.get(k).push(i); });
+    return [...m].map(([id, list]) => ({ id, name: id ? supName(id) : "Без поставщика", list, sum: sum(list), noCost: list.filter((i) => !(Number(i.cost) > 0)).length,
+      days: [...new Set(list.map((i) => String(i.batch_date || "").slice(0, 10)).filter(Boolean))].sort() }))
+      .sort((a, b) => b.sum - a.sum || a.name.localeCompare(b.name, "ru"));
+  }, [items]);
+  const t = today(), diff = good ? Math.round((new Date(date + "T12:00:00") - new Date(t + "T12:00:00")) / 864e5) : 0;
+  const rel = !good ? "" : diff === 0 ? "сегодня" : diff === -1 ? "вчера" : diff === 1 ? "завтра" : Math.abs(diff) + " " + plural(Math.abs(diff), "день", "дня", "дней") + (diff < 0 ? " назад" : " вперёд");
+  const go = async () => { if (busy || !good) return; setBusy(true); await onOk(date); setBusy(false); };
+  return (
+    <Modal title="Проверьте отгрузку" onClose={busy ? () => {} : onClose} w={480} cls="ship-cf">
+      <div className="ship-cf-d">
+        <div className="xs mut">Дата отгрузки</div>
+        <div className="ship-cf-big">{good ? new Date(date + "T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "Укажите дату"}</div>
+        <div className="sm" style={{ color: diff > 0 ? "var(--bad)" : diff < 0 ? "var(--warn)" : "var(--mut)", fontWeight: diff ? 700 : 400 }}>{good ? new Date(date + "T12:00:00").toLocaleDateString("ru-RU", { weekday: "long" }) + " · " + rel : ""}</div>
+        <input type="date" className="inp" aria-label="Дата отгрузки" value={date} disabled={busy} onChange={(e) => setDate(e.target.value)} />
+      </div>
+      <div className="ship-cf-l">
+        <table className="t">
+          <thead><tr><th>Поставщик</th><th style={{ textAlign: "right" }}>{fin ? "Сумма, $" : "Позиций"}</th></tr></thead>
+          <tbody>
+            {groups.map((g) => (
+              <tr key={g.id || "-"}>
+                <td><div style={{ fontWeight: 600, color: g.id ? undefined : "var(--warn)" }}>{g.name}</div>
+                  <div className="xs mut">{[fin ? g.list.length + " поз." : "", g.days.length ? "накладная от " + g.days.map(dt).join(", ") : ""].filter(Boolean).join(" · ")}{fin && g.noCost > 0 && <span style={{ color: "var(--warn)" }}> · без себестоимости: {g.noCost}</span>}</div></td>
+                <td className="num" style={{ fontWeight: 700 }}>{fin ? fmt2(g.sum) : g.list.length}</td>
+              </tr>
+            ))}
+            {groups.length > 1 && <tr><td style={{ fontWeight: 800 }}>Итого</td><td className="num" style={{ fontWeight: 800 }}>{fin ? fmt2(sum(items)) : items.length}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="row" style={{ justifyContent: "flex-end", marginTop: 14, gap: 8 }}>
+        <button className="btn" disabled={busy} onClick={onClose}>Назад</button>
+        <button className="btn pri ship-cf-ok" disabled={!good || busy} onClick={go}>{busy ? "Отгружаю…" : <><Ic n="truck" /> Отгрузить</>}</button>
+      </div>
+    </Modal>
+  );
+}
 function ShipModal({ obj, batches, fin, supName, onClose, onShip, onUnship }) {
   const items = (obj.items || []).filter((i) => !i.from_warehouse);
   const pending = items.filter((i) => !isShipped(i));
   const [sel, setSel] = useState(() => new Set(pending.map((i) => i.id)));
-  const [date, setDate] = useState(today());
+  const [check, setCheck] = useState(false); // окно проверки: дата → поставщики и суммы → «Отгрузить»
   const [busy, setBusy] = useState(false);
   const [showDone, setShowDone] = useState(!pending.length);
   const toggle = (id) => { const n = new Set(sel); n.has(id) ? n.delete(id) : n.add(id); setSel(n); };
@@ -10928,15 +10980,13 @@ function ShipModal({ obj, batches, fin, supName, onClose, onShip, onUnship }) {
   const bySup = {};
   pending.filter((i) => sel.has(i.id)).forEach((i) => { const k = i.supplier_id ? supName(i.supplier_id) : "без поставщика"; bySup[k] = (bySup[k] || 0) + (Number(i.qty) || 0) * (Number(i.cost) || 0); });
   const done = items.filter((i) => isShipped(i) && i.shipped);
-  return (
+  return (<>
     <Modal title={(pending.length ? "Отгрузить товар — " : "Отгруженный товар — ") + obj.name} onClose={onClose} w={760} cls="m-full">
       <p className="sm mut" style={{ marginBottom: 10 }}>Долг перед поставщиками появляется только после отгрузки. Отметьте позиции, которые отгружаются клиенту.</p>
       {pending.length ? (<>
         <div className="row" style={{ gap: 8, marginBottom: 8 }}>
           <button className="btn xs" onClick={() => setSel(new Set(pending.map((i) => i.id)))}>выбрать все</button>
           <button className="btn xs" onClick={() => setSel(new Set())}>снять все</button>
-          <span className="xs mut" style={{ marginLeft: "auto" }}>Дата отгрузки</span>
-          <input type="date" className="inp" style={{ width: 160 }} value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <div className="card mf-grow" style={{ padding: 0, overflow: "auto", maxHeight: 380 }}>
           <table className="t">
@@ -10970,7 +11020,7 @@ function ShipModal({ obj, batches, fin, supName, onClose, onShip, onUnship }) {
         {fin && sel.size > 0 && <div className="xs mut" style={{ marginTop: 8 }}>Долг поставщикам увеличится: {Object.entries(bySup).map(([k, v]) => k + " — " + fmt2(v)).join(" · ")} · всего <b>{fmt2(selSum)}</b></div>}
         <div className="row" style={{ justifyContent: "flex-end", marginTop: 12, gap: 8 }}>
           <button className="btn" onClick={onClose}>Отмена</button>
-          <button className="btn pri" disabled={!sel.size || busy} onClick={async () => { setBusy(true); await onShip([...sel], date); setBusy(false); }}>{busy ? "Отгружаю…" : <><Ic n="truck" />{" Отгрузить (" + sel.size + ")"}</>}</button>
+          <button className="btn pri" disabled={!sel.size || busy} onClick={() => setCheck(true)}><Ic n="truck" />{" Отгрузить (" + sel.size + ")"}</button>
         </div>
       </>) : <p className="sm" style={{ color: "var(--ok)", marginBottom: 8 }}>✓ Все позиции отгружены</p>}
       {done.length > 0 && (
@@ -10992,7 +11042,8 @@ function ShipModal({ obj, batches, fin, supName, onClose, onShip, onUnship }) {
         </div>
       )}
     </Modal>
-  );
+    {check && <ShipConfirm items={pending.filter((i) => sel.has(i.id))} fin={fin} supName={supName} onClose={() => setCheck(false)} onOk={(date) => onShip([...sel], date)} />}
+  </>);
 }
 // Строка таблицы материалов объекта: количество/цена редактируются свободно на экране,
 // в базу уходят только по потере фокуса (onBlur) — чтобы не слать запрос на каждое нажатие клавиши
